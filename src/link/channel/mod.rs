@@ -5,7 +5,7 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use super::health::{COMPUTERS, CONTROL, Health, Rhythm, SERVICES};
-use super::meter::Meter;
+use super::meter::{Carry, Meter};
 use super::queue::Queue;
 
 mod measures;
@@ -50,6 +50,7 @@ pub struct Link {
     counted: AtomicBool,
     /// Passa pelo hotspot de um dos dois, e não por outra rede.
     hotspot: AtomicBool,
+    carry: Carry,
     closed: AtomicBool,
     closing: Notify,
 }
@@ -83,6 +84,7 @@ impl Link {
             queue: Queue::default(),
             health: Health::new(rhythm),
             meter: Meter::new(),
+            carry: Carry::default(),
             fits: AtomicU32::new(0),
             restrained: AtomicBool::new(false),
             pieces: AtomicBool::new(false),

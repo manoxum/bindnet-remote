@@ -64,6 +64,7 @@ pub async fn send(link: &Link, connection: &Connection, gestures: &Connection) {
     loop {
         let frame = link.queue.heavy().await;
         let (kind, data) = &frame;
+        link.carried(*kind, data);
         let mut head = (1 + data.len() as u32).to_be_bytes().to_vec();
         head.push(*kind);
         if *kind != VIDEO {

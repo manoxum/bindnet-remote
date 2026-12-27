@@ -1,12 +1,14 @@
 //! O que se está a usar com cada nó, para o histórico do painel. Lê-se uma vez por segundo, com o
 //! resto do estado: no caminho dos gestos só se marca um valor, e a imagem não passa por aqui.
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::Instant;
 
 use super::Peer;
-use crate::ipc::SessionUse;
-use crate::link::Session;
+use crate::direct::MEDIUM;
+use crate::ipc::{DirectStatus, SessionUse};
+use crate::link::{Carry, Link, Progress, Session};
 use crate::wire::frames::{BUTTON, KEY, POINTER, SCROLL, VIEW};
 use crate::wire::messages::ViewRequest;
 
@@ -24,6 +26,8 @@ pub struct Usage {
     steered: bool,
     /// Quando chegou o último som dele.
     sound: Option<Instant>,
+    /// O que passa pelo cabo USB (adb), que não é um canal como os outros.
+    pub cable: Carry,
 }
 
 impl Usage {
@@ -54,6 +58,19 @@ impl Usage {
             POINTER | BUTTON | KEY | SCROLL => self.steered = true,
             VIEW => self.asked = serde_json::from_slice(data).ok(),
             _ => {}
+        }
+    }
+}
+
+impl Peer {
+    /// Envia um gesto deste computador para ele.
+    pub fn drive(&mut self, kind: u8, data: Vec<u8>) {
+        match self.phone.as_ref().filter(|_| self.by_adb().is_some()) {
+            Some(phone) => {
+                self.usage.cable.mark(kind, &data);
+                self.phone_held.read(kind, &data).into_iter().for_each(|act| drop(phone.acts.send(act)));
+            }
+            None => drop(self.links.send(kind, data)),
         }
     }
 }
@@ -100,4 +117,22 @@ pub(super) fn sessions(peer: &Peer, driving: bool) -> Vec<SessionUse> {
     ];
     let live = found.into_iter().filter(|(_, _, on, ..)| *on);
     live.map(|(kind, direction, _, uses, medium)| SessionUse { kind, direction, uses, medium }).collect()
+}
+
+/// Sempre pela mesma ordem: a do atraso mudava a cada medida e a lista saltava.
+pub(super) fn steady(mut links: Vec<Arc<Link>>) -> Vec<Arc<Link>> {
+    links.sort_by(|a, b| (a.medium.kind, &a.medium.name, &a.path).cmp(&(b.medium.kind, &b.medium.name, &b.path)));
+    links
+}
+
+pub(super) fn direct_of(peer: &Peer) -> Option<DirectStatus> {
+    let open = peer.links.links().iter().any(|link| link.medium.kind == MEDIUM);
+    let (state, reason) = match peer.links.direct() {
+        _ if open => ("connected", None),
+        Some(Progress::Connecting) => ("connecting", None),
+        Some(Progress::Failed(reason)) => ("failed", Some(reason)),
+        // Caiu, e ainda não se voltou a tentar.
+        Some(Progress::Connected) | None => return None,
+    };
+    Some(DirectStatus { state, reason })
 }

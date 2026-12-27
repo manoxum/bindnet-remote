@@ -1,12 +1,12 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::Instant;
 
 use super::lanes::Lane;
 use super::{Hub, Peer, usage};
-use crate::direct::MEDIUM;
-use crate::ipc::{DirectStatus, LinkStatus, NodeStatus, Status, Tell, tell};
-use crate::link::{Link, Progress, Session};
+use crate::ipc::{LinkStatus, NodeStatus, Status, Tell, tell};
+use crate::link::{Link, Session};
 use crate::net::interfaces;
 
 /// O painel dá o agente por fechado sem notícias em 30 s.
@@ -81,18 +81,17 @@ pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
         sent_kbps: rate.sent,
         received_kbps: rate.received,
         best_kbps: rate.best,
+        carries: link.carries(),
     }
 }
 
 fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
     let (control, bulk) = (peer.links.of(Session::Control), peer.links.bulk());
     let display = peer.links.of(Session::Display).filter(|_| peer.is_projecting());
-    let mut links: Vec<LinkStatus> = peer
-        .links
-        .links()
+    let mut links: Vec<LinkStatus> = usage::steady(peer.links.links())
         .iter()
         .map(|link| {
-            let used_by = |other: &std::sync::Arc<Link>| std::sync::Arc::ptr_eq(link, other);
+            let used_by = |other: &Arc<Link>| Arc::ptr_eq(link, other);
             let usage = if control.as_ref().is_some_and(used_by) || display.as_ref().is_some_and(used_by) {
                 "control"
             } else if !peer.sending.is_empty() && bulk.iter().any(|route| used_by(&route.link)) {
@@ -103,10 +102,10 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
             describe(link, usage)
         })
         .collect();
-    let direct = direct_of(peer);
+    let direct = usage::direct_of(peer);
     let size = peer.reachable();
     if peer.by_adb().is_some() && size.is_some() {
-        links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", usage: "control", ..LinkStatus::default() });
+        links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", usage: "control", carries: peer.usage.cable.recent(), ..LinkStatus::default() });
     }
     let (width, height) = size.unwrap_or_default();
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);
@@ -137,16 +136,4 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
         hearing: peer.usage.hearing(),
         p2p: direct,
     }
-}
-
-fn direct_of(peer: &Peer) -> Option<DirectStatus> {
-    let open = peer.links.links().iter().any(|link| link.medium.kind == MEDIUM);
-    let (state, reason) = match peer.links.direct() {
-        _ if open => ("connected", None),
-        Some(Progress::Connecting) => ("connecting", None),
-        Some(Progress::Failed(reason)) => ("failed", Some(reason)),
-        // Caiu, e ainda não se voltou a tentar.
-        Some(Progress::Connected) | None => return None,
-    };
-    Some(DirectStatus { state, reason })
 }

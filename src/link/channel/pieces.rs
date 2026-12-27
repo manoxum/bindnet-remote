@@ -45,6 +45,7 @@ impl Link {
     pub(super) async fn put_in_pieces(&self, writer: &mut Writer, kind: u8, data: &[u8]) -> bool {
         for piece in cut(kind, data, self.piece()) {
             while let Some((kind, data)) = self.queue.between(self.piece(), kind == CLIPBOARD) {
+                self.carried(kind, &data);
                 if !self.put(writer, kind, &data).await {
                     return false;
                 }

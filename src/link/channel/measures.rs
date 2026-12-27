@@ -60,4 +60,14 @@ impl Link {
     pub fn fitted(&self, kbps: u32) {
         self.fits.store(kbps, Ordering::Relaxed);
     }
+
+    /// Passou esta moldura, num sentido ou no outro.
+    pub fn carried(&self, kind: u8, data: &[u8]) {
+        self.carry.mark(kind, data);
+    }
+
+    /// Tipos de conteúdo que passaram há pouco, num sentido ou no outro.
+    pub fn carries(&self) -> Vec<&'static str> {
+        self.carry.recent()
+    }
 }

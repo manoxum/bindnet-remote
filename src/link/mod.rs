@@ -20,6 +20,7 @@ pub use channel::{Link, Medium};
 pub use direct::Progress;
 pub use health::record::open as record_into;
 pub use media::{Media, Rules, Session};
+pub use meter::Carry;
 pub use queue::{Frame, is_whole};
 pub use route::Route;
 pub use set::Set;
