@@ -55,7 +55,12 @@ impl Reader {
 }
 
 impl Writer {
+    #[cfg(test)]
     pub async fn write(&mut self, kind: u8, data: &[u8]) -> Result<()> {
+        self.write_with(kind, data, |_| {}).await
+    }
+
+    pub async fn write_with(&mut self, kind: u8, data: &[u8], moved: impl Fn(usize)) -> Result<()> {
         let size = 1 + data.len() + TAG;
         ensure!(size <= MAX_FRAME, "moldura demasiado grande");
         self.buffer.clear();
@@ -65,7 +70,13 @@ impl Writer {
         let nonce = nonce(&mut self.count);
         let tag = self.cipher.encrypt_inout_detached(&nonce.into(), b"", (&mut self.buffer[4..]).into()).ok().context("cifra")?;
         self.buffer.extend(tag);
-        self.raw.write_all(&self.buffer).await?;
+        let mut at = 0;
+        while at < self.buffer.len() {
+            let more = self.raw.write(&self.buffer[at..]).await?;
+            ensure!(more > 0, "ligação fechada a meio de uma moldura");
+            at += more;
+            moved(more);
+        }
         self.raw.flush().await?;
         Ok(())
     }

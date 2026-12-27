@@ -16,6 +16,8 @@ pub type Frame = (u8, Vec<u8>);
 pub struct Queue {
     waiting: Mutex<Waiting>,
     ready: Notify,
+    /// Deixou de haver imagens à espera.
+    space: Notify,
 }
 
 #[derive(Default)]
@@ -64,6 +66,21 @@ impl Queue {
         true
     }
 
+    fn has_media(&self) -> bool {
+        self.waiting.lock().unwrap().media_bytes > 0
+    }
+
+    /// Espera até não haver nenhuma imagem à espera (pode haver uma a sair).
+    pub async fn room(&self) {
+        loop {
+            let space = self.space.notified();
+            if !self.has_media() {
+                return;
+            }
+            space.await;
+        }
+    }
+
     pub fn bulk(&self, kind: u8, data: Vec<u8>) {
         self.waiting.lock().unwrap().bulk.push_back((kind, data));
         self.ready.notify_one();
@@ -79,6 +96,9 @@ impl Queue {
         }
         if let Some(frame) = waiting.media.pop_front() {
             waiting.media_bytes -= frame.1.len();
+            if waiting.media_bytes == 0 {
+                self.space.notify_waiters();
+            }
             return Some(frame);
         }
         waiting.bulk.pop_front()

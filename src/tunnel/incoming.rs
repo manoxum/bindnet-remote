@@ -93,7 +93,10 @@ mod tests {
         let mut incoming = Incoming::default();
         let size = 16 << 10;
         let pieces = WINDOW / size;
-        let ready: usize = (0..pieces).rev().map(|piece| incoming.accept(Segment { offset: piece * size, flags: 0, data: vec![1; size as usize] }).unwrap().iter().map(Vec::len).sum::<usize>()).sum();
+        let ready: usize = (0..pieces)
+            .rev()
+            .map(|piece| incoming.accept(Segment { offset: piece * size, flags: 0, data: vec![1; size as usize] }).unwrap().iter().map(Vec::len).sum::<usize>())
+            .sum();
         assert_eq!((ready as u64, incoming.held), (WINDOW, 0));
     }
 }

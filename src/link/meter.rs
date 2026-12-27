@@ -32,7 +32,11 @@ pub struct Meter {
 
 impl Meter {
     pub fn new() -> Meter {
-        Meter { sent: AtomicU64::new(0), received: AtomicU64::new(0), last: Mutex::new(Sample { at: Instant::now(), sent: 0, received: 0, rate: Rate::default() }) }
+        Meter {
+            sent: AtomicU64::new(0),
+            received: AtomicU64::new(0),
+            last: Mutex::new(Sample { at: Instant::now(), sent: 0, received: 0, rate: Rate::default() }),
+        }
     }
 
     pub fn sent(&self, bytes: usize) {
@@ -41,6 +45,10 @@ impl Meter {
 
     pub fn received(&self, bytes: usize) {
         self.received.fetch_add(bytes as u64, Ordering::Relaxed);
+    }
+
+    pub fn passed(&self) -> u64 {
+        self.sent.load(Ordering::Relaxed)
     }
 
     pub fn rate(&self) -> Rate {

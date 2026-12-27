@@ -4,9 +4,10 @@ use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::time::sleep;
 
+use super::pace::Pace;
 use super::quality::Quality;
-use super::{Media, record, share, viewer};
-use crate::input::{Extension, Host};
+use super::{Media, Output, record, share, viewer};
+use crate::input::Host;
 use crate::input::span::Wanted;
 use crate::link::{Link, Session, Set};
 use crate::sound::hear;
@@ -38,26 +39,40 @@ pub async fn stream(host: Arc<Host>, viewer: String, request: ViewRequest, wante
         }
     };
     tokio::select! {
-        _ = show(host, request, extension, &links, session) => {}
+        _ = show(&links, session, |rate, output, pace| share(host.clone(), request, rate, output, pace, extension.as_ref())) => {}
         _ = sound => {}
     }
 }
 
 /// Se a rede não acompanha, recomeça por uma imagem completa, com menos qualidade se voltar a
 /// falhar, em vez de acumular atraso.
-async fn show(host: Arc<Host>, request: ViewRequest, extension: Option<Arc<Extension>>, links: &Arc<Set>, session: Session) {
+async fn show<Capture: Future<Output = ()>>(links: &Arc<Set>, session: Session, capture: impl Fn(u32, Output, Arc<Pace>) -> Capture) {
     let mut quality = Quality::default();
+    let mut fresh = true;
     loop {
         let link = links.of(session);
         if let Some(link) = &link {
             quality.travel(link.medium.kind == "bluetooth");
+            if std::mem::take(&mut fresh) && matches!(link.medium.kind, "network" | "gateway") {
+                quality.begin(link.fits(), link.measured());
+            }
         }
         let (output, media) = unbounded_channel();
-        let rate = quality.rate();
+        let (rate, pace) = (quality.rate(), Pace::new(links.clone(), session));
         let end = tokio::select! {
-            end = send(media, links, session, link.clone(), backlog(rate)) => end,
-            _ = share(host.clone(), request, rate, output, extension.as_ref()) => return,
+            end = send(media, links, session, link.clone(), &pace, backlog(rate)) => end,
+            _ = capture(rate, output, pace.clone()) => return,
+            kbps = pace.overrun(rate) => {
+                if let Some(link) = links.of(session) {
+                    link.fitted(kbps);
+                }
+                quality.fit(kbps);
+                continue;
+            }
             _ = sleep(quality.steady), if quality.step > 0 => {
+                if let Some(link) = links.of(session) {
+                    link.fitted(0);
+                }
                 quality.climb();
                 continue;
             }
@@ -103,8 +118,9 @@ async fn lost(links: &Set, session: Session, link: Option<Arc<Link>>) -> bool {
     true
 }
 
-async fn send(mut media: UnboundedReceiver<Media>, links: &Set, session: Session, link: Option<Arc<Link>>, backlog: usize) -> End {
+async fn send(mut media: UnboundedReceiver<Media>, links: &Set, session: Session, link: Option<Arc<Link>>, pace: &Pace, backlog: usize) -> End {
     while let Some(media) = media.recv().await {
+        pace.queued();
         let Some(now) = links.of(session) else { continue };
         if !link.as_ref().is_some_and(|link| Arc::ptr_eq(link, &now)) {
             return End::Moved;
