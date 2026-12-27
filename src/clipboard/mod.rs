@@ -3,25 +3,20 @@
 pub use fake::{COPIED, PASTED, read, write};
 #[cfg(all(target_os = "linux", not(test)))]
 pub use linux::{read, write};
-#[cfg(windows)]
-#[cfg(not(test))]
+#[cfg(all(target_os = "macos", not(test)))]
+pub use mac::{read, write};
+#[cfg(all(windows, not(test)))]
 pub use windows::{read, write};
 
 #[cfg(target_os = "linux")]
 #[cfg_attr(test, allow(dead_code))]
 pub mod linux;
+#[cfg(target_os = "macos")]
+#[cfg_attr(test, allow(dead_code))]
+mod mac;
 #[cfg(windows)]
 #[cfg_attr(test, allow(dead_code))]
 mod windows;
-
-/// macOS.
-#[cfg(not(any(target_os = "linux", windows, test)))]
-pub async fn read() -> Option<String> {
-    None
-}
-
-#[cfg(not(any(target_os = "linux", windows, test)))]
-pub async fn write(_: &str) {}
 
 /// Os testes não tocam no que a pessoa copiou.
 #[cfg(test)]

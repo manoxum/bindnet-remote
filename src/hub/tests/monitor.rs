@@ -42,14 +42,14 @@ async fn sound_goes_once_and_only_to_who_can_play_it() {
     let node = Node { id: ID.into(), key: "07".repeat(32), display: "send".into(), ..Node::default() };
     let mut peer = Peer::new(node, std::path::Path::new("/nonexistent"), &events).unwrap();
     let mut sound = super::super::sound::Sound::default();
-    sound.choose(crate::ipc::SoundGroup { nodes: vec![ID.into()], ..Default::default() });
+    sound.choose(crate::ipc::SoundGroup { enabled: true, nodes: vec![ID.into()], ..Default::default() });
     peer.greeting = Some(crate::wire::messages::Greeting { speaker: true, ..Default::default() });
     assert_eq!(sound.carries(ID, &peer), None);
     let link = crate::link::Link::new(Medium { kind: "network", name: "Cabo".into() }, "p".into(), "r".into(), true);
     assert!(peer.links.add(link));
     assert_eq!(sound.carries(ID, &peer), Some(crate::wire::frames::SPEAKER));
     // Sem estar escolhido no Bindnet continua a ser uma placa do sistema, mas não sem o acordo.
-    sound.choose(Default::default());
+    sound.choose(crate::ipc::SoundGroup { enabled: true, ..Default::default() });
     assert_eq!(sound.carries(ID, &peer), Some(crate::wire::frames::SPEAKER));
     peer.node.display = "receive".into();
     assert_eq!(sound.carries(ID, &peer), None);

@@ -5,12 +5,9 @@ use anyhow::{Context, Result};
 use tokio::process::Child;
 
 use super::gdp::{self, Parcel};
-use super::{Media, Output};
+use super::{Media, Output, gst};
 use crate::input::{Extension, Host};
-use crate::phone::adb::command;
 use crate::wire::messages::ViewRequest;
-
-const MISSING: &str = "Para mostrar este ecrã instale o GStreamer (no Ubuntu: gstreamer1.0-tools, gstreamer1.0-pipewire e gstreamer1.0-plugins-ugly)";
 
 /// Abrir a sessão do sistema já autorizada demora menos do que isto.
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -24,17 +21,20 @@ const ENCODERS: [(&str, &str); 4] = [
     ("openh264enc", "usage-type=screen rate-control=bitrate bitrate={rate}000 gop-size={gop} complexity=low"),
 ];
 
+fn missing() -> String {
+    format!("Para mostrar este ecrã {}", gst::MISSING)
+}
+
 async fn encoder(rate: u32, fps: u32) -> Result<String> {
     for (name, options) in ENCODERS {
-        let found = command("gst-inspect-1.0").arg("--exists").arg(name).status().await.context(MISSING)?;
-        if found.success() {
+        if gst::has(name).await.with_context(missing)? {
             // Poucas imagens-chave: cada uma gasta o débito de várias e nota-se. Uma falha não
             // espera por elas, porque a imagem recomeça.
             let options = options.replace("{rate}", &rate.to_string()).replace("{gop}", &(fps * 10).to_string());
             return Ok(format!("{name} {options}"));
         }
     }
-    anyhow::bail!(MISSING)
+    anyhow::bail!("{}: falta um codificador H.264", missing())
 }
 
 /// Mostra este computador até o futuro ser largado, a `rate` kbit/s no máximo.
@@ -72,7 +72,11 @@ async fn video(host: &Host, request: ViewRequest, rate: u32, output: &Output, ex
     let mut child = launch(&line, source.keep)?;
     let mut out = child.stdout.take().context("sem saída")?;
     loop {
-        match gdp::read(&mut out).await.context("a captura do ecrã parou")? {
+        let parcel = match gdp::read(&mut out).await {
+            Ok(parcel) => parcel,
+            Err(_) => anyhow::bail!("a captura do ecrã parou: {}", gst::explain(&line).await),
+        };
+        match parcel {
             Parcel::Caps(caps) => {
                 let size = |field, other| gdp::number(&caps, field).unwrap_or(other);
                 output.send(Media::Info { width: size("width", width), height: size("height", height) })?;
@@ -83,8 +87,8 @@ async fn video(host: &Host, request: ViewRequest, rate: u32, output: &Output, ex
 }
 
 pub fn launch(line: &str, keep: crate::input::Keep) -> Result<Child> {
-    let mut gst = command("gst-launch-1.0");
-    gst.arg("-q").args(line.split_whitespace());
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut gst = gst::launch(line);
     #[cfg(target_os = "linux")]
     if let Some(fd) = keep {
         use std::os::fd::AsRawFd;
@@ -98,5 +102,5 @@ pub fn launch(line: &str, keep: crate::input::Keep) -> Result<Child> {
     }
     #[cfg(not(target_os = "linux"))]
     let _ = keep;
-    gst.spawn().context(MISSING)
+    gst.spawn().with_context(missing)
 }

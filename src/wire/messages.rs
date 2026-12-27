@@ -51,6 +51,7 @@ pub struct ViewRequest {
 
 impl ViewRequest {
     /// Tamanho do monitor virtual, em píxeis pares e dentro do que se codifica bem.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn monitor(&self) -> (u32, u32) {
         let width = self.width.clamp(640, 3840);
         let height = if self.height == 0 { width * 9 / 16 } else { self.height };

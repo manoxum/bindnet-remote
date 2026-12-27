@@ -8,6 +8,7 @@ use crate::ipc::SoundGroup;
 use crate::link::Session;
 use crate::sound::{Card, Found, Output, group, hear, name_of, outputs};
 use crate::wire::frames::{AUDIO, SPEAKER};
+use copy::HAS_CARD;
 
 #[derive(Default)]
 pub struct Sound {
@@ -47,11 +48,6 @@ impl Sound {
         &self.found.outputs
     }
 
-    /// O som sai pela placa «Bindnet», escolhida aqui ou nas definições do sistema.
-    pub fn on(&self) -> bool {
-        self.found.current == group::NAME
-    }
-
     fn chosen(&self, node: &str) -> bool {
         self.wanted.nodes.iter().any(|id| id == node)
     }
@@ -65,6 +61,9 @@ impl Sound {
     /// extra, e sem ser escolhido em «Som», toca-o a janela dele. É uma só placa, para nada sair
     /// a dobrar, e sem ninguém a usar não envia nada.
     pub(super) fn carries(&self, node: &str, peer: &Peer) -> Option<u8> {
+        if !self.allows(node) {
+            return None;
+        }
         let (alone, window) = (peer.node.shows_mine() && peer.can_speak(), peer.hears && peer.is_my_monitor());
         match peer.connected() {
             true if alone && (self.chosen(node) || !window) => Some(SPEAKER),
@@ -81,7 +80,7 @@ impl Hub {
     }
 
     pub(super) fn watch_outputs(&self) {
-        if cfg!(target_os = "linux") {
+        if HAS_CARD {
             tokio::spawn(outputs::watch(events::forward(&self.events, Event::Outputs)));
         }
     }
@@ -91,11 +90,11 @@ impl Hub {
         let ready: BTreeMap<&String, (u8, &Peer)> = self.peers.iter().filter_map(|(id, peer)| Some((id, (self.sound.carries(id, peer)?, peer)))).collect();
         self.sound.speakers.retain(|id, (kind, _)| ready.get(id).is_some_and(|(now, _)| now == kind));
         for (id, (kind, peer)) in ready {
-            let card = Card { id: id.clone(), name: peer.node.name.clone() };
+            let card = HAS_CARD.then(|| Card { id: id.clone(), name: peer.node.name.clone() });
             let links = peer.links.clone();
-            self.sound.speakers.entry(id.clone()).or_insert_with(|| (kind, Task::spawn(hear(Some(card), links, Session::Display, kind))));
+            self.sound.speakers.entry(id.clone()).or_insert_with(|| (kind, Task::spawn(hear(card, links, Session::Display, kind))));
         }
-        if cfg!(target_os = "linux") {
+        if HAS_CARD {
             self.keep_card();
             self.use_card();
             self.keep_aside();
@@ -139,5 +138,6 @@ impl Hub {
 }
 
 mod aside;
+mod copy;
 #[cfg(test)]
 mod tests;

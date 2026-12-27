@@ -12,7 +12,7 @@ use tokio::sync::Notify;
 use tokio::sync::mpsc::{Sender, UnboundedSender, channel, error::TrySendError};
 use tokio_tungstenite::tungstenite::{Bytes, Message, handshake::derive_accept_key, protocol::Role};
 
-use crate::phone::adb::command;
+pub use super::browser::open_window;
 
 const PAGE: &str = include_str!("viewer.html");
 /// Molduras à espera da janela, uns dez segundos: com mais, ela deixou de responder.
@@ -75,25 +75,6 @@ impl Viewer {
         let mode = if monitor { "monitor" } else { "" };
         (self.launch)(&format!("http://127.0.0.1:{}/#{secret}/{title}/{mode}", self.port))
     }
-}
-
-/// Um navegador em modo de aplicação parece um programa; sem ele, um separador normal.
-pub fn open_window(address: &str) -> Result<()> {
-    let app = format!("--app={address}");
-    #[cfg(windows)]
-    let known = [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe"];
-    #[cfg(not(windows))]
-    let known = ["google-chrome", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"];
-    for browser in known {
-        if let Ok(mut child) = command(browser).arg(&app).kill_on_drop(false).spawn() {
-            tokio::spawn(async move { child.wait().await });
-            return Ok(());
-        }
-    }
-    let opener = if cfg!(windows) { "explorer" } else { "xdg-open" };
-    let mut child = command(opener).arg(address).kill_on_drop(false).spawn().context("não há navegador para mostrar o ecrã")?;
-    tokio::spawn(async move { child.wait().await });
-    Ok(())
 }
 
 fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
