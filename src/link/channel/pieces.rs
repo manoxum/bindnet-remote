@@ -7,15 +7,16 @@ use anyhow::{Result, ensure};
 use super::Link;
 use crate::link::Frame;
 use crate::wire::conn::Writer;
-use crate::wire::frames::{MAX_FRAME, PIECE};
+use crate::wire::frames::{CHUNK, MAX_FRAME, PIECE, TUNNEL_DATA, VIDEO};
 
 const SIZE: usize = 8 << 10;
 const FIRST: u8 = 1;
 const LAST: u8 = 2;
 
 impl Link {
-    pub(super) fn cuts(&self, size: usize) -> bool {
-        size > SIZE && self.pieces.load(Ordering::Relaxed)
+    /// Só o que já cede a vez ao controle: um texto copiado tem de chegar antes das teclas que o colam.
+    pub(super) fn cuts(&self, kind: u8, size: usize) -> bool {
+        matches!(kind, VIDEO | CHUNK | TUNNEL_DATA) && size > SIZE && self.pieces.load(Ordering::Relaxed)
     }
 
     pub(super) async fn put_in_pieces(&self, writer: &mut Writer, kind: u8, data: &[u8]) -> bool {
@@ -76,7 +77,6 @@ impl Pile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::frames::VIDEO;
 
     #[test]
     fn a_frame_comes_back_whole() {

@@ -68,7 +68,7 @@ impl Link {
     async fn write(&self, mut writer: Writer) {
         loop {
             let (kind, data) = self.queue.next().await;
-            let sent = if self.cuts(data.len()) { self.put_in_pieces(&mut writer, kind, &data).await } else { self.put(&mut writer, kind, &data).await };
+            let sent = if self.cuts(kind, data.len()) { self.put_in_pieces(&mut writer, kind, &data).await } else { self.put(&mut writer, kind, &data).await };
             if !sent {
                 return;
             }
