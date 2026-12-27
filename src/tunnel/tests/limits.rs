@@ -1,6 +1,6 @@
 //! Um nó não enche a memória deste processo, que também faz o controle.
-use super::super::state::memory::{Everyone, Memory};
 use super::super::segment::Segment;
+use super::super::state::memory::{Everyone, Memory};
 use super::super::{CEILING, FLOOR, NARROW, TOTAL, WINDOW, relay};
 use super::*;
 use crate::link::{Link, Medium};

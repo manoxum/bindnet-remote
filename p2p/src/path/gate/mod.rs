@@ -137,7 +137,14 @@ async fn watch(gate: Weak<Gate>) {
         since = Instant::now();
         open.knock();
         drop(open);
-        sleep(if doubt { DOUBT } else if used && choice { BUSY } else { IDLE }).await;
+        sleep(if doubt {
+            DOUBT
+        } else if used && choice {
+            BUSY
+        } else {
+            IDLE
+        })
+        .await;
     }
 }
 

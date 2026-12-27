@@ -2,6 +2,8 @@
 pub mod adb;
 mod gain;
 mod hid;
+mod keyboard;
+mod maps;
 
 pub use adb::Device;
 pub use gain::Gain;
@@ -17,6 +19,7 @@ use tokio::time::{interval, sleep};
 
 use crate::input::{Act, next_act};
 use hid::Hid;
+use keyboard::{Keyboard, types};
 
 /// De quanto em quanto se confirma se o celular foi rodado.
 const LOOK_AGAIN: Duration = Duration::from_secs(3);
@@ -60,8 +63,9 @@ impl Drop for Phone {
 async fn serve(serial: &str, acts: &mut UnboundedReceiver<Act>, screen: &impl Fn(Screen)) -> Result<()> {
     adb::open_way_back(serial).await;
     let mut shell = adb::on(serial, &["shell", "hid", "-"]).stdin(Stdio::piped()).stdout(Stdio::null()).spawn()?;
-    let mut keyboard = shell.stdin.take().context("sem entrada")?;
-    keyboard.write_all(hid::register().as_bytes()).await?;
+    let mut pointers = shell.stdin.take().context("sem entrada")?;
+    pointers.write_all(maps::pointers().as_bytes()).await?;
+    let mut keyboard = Keyboard::new(serial);
     let mut hid = Hid::default();
     let mut looks = interval(LOOK_AGAIN);
     let mut known = None;
@@ -72,12 +76,16 @@ async fn serve(serial: &str, acts: &mut UnboundedReceiver<Act>, screen: &impl Fn
             biased;
             act = next_act(acts, &mut spare) => {
                 used = true;
-                match act.context("já não é preciso")? {
+                let act = act.context("já não é preciso")?;
+                keyboard.wake(&act).await?;
+                match act {
                     Act::Text(text) => type_text(serial, &text).await,
-                    act => keyboard.write_all(hid.lines(act).as_bytes()).await?,
+                    act if types(&act) => keyboard.write(&hid.lines(act)).await?,
+                    act => pointers.write_all(hid.lines(act).as_bytes()).await?,
                 }
             }
             _ = shell.wait() => anyhow::bail!("o comando hid terminou"),
+            () = keyboard.tired(), if hid.keys_free() => keyboard.unplug(),
             // Parado, não se acorda o celular.
             _ = looks.tick(), if used => {
                 used = false;
