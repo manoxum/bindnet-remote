@@ -1,4 +1,3 @@
-//! Conteúdos em JSON.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -33,6 +32,40 @@ pub struct Greeting {
     /// Sabe abrir um canal por UDP ao lado do de TCP.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub udp: bool,
+    #[serde(flatten)]
+    pub can: Abilities,
+}
+
+/// O que a ligação deste lado sabe fazer. Só se usa com quem também o disse; uma versão antiga não
+/// diz nada e fica como sempre esteve.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Abilities {
+    /// A versão mais nova do aperto de mão; ausente = 1.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub handshake: u8,
+    /// Junta molduras que chegam em pedaços (PIECE).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pieces: bool,
+    /// Aceita o Bluetooth de reserva quase sem medidas, com outro meio aberto.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub parks: bool,
+    /// Conta os gestos (RESUME): os que ficaram a meio podem repetir-se sem se fazerem duas vezes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub resumes: bool,
+}
+
+impl Abilities {
+    pub const MINE: Abilities = Abilities { handshake: super::pacts::NEW, pieces: true, parks: true, resumes: true };
+
+    /// Lidas de um HELLO.
+    pub fn of(hello: &[u8]) -> Abilities {
+        serde_json::from_slice(hello).unwrap_or_default()
+    }
+}
+
+fn is_zero(value: &u8) -> bool {
+    *value == 0
 }
 
 /// Um monitor, físico ou virtual, em píxeis lógicos do ambiente de trabalho.
@@ -95,6 +128,16 @@ pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_node_says_nothing_about_what_it_can_do() {
+        assert_eq!(Abilities::of(br#"{"name":"antigo","udp":true}"#), Abilities::default());
+        assert_eq!(Abilities::of(b"isto"), Abilities::default());
+        let hello = encode(&Greeting { can: Abilities::MINE, ..Greeting::default() });
+        assert_eq!(Abilities::of(&hello), Abilities::MINE);
+        assert_eq!(serde_json::from_slice::<Greeting>(&hello).unwrap().can, Abilities::MINE);
+        assert!(!String::from_utf8(encode(&Greeting::default())).unwrap().contains("handshake"));
+    }
 
     #[test]
     fn monitor_size_follows_the_viewer() {

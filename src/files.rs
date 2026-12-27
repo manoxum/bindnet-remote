@@ -6,10 +6,16 @@ use std::path::{Path, PathBuf};
 use crate::bulk::Target;
 
 /// Cria ou substitui um ficheiro que só esta pessoa pode ler.
-#[cfg(target_os = "linux")]
 pub fn write_private(path: &Path, data: &[u8]) -> Result<()> {
     let _ = std::fs::remove_file(path);
     private(path)?.write_all(data)
+}
+
+/// O mesmo, sem nunca deixar o ficheiro a meio se o computador se desligar.
+pub fn replace_private(path: &Path, data: &[u8]) -> Result<()> {
+    let new = path.with_extension("new");
+    write_private(&new, data)?;
+    std::fs::rename(new, path)
 }
 
 fn private(path: &Path) -> Result<File> {

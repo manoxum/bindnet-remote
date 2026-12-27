@@ -1,19 +1,22 @@
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Result;
-use socket2::{Domain, Protocol, Socket, Type};
-use tokio::net::{TcpSocket, TcpStream};
-use tokio::time::{sleep, timeout};
+use tokio::net::TcpStream;
+use tokio::time::sleep;
 
-use super::{Connected, PORT, interfaces, listener::tune, path};
+use super::listener::{Entry, carries_udp, tune_for};
+use super::{Connected, claim, interfaces, path};
 use crate::link::Set;
-use crate::wire::conn::{self, NETWORK, Secret};
+use crate::wire::conn::{self, NETWORK, Refused, Secret, USB};
+use crate::wire::pacts::{OLD, Pact};
+use routes::{Through, open, routes};
+
+mod routes;
 
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
 const MAX_PAUSE: Duration = Duration::from_secs(10);
-const PATIENCE: Duration = Duration::from_secs(3);
 
 /// Onde procurar um nó: os endereços do emparelhamento e os que ele próprio anuncia.
 #[derive(Default)]
@@ -44,7 +47,7 @@ pub async fn keep(secret: Secret, places: Arc<Mutex<Places>>, links: Arc<Set>, c
             let used = links
                 .links()
                 .iter()
-                .filter(|link| !link.udp)
+                .filter(|link| !link.udp && !link.outgrown() && !(link.worn() && !links.busy()))
                 .any(|link| known.as_ref().map_or(link.remote == address.ip().to_string(), |known| link.path == *known));
             if !used {
                 let (secret, connected) = (secret.clone(), connected.clone());
@@ -70,48 +73,33 @@ pub async fn keep(secret: Secret, places: Arc<Mutex<Places>>, links: Arc<Set>, c
     }
 }
 
-/// Placa por onde sair e o endereço dela.
-type Through = Option<(String, IpAddr)>;
-
-fn routes(hosts: &[String]) -> Vec<(SocketAddr, Through)> {
-    let mut found = vec![];
-    for ip in hosts.iter().filter_map(|host| host.parse::<IpAddr>().ok()).filter(|ip| !interfaces::is_own(ip)) {
-        let near = interfaces::towards(&ip);
-        if near.is_empty() && !matches!(ip, IpAddr::V6(v6) if v6.is_unicast_link_local()) {
-            found.push((SocketAddr::new(ip, PORT), None));
-        }
-        for interface in near {
-            let mut address = SocketAddr::new(ip, PORT);
-            if let SocketAddr::V6(v6) = &mut address {
-                v6.set_scope_id(interface.index.unwrap_or(0));
-            }
-            found.push((address, Some((interface.name.clone(), interface.ip()))));
-        }
+/// Por cabo declara-se «USB»; se o outro lado não o vir assim, vale como rede para os dois.
+async fn dial(address: SocketAddr, through: Through, secret: &Secret) -> Result<Connected> {
+    let first = shake(open(address, &through).await?, address, secret, false).await;
+    match first {
+        Err((true, problem)) if problem.is::<Refused>() => shake(open(address, &through).await?, address, secret, true).await,
+        first => first,
     }
-    found
+    .map_err(|(_, problem)| problem)
 }
 
-async fn dial(address: SocketAddr, through: Through, secret: &Secret) -> Result<Connected> {
-    let socket = Socket::new(Domain::for_address(address), Type::STREAM, Some(Protocol::TCP))?;
-    if let Some((_name, local)) = &through {
-        // Duas placas na mesma rede: sem isto o sistema usava sempre a mesma.
-        #[cfg(target_os = "linux")]
-        let _ = socket.bind_device(Some(_name.as_bytes()));
-        #[cfg(target_os = "macos")]
-        interfaces::use_only(&socket, _name, local.is_ipv4());
-        if local.is_ipv4() {
-            socket.bind(&SocketAddr::new(*local, 0).into())?;
-        }
+/// Em caso de erro diz também se se declarou cabo.
+async fn shake(stream: TcpStream, address: SocketAddr, secret: &Secret, plain: bool) -> Result<Connected, (bool, anyhow::Error)> {
+    let ends = (stream.local_addr().map_err(|problem| (false, anyhow::Error::from(problem)))?, address);
+    let (local, remote) = (ends.0.ip(), address.ip());
+    let mut medium = interfaces::medium_between(&interfaces::read().await, &local, &remote);
+    let old = Pact::of(secret).version() == OLD;
+    if plain && medium.kind == "usb" {
+        medium.kind = "network";
     }
-    socket.set_nonblocking(true)?;
-    let stream: TcpStream = timeout(PATIENCE, TcpSocket::from_std_stream(socket.into()).connect(address)).await??;
-    tune(&stream);
-    let ends = (stream.local_addr()?, address);
-    let (local, medium) = (ends.0.ip(), interfaces::medium_for(&ends.0.ip()));
-    let ends = (medium.kind == "network").then_some(ends);
-    let remote = address.ip().to_string();
-    let (reader, writer) = conn::dial(Box::new(stream), NETWORK, secret).await?;
-    Ok(Connected { node: secret.id, reader, writer, medium, path: path(&local.to_string(), &remote), remote, dialed: true, ends, flows: None })
+    // Um nó antigo só conhece «rede», mesmo por cabo.
+    let declared = if old { NETWORK } else { claim::code(medium.kind) };
+    let way = path(&local.to_string(), &remote.to_string());
+    tune_for(&stream, medium.kind, medium.kind == "network" && interfaces::hotspot(&way, &remote.to_string()));
+    let ends = carries_udp(&medium, Entry::Network).then_some(ends);
+    let (reader, writer) = conn::dial(Box::new(stream), declared, secret).await.map_err(|problem| (declared == USB, problem))?;
+    let remote = remote.to_string();
+    Ok(Connected { node: secret.id, reader, writer, medium, path: way, remote, dialed: true, ends, flows: None })
 }
 
 #[cfg(target_os = "linux")]

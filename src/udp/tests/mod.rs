@@ -8,7 +8,7 @@ use tokio::time::{sleep, timeout};
 use super::{Inbox, Upgrade};
 use crate::link::{Frame, Link, Medium, Session, Set};
 use crate::wire::conn::{self, NETWORK, Secret};
-use crate::wire::frames::{AUDIO, CLIPBOARD, HELLO, KEY, SPEAKER, TEXT, UDP_ANSWER, UDP_OFFER, VIDEO};
+use crate::wire::frames::{AUDIO, CLIPBOARD, HELD, HELLO, KEY, RESUME, SPEAKER, TEXT, UDP_ANSWER, UDP_OFFER, VIDEO};
 
 mod refusals;
 
@@ -27,7 +27,7 @@ impl Inbox for Heard {
 
 impl Heard {
     fn take(&self) -> Vec<(bool, Frame)> {
-        self.0.lock().unwrap().drain(..).filter(|(_, (kind, _))| ![HELLO, UDP_OFFER, UDP_ANSWER, crate::wire::frames::HELD].contains(kind)).collect()
+        self.0.lock().unwrap().drain(..).filter(|(_, (kind, _))| ![HELLO, UDP_OFFER, UDP_ANSWER, RESUME, HELD].contains(kind)).collect()
     }
 }
 

@@ -1,12 +1,16 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::time::Duration;
 
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
-use super::health::{COMPUTERS, CONTROL, Health, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
-use super::meter::{Meter, Rate};
+use super::health::{COMPUTERS, CONTROL, Health, Rhythm, SERVICES};
+use super::meter::Meter;
 use super::queue::Queue;
+
+mod measures;
+mod peer;
+mod pieces;
 mod send;
 mod serve;
 
@@ -34,6 +38,18 @@ pub struct Link {
     fits: AtomicU32,
     /// Só pode apresentar os dois (ver link/direct.rs).
     restrained: AtomicBool,
+    /// O outro lado junta molduras que vão em pedaços.
+    pieces: AtomicBool,
+    /// O outro lado conta os gestos: os que ficaram a meio podem repetir-se noutro canal.
+    resumes: AtomicBool,
+    /// Abriu com a versão antiga do aperto de mão, e se os dois já podem fazer melhor.
+    old: AtomicBool,
+    outgrown: AtomicBool,
+    since: Instant,
+    /// Já disse por aqui onde vai o controle dele: não é um nó antigo.
+    counted: AtomicBool,
+    /// Passa pelo hotspot de um dos dois, e não por outra rede.
+    hotspot: AtomicBool,
     closed: AtomicBool,
     closing: Notify,
 }
@@ -69,6 +85,13 @@ impl Link {
             meter: Meter::new(),
             fits: AtomicU32::new(0),
             restrained: AtomicBool::new(false),
+            pieces: AtomicBool::new(false),
+            resumes: AtomicBool::new(false),
+            counted: AtomicBool::new(false),
+            old: AtomicBool::new(false),
+            outgrown: AtomicBool::new(false),
+            since: Instant::now(),
+            hotspot: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             closing: Notify::new(),
         })
@@ -76,56 +99,12 @@ impl Link {
 
     /// Só leva serviços.
     pub fn services(&self) -> bool {
-        self.health.rhythm.dead != CONTROL.dead
-    }
-
-    /// Tempo de ida e volta suavizado.
-    pub fn rtt(&self) -> Duration {
-        self.measured().unwrap_or(UNKNOWN)
-    }
-
-    /// `None` até à primeira medição.
-    pub fn measured(&self) -> Option<Duration> {
-        self.health.rtt()
-    }
-
-    /// O que está a passar agora.
-    pub fn rate(&self) -> Rate {
-        self.meter.rate()
-    }
-
-    /// Tempo de ida e volta com o canal livre.
-    pub fn base(&self) -> Duration {
-        self.health.base()
-    }
-
-    /// Ainda aberto mas calado: o meio pode ter caído sem o sistema o dizer.
-    pub fn stale(&self) -> bool {
-        self.health.waiting() > STALE_AFTER
-    }
-
-    /// Há uma medida por responder há mais do que o canal costuma demorar.
-    pub fn silent(&self) -> bool {
-        self.health.waiting() > SILENT_AFTER
+        self.health.services()
     }
 
     /// Espera por espaço para mais uma imagem.
     pub async fn room(&self) {
         self.queue.room().await;
-    }
-
-    /// Bytes que já saíram por aqui.
-    pub fn passed(&self) -> u64 {
-        self.meter.passed()
-    }
-
-    /// O que se mediu que este canal leva, em kbit/s; 0 se nunca ficou cheio.
-    pub fn fits(&self) -> u32 {
-        self.fits.load(Ordering::Relaxed)
-    }
-
-    pub fn fitted(&self, kbps: u32) {
-        self.fits.store(kbps, Ordering::Relaxed);
     }
 
     /// O tipo da moldura seguinte da fila, sem a enviar.

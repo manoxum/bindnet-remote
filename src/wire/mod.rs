@@ -3,5 +3,7 @@ pub mod cards;
 pub mod conn;
 pub mod frames;
 pub mod messages;
+pub mod pacts;
+mod resume;
 mod sealed;
 mod side;

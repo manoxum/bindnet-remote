@@ -48,6 +48,10 @@ impl Pilot {
         Pilot { area: None, home: vec![], grab, edges: vec![], suspended: false, held: Held::default(), away: None }
     }
 
+    pub fn driving(&self) -> bool {
+        self.away.is_some()
+    }
+
     pub fn target(&self) -> Option<String> {
         self.away.as_ref().map(|away| away.node.clone())
     }

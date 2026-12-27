@@ -4,16 +4,16 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::Link;
-use super::direct::Progress;
-use super::media::{Media, Rules, Session};
-use crate::wire::frames::{self, HELD};
+use super::choice::stays;
+use super::inlet::Inlet;
+use super::switch::Switch;
+use crate::link::{Link, Media, Progress, Rules, Session};
 
 /// Depois da última tecla ou movimento, o canal continua reservado este tempo.
 const BUSY: Duration = Duration::from_millis(1500);
 
-/// O que o UDP pode demorar a mais do que o TCP ao lado, sem carga, e ainda ser preferido.
-const MARGIN: Duration = Duration::from_millis(20);
+/// Depois de trocar por um canal mais rápido, fica-se nele pelo menos isto; se se calar, perde a vez.
+const DWELL: Duration = Duration::from_secs(5);
 
 pub struct State {
     pub links: Vec<Arc<Link>>,
@@ -28,6 +28,10 @@ pub struct State {
     pub held: BTreeSet<u16>,
     pub last_use: Option<Instant>,
     pub watching: bool,
+    /// Última troca feita só para ganhar tempo.
+    moved: Option<Instant>,
+    switch: Switch,
+    pub inlet: Inlet,
 }
 
 impl Default for State {
@@ -43,6 +47,9 @@ impl Default for State {
             held: BTreeSet::new(),
             last_use: None,
             watching: false,
+            moved: None,
+            switch: Switch::default(),
+            inlet: Inlet::default(),
         }
     }
 }
@@ -61,25 +68,13 @@ impl State {
         alive
     }
 
-    /// Tempo de resposta que conta para a escolha: o de UDP passa à frente do TCP ao lado, que mede
-    /// o mesmo mas pára com cada pacote perdido.
-    fn rank(&self, link: &Arc<Link>) -> Duration {
-        let beside = self.links.iter().find(|other| link.udp && !other.udp && other.alive() && other.medium == link.medium);
-        match beside {
-            // Comparam-se as melhores medidas: uma só perda na primeira não o deixa de fora.
-            Some(tcp) if link.measured().is_some() && link.base() <= tcp.base() * 3 / 2 + MARGIN => link.rtt().min(tcp.rtt()),
-            _ => link.rtt(),
-        }
-    }
-
     /// Este canal pode levar dados de uma sessão com estes meios? Pelo gateway, só depois de o outro
     /// nó dizer que também o aceita.
     fn carries(&self, link: &Link, media: Media) -> bool {
         media.has(link.medium.kind) && (link.medium.kind != "gateway" || self.met)
     }
 
-    /// Na internet direta a sessão vai logo pelas ligações separadas: passar para lá a meio de uma
-    /// imagem obrigava a recomeçá-la.
+    /// Na internet direta vai-se logo pelas ligações separadas: mudar a meio recomeçava a imagem.
     fn beside_udp(&self, link: &Link) -> bool {
         link.medium.kind == "p2p" && !link.udp && self.links.iter().any(|other| other.udp && other.medium == link.medium && other.alive() && !other.stale())
     }
@@ -100,13 +95,23 @@ impl State {
     /// outro ganha com folga e não há nada premido (entre dois canais perdia-se a ordem das teclas).
     fn control(&mut self) -> Option<Arc<Link>> {
         let media = self.agreed().control;
+        if self.control.as_ref().is_some_and(|current| current.silent()) {
+            self.park();
+        }
         let best = self.alive().into_iter().find(|link| self.carries(link, media) && !self.beside_udp(link));
-        if self.control.as_ref().is_some_and(|current| media.has(current.medium.kind)) && stays(&self.control, &best, !self.held.is_empty(), self.watching) {
+        if self.control.as_ref().is_some_and(|current| media.has(current.medium.kind))
+            && stays(&self.control, &best, !self.held.is_empty(), self.watching, self.settled())
+        {
             return self.control.clone();
         }
-        self.control = best;
+        if let Some(old) = std::mem::replace(&mut self.control, best) {
+            if old.alive() && !old.stale() {
+                self.moved = Some(Instant::now());
+            }
+            self.switch.leave(&old);
+        }
         if let Some(link) = &self.control {
-            link.send(HELD, frames::codes(self.held.iter().copied()));
+            self.switch.enter(link, self.held.iter().copied());
         }
         self.control.clone()
     }
@@ -118,26 +123,28 @@ impl State {
             return self.control();
         }
         let best = self.alive().into_iter().find(|link| self.carries(link, agreed.display) && !self.beside_udp(link));
-        if !(self.display.as_ref().is_some_and(|current| agreed.display.has(current.medium.kind)) && stays(&self.display, &best, false, self.watching)) {
+        if !(self.display.as_ref().is_some_and(|current| agreed.display.has(current.medium.kind))
+            && stays(&self.display, &best, false, self.watching, self.settled()))
+        {
             self.display = best;
         }
         self.display.clone()
     }
 
+    fn settled(&self) -> bool {
+        self.moved.is_none_or(|at| at.elapsed() > DWELL)
+    }
+
+    /// O Bluetooth só fala enquanto não houver outro meio por perto a responder, ou enquanto leva uma sessão.
+    pub fn park(&self) {
+        let spared = self.links.iter().any(|link| matches!(link.medium.kind, "network" | "usb") && link.alive() && link.measured().is_some() && !link.silent());
+        self.links.iter().filter(|link| link.medium.kind == "bluetooth").for_each(|link| {
+            let carries = [&self.control, &self.display].into_iter().flatten().any(|current| Arc::ptr_eq(current, link));
+            link.park(spared && !carries);
+        });
+    }
+
     pub fn busy(&self) -> bool {
         self.watching || self.last_use.is_some_and(|at| at.elapsed() < BUSY)
     }
-}
-
-/// Passar de TCP para o UDP ao lado não espera por ganho, mas nunca corta uma imagem a meio.
-fn stays(current: &Option<Arc<Link>>, best: &Option<Arc<Link>>, held: bool, watching: bool) -> bool {
-    let (Some(current), Some(best)) = (current, best) else { return false };
-    // O gateway passa tudo por uma só fila, noutro continente se for preciso: fica só de reserva.
-    let direct = best.medium.kind == "p2p" && current.medium.kind == "gateway" && best.measured().is_some();
-    let upgrade = direct || best.udp && !current.udp && best.medium == current.medium && !watching;
-    current.alive() && !(current.stale() && !best.stale()) && (held || !upgrade) && (held || !clearly_faster(best.rtt(), current.rtt()))
-}
-
-fn clearly_faster(a: Duration, b: Duration) -> bool {
-    a + Duration::from_millis(1) <= b && a * 10 < b * 7
 }

@@ -2,11 +2,17 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use crate::link::Link;
+
 /// O bloco mais pequeno que se envia; o recetor recusa menos do que isto a meio do ficheiro.
 pub(super) const MIN: usize = 4 << 10;
 const CHUNK: usize = 64 << 10;
 /// Num canal partilhado com o controle, um bloco não pode atrasar mais do que isto.
 const SHARED_DELAY: Duration = Duration::from_millis(8);
+/// Por perto mede-se em décimas: oito milissegundos eram várias vezes o que o canal demora.
+const NEAR_DELAY: Duration = Duration::from_millis(4);
+const HOTSPOT_DELAY: Duration = Duration::from_micros(400);
+const CABLE_DELAY: Duration = Duration::from_micros(200);
 /// Num canal livre, o que está em trânsito sai depressa se o controle voltar.
 const FREE_DELAY: Duration = Duration::from_millis(40);
 const MAX_WINDOW: usize = 4 << 20;
@@ -24,11 +30,24 @@ pub struct Pace {
     settled: bool,
     /// Só se encolhe uma vez por janela.
     shrunk: Option<Instant>,
+    /// O atraso que se admite com o controle no mesmo canal.
+    patience: Duration,
 }
 
 impl Pace {
-    pub fn new() -> Pace {
-        Pace { window: 2 * CHUNK, shared: MIN, resume: None, settled: false, shrunk: None }
+    fn new() -> Pace {
+        Pace { window: 2 * CHUNK, shared: MIN, resume: None, settled: false, shrunk: None, patience: SHARED_DELAY }
+    }
+
+    /// Para este canal.
+    pub fn on(link: &Link) -> Pace {
+        let patience = match link.medium.kind {
+            "usb" => CABLE_DELAY,
+            _ if link.is_hotspot() => HOTSPOT_DELAY,
+            "network" => NEAR_DELAY,
+            _ => SHARED_DELAY,
+        };
+        Pace { patience, ..Pace::new() }
     }
 
     /// Tamanho do próximo bloco; `None` é para esperar.
@@ -44,9 +63,9 @@ impl Pace {
         let took = sent.elapsed();
         let delay = took.saturating_sub(base);
         if shared {
-            if delay > SHARED_DELAY {
+            if delay > self.patience {
                 self.shared = (self.shared / 2).max(MIN);
-            } else if delay < SHARED_DELAY / 2 && size >= self.shared {
+            } else if delay < self.patience / 2 && size >= self.shared {
                 self.shared = (self.shared + MIN).min(MAX_SHARED);
             }
             // O bloco ocupa o canal durante `delay`; o resto de `took` já foi tempo livre.
@@ -63,6 +82,38 @@ impl Pace {
             self.window = (self.window + size * size / self.window + 1).min(MAX_WINDOW);
         } else {
             self.window = (self.window + size).min(MAX_WINDOW);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::time::advance;
+
+    use super::*;
+    use crate::link::Medium;
+
+    fn link(kind: &'static str, hotspot: bool) -> std::sync::Arc<Link> {
+        let link = Link::new(Medium { kind, name: kind.into() }, kind.into(), kind.into(), true);
+        link.through_hotspot(hotspot);
+        link
+    }
+
+    /// O bloco cresce até ao atraso que o meio admite, num canal de 30 MB/s: um gesto espera por ele.
+    #[tokio::test(start_paused = true)]
+    async fn a_shared_link_only_delays_what_its_medium_allows() {
+        for (kind, hotspot, most) in [("usb", false, 200), ("network", true, 400), ("network", false, 4000), ("p2p", false, 8000)] {
+            let mut pace = Pace::on(&link(kind, hotspot));
+            for _ in 0..200 {
+                let size = pace.next(true, 0).unwrap();
+                let sent = Instant::now();
+                advance(Duration::from_secs_f64(size as f64 / 30e6)).await;
+                pace.acked(true, size, sent, Duration::ZERO);
+                assert!(sent.elapsed() <= Duration::from_micros(most), "{kind}: {size}");
+                advance(Duration::from_millis(20)).await;
+            }
+            // E usa o que lhe é dado, sem ficar no mínimo onde há folga.
+            assert!(most < 1000 || pace.shared > 4 * MIN, "{kind}: {}", pace.shared);
         }
     }
 }

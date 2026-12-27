@@ -91,7 +91,36 @@ Não tem ficheiro de configuração nem variáveis próprias: tudo chega pela en
   internet o vê, e fica a saber o endereço público dele. Entre dois NAT simétricos, ou onde não haja UDP,
   não abre: continua-se pelo gateway, se o acordo o aceitar.
 - Bluetooth: canais RFCOMM 22 (controle) e 23 (serviços).
+- Cabo USB: o app chega por `adb reverse` a uma porta de `127.0.0.1` escolhida pelo sistema, que só o cabo
+  conhece; na porta 8533 uma ligação do próprio computador é recusada. Uma rede por USB só conta como cabo
+  se for Thunderbolt ou se o aparelho também atender o adb. Um adaptador de rede USB é rede.
+- O meio decide-se deste lado, pela placa por onde a ligação chegou, e compara-se com o que o outro nó
+  assinou: dizer cabo e chegar pela rede é recusado.
+- O agente nunca cria redes nem muda rotas, DNS ou o NetworkManager.
 - Só aceita quem prove um acordo ou emparelhamento válido; tudo o resto segue cifrado.
+
+## Aperto de mão e latência
+
+- Versão 2 (`src/wire`): as chaves mudam a cada hora, 64 GiB ou 2^32 molduras, sem parar o canal. Cada nó diz no
+  `HELLO` que a conhece; dito isso num canal autenticado, a versão 1 fica recusada nesse acordo (guarda-se em
+  `handshakes.json`, na pasta privada) e cortar ligações pelo caminho não a traz de volta. Um nó antigo
+  continua a ligar-se com a 1; um que volte atrás é recusado e o painel diz porquê.
+- Dois nós novos encontram-se na versão 1, abrem logo outro canal na 2 e só então largam o primeiro (no
+  Bluetooth, onde só cabe um, fecha-se antes, sem ninguém a usá-lo). Entre computadores, um canal com mais
+  de uma hora troca-se da mesma forma por outro com um X25519 novo, quando não há controle nem imagem.
+- **Trocar de canal**: `RESUME` diz por onde vai o controle e o número do gesto seguinte. Repetem-se os que a
+  resposta a um PING ainda não confirmou, e quem recebe só aceita os do canal anunciado por último, cada um uma
+  vez. Um canal calado com gestos por confirmar fecha-se. Os que têm mais de dois segundos sem canal não se fazem.
+- **Pedaços**: imagem, ficheiros, serviços e texto copiado grande vão em pedaços de 1 KiB no Bluetooth, 2 KiB no
+  cabo, 4 KiB na rede e 8 KiB na internet; os gestos passam entre eles. Atrás de um texto copiado só espera o
+  que o possa colar (Ctrl, Insert, cliques).
+- **Medir**: com um ficheiro `latency.log` vazio na pasta privada, cada ida e volta medida fica lá numa linha
+  (meio, microssegundos, em uso), até 4 MB e sem nomes nem endereços. Apagá-lo desliga.
+- Quem liga só ganha um canal depois da primeira moldura válida: um pedido antigo repetido não abre nada.
+- O canal do controle é o de menor percentil 95 nas últimas 32 medidas; o estado leva mediana, p95 e amostras.
+- Com outro meio por perto a responder, o Bluetooth fica de reserva quase sem falar, porque partilha a antena
+  com o Wi-Fi. Volta a medir-se 150 ms depois de o outro se calar.
+- `cargo test --release renewal_costs_nothing -- --ignored --nocapture` compara o custo por moldura das duas versões.
 
 ## Relação com os outros serviços
 

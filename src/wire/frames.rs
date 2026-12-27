@@ -1,10 +1,15 @@
 //! Tipos de moldura e conteúdos binários. Inteiros em big-endian.
 
+pub use super::resume::{Resume, read_resume, resume};
 pub use super::side::{Side, enter, read_enter};
 
 pub const HELLO: u8 = 1;
 pub const PING: u8 = 2;
 pub const PONG: u8 = 3;
+/// A seguir vem outra chave (só na versão 2 do aperto de mão; nunca sai de `sealed`).
+pub const RENEW: u8 = 4;
+/// Parte de uma moldura grande (ver link/channel/pieces.rs); só a quem disse saber juntá-las.
+pub const PIECE: u8 = 5;
 pub const ENTER: u8 = 10;
 pub const LEAVE: u8 = 11;
 pub const MOTION: u8 = 12;
@@ -13,6 +18,8 @@ pub const SCROLL: u8 = 14;
 pub const KEY: u8 = 15;
 pub const HELD: u8 = 16;
 pub const TEXT: u8 = 17;
+/// O controle passou para este canal, a partir do gesto com este número.
+pub const RESUME: u8 = 18;
 pub const CLIPBOARD: u8 = 20;
 pub const CLIPBOARD_REQUEST: u8 = 21;
 pub const OFFER: u8 = 30;
