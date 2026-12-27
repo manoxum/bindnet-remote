@@ -4,6 +4,10 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+mod carry;
+
+pub use carry::Carry;
+
 /// De quanto em quanto se faz a conta: menos do que isto saltava demais para se ler.
 const WINDOW: Duration = Duration::from_millis(900);
 

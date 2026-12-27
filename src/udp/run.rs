@@ -60,6 +60,7 @@ async fn say(link: &Link, session: &Session, gestures: &Mutex<Gestures>, news: &
         tokio::select! {
             biased;
             (kind, data) = link.queue.urgent(full) => {
+                link.carried(kind, &data);
                 if kind == AUDIO || kind == SPEAKER {
                     let now = connection.stats().path.lost_packets + session.pictures.stats().path.lost_packets;
                     if now > std::mem::replace(&mut lost, now) {

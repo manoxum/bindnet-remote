@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::Instant;
@@ -45,18 +46,31 @@ pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
     // Décimas chegam: evita um aviso por cada microssegundo.
     let latency_ms = link.measured().map(|rtt| (rtt.as_secs_f64() * 10000.0).round() / 10.0);
     let name = if link.udp { format!("{} por UDP", link.medium.name) } else { link.medium.name.clone() };
-    LinkStatus { name, kind: link.medium.kind, latency_ms, usage, sent_kbps: rate.sent, received_kbps: rate.received, best_kbps: rate.best }
+    LinkStatus {
+        name,
+        kind: link.medium.kind,
+        latency_ms,
+        usage,
+        sent_kbps: rate.sent,
+        received_kbps: rate.received,
+        best_kbps: rate.best,
+        carries: link.carries(),
+    }
+}
+
+/// Sempre pela mesma ordem: a do atraso mudava a cada medida e a lista saltava.
+pub(super) fn steady(mut links: Vec<Arc<Link>>) -> Vec<Arc<Link>> {
+    links.sort_by(|a, b| (a.medium.kind, &a.medium.name, &a.path).cmp(&(b.medium.kind, &b.medium.name, &b.path)));
+    links
 }
 
 fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
     let (control, bulk) = (peer.links.of(Session::Control), peer.links.bulk());
     let display = peer.links.of(Session::Display).filter(|_| peer.is_projecting());
-    let mut links: Vec<LinkStatus> = peer
-        .links
-        .links()
+    let mut links: Vec<LinkStatus> = steady(peer.links.links())
         .iter()
         .map(|link| {
-            let used_by = |other: &std::sync::Arc<Link>| std::sync::Arc::ptr_eq(link, other);
+            let used_by = |other: &Arc<Link>| Arc::ptr_eq(link, other);
             let usage = if control.as_ref().is_some_and(used_by) || display.as_ref().is_some_and(used_by) {
                 "control"
             } else if !peer.sending.is_empty() && bulk.iter().any(|route| used_by(&route.link)) {
@@ -70,7 +84,16 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
     let direct = direct_of(peer);
     let size = peer.reachable();
     if peer.by_adb().is_some() && size.is_some() {
-        links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", latency_ms: None, usage: "control", sent_kbps: 0, received_kbps: 0, best_kbps: 0 });
+        links.push(LinkStatus {
+            name: "USB (adb)".into(),
+            kind: "usb",
+            latency_ms: None,
+            usage: "control",
+            sent_kbps: 0,
+            received_kbps: 0,
+            best_kbps: 0,
+            carries: peer.usage.cable.recent(),
+        });
     }
     let (width, height) = size.unwrap_or_default();
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);

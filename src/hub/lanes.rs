@@ -6,7 +6,7 @@ use bindnet_p2p::home;
 
 use super::Hub;
 use super::peer::Task;
-use super::status::describe;
+use super::status::{describe, steady};
 use crate::direct::{Guard, MEDIUM};
 use crate::ipc::{LinkStatus, TunnelNode};
 use crate::link::{Link, Media, Rules};
@@ -31,7 +31,7 @@ impl Lane {
     /// O nó e os canais que tem abertos.
     pub(super) fn describe(&self) -> (String, Vec<LinkStatus>) {
         let busy = |link: &Link| if (link.rate().sent, link.rate().received) == (0, 0) { "idle" } else { "services" };
-        (self.node.node.clone(), self.tunnel.links.links().iter().map(|link| describe(link, busy(link))).collect())
+        (self.node.node.clone(), steady(self.tunnel.links.links()).iter().map(|link| describe(link, busy(link))).collect())
     }
 }
 

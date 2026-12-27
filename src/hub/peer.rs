@@ -205,14 +205,6 @@ impl Peer {
         let shows_his = self.node.uses_mine();
         self.connected() && (self.monitor && self.showing.is_some() || shows_his && self.window.is_some())
     }
-
-    /// Envia um gesto deste computador para ele.
-    pub fn drive(&mut self, kind: u8, data: Vec<u8>) {
-        match self.phone.as_ref().filter(|_| self.by_adb().is_some()) {
-            Some(phone) => self.phone_held.read(kind, &data).into_iter().for_each(|act| drop(phone.acts.send(act))),
-            None => drop(self.links.send(kind, data)),
-        }
-    }
 }
 
 impl Drop for Peer {

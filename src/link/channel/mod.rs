@@ -1,12 +1,13 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::time::Duration;
 
 use tokio::sync::Notify;
 
-use super::health::{CONTROL, Health, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
-use super::meter::{Meter, Rate};
+use super::health::{CONTROL, Health, Rhythm, SERVICES};
+use super::meter::{Carry, Meter};
 use super::queue::Queue;
+
+mod readings;
 mod send;
 mod serve;
 
@@ -34,6 +35,7 @@ pub struct Link {
     fits: AtomicU32,
     /// Só pode apresentar os dois (ver link/direct.rs).
     restrained: AtomicBool,
+    carry: Carry,
     closed: AtomicBool,
     closing: Notify,
 }
@@ -63,6 +65,7 @@ impl Link {
             queue: Queue::default(),
             health: Health::new(rhythm),
             meter: Meter::new(),
+            carry: Carry::default(),
             fits: AtomicU32::new(0),
             restrained: AtomicBool::new(false),
             closed: AtomicBool::new(false),
@@ -73,36 +76,6 @@ impl Link {
     /// Só leva serviços.
     pub fn services(&self) -> bool {
         self.health.rhythm.dead == SERVICES.dead
-    }
-
-    /// Tempo de ida e volta suavizado.
-    pub fn rtt(&self) -> Duration {
-        self.measured().unwrap_or(UNKNOWN)
-    }
-
-    /// `None` até à primeira medição.
-    pub fn measured(&self) -> Option<Duration> {
-        self.health.rtt()
-    }
-
-    /// O que está a passar agora.
-    pub fn rate(&self) -> Rate {
-        self.meter.rate()
-    }
-
-    /// Tempo de ida e volta com o canal livre.
-    pub fn base(&self) -> Duration {
-        self.health.base()
-    }
-
-    /// Ainda aberto mas calado: o meio pode ter caído sem o sistema o dizer.
-    pub fn stale(&self) -> bool {
-        self.health.waiting() > STALE_AFTER
-    }
-
-    /// Há uma medida por responder há mais do que o canal costuma demorar.
-    pub fn silent(&self) -> bool {
-        self.health.waiting() > SILENT_AFTER
     }
 
     /// Espera por espaço para mais uma imagem.

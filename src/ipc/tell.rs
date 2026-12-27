@@ -115,6 +115,8 @@ pub struct LinkStatus {
     pub sent_kbps: u64,
     pub received_kbps: u64,
     pub best_kbps: u64,
+    /// Tipos de conteúdo que passaram nos últimos segundos; vazio = em espera.
+    pub carries: Vec<&'static str>,
 }
 
 pub fn tell(message: &Tell) {

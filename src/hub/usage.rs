@@ -2,7 +2,7 @@
 //! resto do estado: no caminho dos gestos só se marca um valor, e a imagem não passa por aqui.
 use super::Peer;
 use crate::ipc::SessionUse;
-use crate::link::Session;
+use crate::link::{Carry, Session};
 use crate::wire::frames::{BUTTON, KEY, POINTER, SCROLL, VIEW};
 use crate::wire::messages::ViewRequest;
 
@@ -15,6 +15,8 @@ pub struct Usage {
     asked: Option<ViewRequest>,
     /// Na janela aberta aqui já se mexeu nele.
     steered: bool,
+    /// O que passa pelo cabo USB (adb), que não é um canal como os outros.
+    pub cable: Carry,
 }
 
 impl Usage {
@@ -34,6 +36,19 @@ impl Usage {
             POINTER | BUTTON | KEY | SCROLL => self.steered = true,
             VIEW => self.asked = serde_json::from_slice(data).ok(),
             _ => {}
+        }
+    }
+}
+
+impl Peer {
+    /// Envia um gesto deste computador para ele.
+    pub fn drive(&mut self, kind: u8, data: Vec<u8>) {
+        match self.phone.as_ref().filter(|_| self.by_adb().is_some()) {
+            Some(phone) => {
+                self.usage.cable.mark(kind, &data);
+                self.phone_held.read(kind, &data).into_iter().for_each(|act| drop(phone.acts.send(act)));
+            }
+            None => drop(self.links.send(kind, data)),
         }
     }
 }

@@ -28,6 +28,7 @@ impl Link {
     pub fn arrived(&self, kind: u8, data: Vec<u8>, receive: &mut impl FnMut(u8, Vec<u8>)) {
         self.health.answered();
         self.meter.received(data.len());
+        self.carried(kind, &data);
         match kind {
             PING => self.queue.control(PONG, data),
             PONG => self.health.measure(&data),
@@ -57,6 +58,7 @@ impl Link {
     async fn write(&self, mut writer: Writer) {
         loop {
             let (kind, data) = self.queue.next().await;
+            self.carried(kind, &data);
             if !matches!(timeout(self.health.rhythm.dead, writer.write_with(kind, &data, |bytes| self.meter.sent(bytes))).await, Ok(Ok(()))) {
                 return;
             }
