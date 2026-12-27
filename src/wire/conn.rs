@@ -20,6 +20,9 @@ pub const NETWORK: u8 = 1;
 #[cfg(target_os = "linux")]
 pub const BLUETOOTH: u8 = 2;
 
+/// Internet direta (ver direct/).
+pub const DIRECT: u8 = 4;
+
 const MAGIC: &[u8] = b"BNRC";
 const VERSION: u8 = 1;
 const SIGNED: usize = 4 + 3 + 16 + 32;

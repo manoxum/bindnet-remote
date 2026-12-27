@@ -86,6 +86,7 @@ async fn the_agreement_decides_not_the_other_side() {
         dir: "/nonexistent".into(),
         nodes: vec![],
         screens: Default::default(),
+        stun: String::new(),
         sound: Default::default(),
         tunnels: vec![],
     })));

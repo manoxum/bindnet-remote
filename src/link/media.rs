@@ -4,16 +4,18 @@ use crate::wire::frames::{BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, ENTER, HELD, KEY
 use crate::wire::messages::ViewRequest;
 
 /// Os nomes que o painel e os outros nós usam (`Medium::kind`).
-const NAMES: [&str; 4] = ["gateway", "network", "usb", "bluetooth"];
+const NAMES: [&str; 5] = ["gateway", "network", "usb", "bluetooth", "p2p"];
 
 /// Conjunto de meios.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Media(u8);
 
 impl Media {
-    pub const ALL: Media = Media(0b1111);
-    /// Sem escolha feita, nada passa pela internet.
-    const NEARBY: Media = Media(0b1110);
+    pub const ALL: Media = Media(0b11111);
+    /// Uma versão sem estas listas também não sabe abrir a internet direta.
+    const OLD: Media = Media(0b01111);
+    /// Sem escolha feita, nada passa pelo gateway.
+    const USUAL: Media = Media(0b11110);
 
     /// `None` se a lista não diz nada: vem de uma versão sem esta escolha.
     fn read(names: &[String]) -> Option<Media> {
@@ -22,16 +24,20 @@ impl Media {
 
     /// O que se aceita neste computador, segundo o painel.
     pub fn mine(names: &[String]) -> Media {
-        Media::read(names).unwrap_or(Media::NEARBY)
+        Media::read(names).unwrap_or(Media::USUAL)
     }
 
     /// O que o outro nó disse aceitar.
     pub fn theirs(names: &[String]) -> Media {
-        Media::read(names).unwrap_or(Media::ALL)
+        Media::read(names).unwrap_or(Media::OLD)
     }
 
     pub fn has(self, kind: &str) -> bool {
         NAMES.iter().position(|name| *name == kind).is_some_and(|at| self.0 & (1 << at) != 0)
+    }
+
+    pub fn without(self, kind: &str) -> Media {
+        Media(NAMES.iter().enumerate().filter(|(_, name)| **name != kind).map(|(at, _)| self.0 & (1 << at)).sum())
     }
 
     pub fn names(self) -> Vec<String> {
@@ -73,6 +79,9 @@ pub struct Rules {
 impl Rules {
     pub const ALL: Rules = Rules { control: Media::ALL, display: Media::ALL };
 
+    /// O outro nó antes de se apresentar.
+    pub const UNKNOWN: Rules = Rules { control: Media::OLD, display: Media::OLD };
+
     pub fn only(media: Media) -> Rules {
         Rules { control: media, display: media }
     }
@@ -86,6 +95,11 @@ impl Rules {
 
     pub fn either(&self) -> Media {
         Media(self.control.0 | self.display.0)
+    }
+
+    /// Um canal por este meio pode abrir? O gateway também apresenta a internet direta.
+    pub fn opens(&self, kind: &str) -> bool {
+        self.either().has(kind) || kind == "gateway" && self.either().has("p2p")
     }
 
     pub fn both(self, other: Rules) -> Rules {

@@ -2,15 +2,18 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
+use bindnet_p2p::home;
+
 use super::Hub;
 use super::peer::Task;
 use super::status::describe;
+use crate::direct::{Guard, MEDIUM};
 use crate::ipc::{LinkStatus, TunnelNode};
 use crate::link::{Link, Media, Rules};
 use crate::net::{Connected, interfaces};
 use crate::phone::{Device, adb};
 use crate::tunnel::{Target, Tunnel};
-use crate::wire::frames::HELLO;
+use crate::wire::frames::{HELLO, ROUTES};
 use crate::wire::messages::{Greeting, encode};
 
 /// O nginx do Bindnet, que confere o token de cada pedido como em qualquer rede. Só se lá
@@ -45,7 +48,10 @@ impl Hub {
         for node in nodes.into_iter().filter(|node| node.secret().is_some()) {
             self.lanes.entry(node.id.clone()).or_insert_with(|| {
                 let tunnel = Tunnel::new(node.issuer, SERVICES);
-                tunnel.links.accept(Rules::only(Media::theirs(&node.media)));
+                // O painel já só diz os meios que os dois aceitam. O gateway apenas apresenta.
+                let rules = Rules::only(Media::theirs(&node.media).without("gateway"));
+                tunnel.links.accept(rules);
+                tunnel.links.respect(rules);
                 Lane { _pump: Task::spawn(tunnel.clone().pump()), tunnel, node }
             });
         }
@@ -61,9 +67,24 @@ impl Hub {
         eprintln!("serviços: {} ligou-se por {}", lane.node.name, link.medium.name);
         link.send(HELLO, encode(&self.introduction()));
         let tunnel = lane.tunnel.clone();
-        tokio::spawn(async move {
-            link.run(new.reader, new.writer, |kind, data| tunnel.receive(&link, kind, data)).await;
-        });
+        let meeting = lane.node.secret().and_then(|secret| self.introduce(&link, &tunnel.links, secret));
+        let direct = link.medium.kind == MEDIUM;
+        let guard = Guard::new(link.clone(), || {});
+        let work = async move {
+            let _guard = guard;
+            let receive = |kind, data: Vec<u8>| match (kind, &meeting) {
+                _ if !tunnel.links.admits(kind, &data, link.medium.kind) => {}
+                (ROUTES, Some(meeting)) => meeting.receive(&data),
+                _ => tunnel.receive(&link, kind, data),
+            };
+            link.run(new.reader, new.writer, receive).await;
+        };
+        // O que toca na rede direta fica no fio dela.
+        if direct {
+            drop(home::spawn(work))
+        } else {
+            drop(tokio::spawn(work))
+        }
         None
     }
 

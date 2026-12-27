@@ -23,6 +23,11 @@ impl Usage {
         (self.asked, self.steered) = (None, false);
     }
 
+    /// O último pedido da janela aberta, para o repetir por outro caminho.
+    pub fn view(&self) -> Option<ViewRequest> {
+        self.asked
+    }
+
     /// Uma mensagem dessa janela.
     pub fn window(&mut self, kind: u8, data: &[u8]) {
         match kind {
@@ -39,17 +44,17 @@ fn used(all: [(bool, &'static str); 4]) -> Vec<&'static str> {
 
 /// As sessões em uso agora com este nó; `driving`: o rato daqui está nele.
 pub(super) fn sessions(peer: &Peer, driving: bool) -> Vec<SessionUse> {
-    let connected = peer.connected() || peer.phone.is_some();
+    let connected = peer.connected() || peer.by_adb().is_some();
     let files = peer.sending.values().any(super::peer::Task::running) || peer.receiver.busy();
     let seen = peer.usage.asked.filter(|_| connected && peer.window.is_some());
     let mine = seen.filter(|asked| !asked.extend);
     let shown = connected && peer.showing.is_some();
-    let audio = |asked: Option<ViewRequest>| asked.is_some_and(|asked| asked.audio) && peer.phone.is_none();
+    let audio = |asked: Option<ViewRequest>| asked.is_some_and(|asked| asked.audio) && peer.by_adb().is_none();
     let steering = driving || mine.is_some() && peer.usage.steered;
     let steered = peer.is_controlling_me();
     let watched = shown && !peer.monitor;
     let medium = |session| match peer.links.of(session) {
-        _ if peer.phone.is_some() => "usb",
+        _ if peer.by_adb().is_some() => "usb",
         Some(link) => link.medium.kind,
         None => "",
     };

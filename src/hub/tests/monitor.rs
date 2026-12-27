@@ -72,5 +72,11 @@ async fn a_phone_is_told_that_its_monitor_ended() {
     peer.monitor = true;
     peer.update(Node { display: String::new(), mode: "send".into(), ..node });
     assert!(!peer.monitor);
-    while link.queued().await != crate::wire::frames::VIEW_STOP {}
+    loop {
+        let (kind, data) = link.queue.next().await;
+        if kind == crate::wire::frames::VIEW_STOP {
+            // Assim o celular não deixa de mostrar o ecrã dele a quem o esteja a ver.
+            return assert_eq!(data, br#"{"extend":true}"#);
+        }
+    }
 }

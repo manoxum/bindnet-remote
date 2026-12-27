@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod bench;
 mod channel;
+mod direct;
 #[cfg(test)]
 mod failover_tests;
 mod health;
@@ -17,6 +18,7 @@ mod set;
 mod state;
 
 pub use channel::{Link, Medium};
+pub use direct::Progress;
 pub use media::{Media, Rules, Session};
 pub use queue::{Frame, is_whole};
 pub use route::Route;

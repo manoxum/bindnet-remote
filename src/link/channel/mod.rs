@@ -7,6 +7,7 @@ use tokio::sync::Notify;
 use super::health::{CONTROL, Health, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
 use super::meter::{Meter, Rate};
 use super::queue::Queue;
+mod send;
 mod serve;
 
 /// Por onde passa um canal. Dois canais com o mesmo `name` partilham o meio físico deste
@@ -31,6 +32,8 @@ pub struct Link {
     health: Health,
     meter: Meter,
     fits: AtomicU32,
+    /// Só pode apresentar os dois (ver link/direct.rs).
+    restrained: AtomicBool,
     closed: AtomicBool,
     closing: Notify,
 }
@@ -61,9 +64,15 @@ impl Link {
             health: Health::new(rhythm),
             meter: Meter::new(),
             fits: AtomicU32::new(0),
+            restrained: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             closing: Notify::new(),
         })
+    }
+
+    /// Só leva serviços.
+    pub fn services(&self) -> bool {
+        self.health.rhythm.dead == SERVICES.dead
     }
 
     /// Tempo de ida e volta suavizado.
@@ -96,17 +105,6 @@ impl Link {
         self.health.waiting() > SILENT_AFTER
     }
 
-    pub fn send(&self, kind: u8, data: Vec<u8>) {
-        self.health.used();
-        self.queue.control(kind, data);
-    }
-
-    /// `false` se o canal não está a acompanhar.
-    pub fn send_media(&self, kind: u8, data: Vec<u8>, limit: usize) -> bool {
-        self.health.used();
-        self.queue.media(kind, data, limit)
-    }
-
     /// Espera por espaço para mais uma imagem.
     pub async fn room(&self) {
         self.queue.room().await;
@@ -124,11 +122,6 @@ impl Link {
 
     pub fn fitted(&self, kbps: u32) {
         self.fits.store(kbps, Ordering::Relaxed);
-    }
-
-    pub fn send_bulk(&self, kind: u8, data: Vec<u8>) {
-        self.health.used();
-        self.queue.bulk(kind, data);
     }
 
     /// O tipo da moldura seguinte da fila, sem a enviar.

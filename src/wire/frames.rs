@@ -39,6 +39,9 @@ pub const TUNNEL_RESET: u8 = 52;
 pub const UDP_OFFER: u8 = 60;
 pub const UDP_ANSWER: u8 = 61;
 
+/// Por onde se chega a este nó pela internet, sem passar pelo gateway (ver direct/).
+pub const ROUTES: u8 = 140;
+
 /// Maior moldura cifrada aceite.
 pub const MAX_FRAME: usize = 4 << 20;
 pub const MAX_CLIPBOARD: usize = 1 << 20;

@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Result, ensure};
+use bindnet_p2p::quic::stream::follow;
 use quinn::{Connection, RecvStream, SendStream};
 use tokio::sync::mpsc::Sender;
 use tokio::task::JoinSet;
@@ -15,9 +16,6 @@ use crate::wire::frames::{MAX_FRAME, VIDEO};
 
 const PICTURES: u8 = 1;
 const HEAVY: u8 = 2;
-/// O que se entrega além do que a rede leva de cada vez: com mais, esperava onde já não se
-/// pode abandonar.
-const SPARE: u64 = 16 << 10;
 /// De quanto em quanto se vê se a rede passou a levar mais.
 const LOOK: Duration = Duration::from_millis(4);
 
@@ -25,7 +23,7 @@ const LOOK: Duration = Duration::from_millis(4);
 async fn pour(link: &Link, connection: &Connection, stream: &mut SendStream, bytes: &[u8]) -> bool {
     let mut at = 0;
     while at < bytes.len() {
-        connection.set_send_window(connection.stats().path.cwnd + SPARE);
+        follow(connection);
         tokio::select! {
             wrote = stream.write(&bytes[at..]) => match wrote {
                 Ok(more) => {

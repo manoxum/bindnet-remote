@@ -57,8 +57,8 @@ pub(crate) async fn show<Capture: Future<Output = ()>>(links: &Arc<Set>, session
         let link = links.of(session);
         if let Some(link) = &link {
             quality.travel(link.medium.kind == "bluetooth");
-            if std::mem::take(&mut fresh) && matches!(link.medium.kind, "network" | "gateway") {
-                quality.begin(link.fits(), link.measured());
+            if std::mem::take(&mut fresh) && matches!(link.medium.kind, "network" | "gateway" | "p2p") {
+                quality.begin(link.fits(), link.measured(), link.medium.kind != "network");
             }
         }
         let (output, media) = unbounded_channel();

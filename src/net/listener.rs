@@ -79,7 +79,7 @@ async fn accept(stream: TcpStream, secrets: Secrets) -> Result<Connected> {
     let (reader, writer, node, _) = conn::accept(Box::new(stream), find).await?;
     let (local_text, remote, medium) = (local.to_string(), remote.to_string(), interfaces::medium_for(&local));
     let ends = ends.filter(|_| medium.kind == "network");
-    Ok(Connected { node, reader, writer, medium, path: path(&local_text, &remote), remote, dialed: false, ends })
+    Ok(Connected { node, reader, writer, medium, path: path(&local_text, &remote), remote, dialed: false, ends, flows: None })
 }
 
 /// Pouco no núcleo: o que ainda não saiu espera na nossa fila, onde as teclas passam à

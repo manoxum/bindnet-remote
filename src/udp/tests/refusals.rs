@@ -2,10 +2,10 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use bindnet_p2p::quic::keys::Own;
 use tokio::time::{sleep, timeout};
 
 use super::{HERE, over_udp, pair, sides, until};
-use crate::udp::keys::Own;
 use crate::udp::offer::Offer;
 use crate::udp::pictures;
 use crate::udp::session::meet;
@@ -45,8 +45,8 @@ async fn a_broken_picture_stream_is_dropped() {
     let (a, b) = (open(HERE, 0).unwrap(), open(HERE, 0).unwrap());
     let ends = (a.local_addr().unwrap(), b.local_addr().unwrap());
     let (a, b) = (Wire::new(a, ends.1).await.unwrap(), Wire::new(b, ends.0).await.unwrap());
-    let rtt = Duration::from_millis(10);
-    let (a, b) = tokio::join!(meet(a, ends.1, &one, two.public.clone(), true, rtt), meet(b, ends.0, &two, one.public.clone(), false, rtt));
+    let (rtt, for_a, for_b) = (Duration::from_millis(10), two.fingerprint(), one.fingerprint());
+    let (a, b) = tokio::join!(meet(a, ends.1, one, for_a, true, rtt), meet(b, ends.0, two, for_b, false, rtt));
     let (a, b, (arrived, mut frames)) = (a.unwrap(), b.unwrap(), tokio::sync::mpsc::channel(4));
     let send = async {
         for bytes in [&[1, 0xff, 0xff, 0xff, 0xff, VIDEO][..], &[1, 0, 0, 0, 0, VIDEO], &[1, 0, 0, 0, 2, KEY, 1], &[1, 0, 0], &[1, 0, 0, 0, 2, VIDEO, 1]] {
@@ -71,9 +71,9 @@ async fn another_key_is_refused_both_ways() {
         let (a, b) = (open(HERE, 0).unwrap(), open(HERE, 0).unwrap());
         let ends: (SocketAddr, SocketAddr) = (a.local_addr().unwrap(), b.local_addr().unwrap());
         let (a, b) = (Wire::new(a, ends.1).await.unwrap(), Wire::new(b, ends.0).await.unwrap());
-        let (for_a, for_b) = if wrong { (other.public.clone(), one.public.clone()) } else { (two.public.clone(), other.public.clone()) };
+        let (for_a, for_b) = if wrong { (other.fingerprint(), one.fingerprint()) } else { (two.fingerprint(), other.fingerprint()) };
         let rtt = Duration::from_millis(10);
-        let (dialed, accepted) = tokio::join!(meet(a, ends.1, &one, for_a, true, rtt), meet(b, ends.0, &two, for_b, false, rtt));
+        let (dialed, accepted) = tokio::join!(meet(a, ends.1, one, for_a, true, rtt), meet(b, ends.0, two, for_b, false, rtt));
         assert!(accepted.is_err(), "quem atende não aceita");
         if let Ok(session) = dialed {
             // Quem liga só sabe da recusa do outro um instante depois.

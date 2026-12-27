@@ -2,6 +2,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use bindnet_p2p::home;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::time::sleep;
 
@@ -9,6 +10,7 @@ use crate::link::{Link, Set};
 use crate::wire::frames::{HELLO, UDP_OFFER};
 use crate::wire::messages::Greeting;
 use attempt::Attempt;
+pub use attempt::serve;
 
 mod attempt;
 
@@ -36,7 +38,8 @@ impl Upgrade {
     pub fn start(tcp: Arc<Link>, ends: Ends, links: Arc<Set>, inbox: Arc<impl Inbox>) -> Upgrade {
         let (messages, waiting) = unbounded_channel();
         let attempt = Attempt { tcp: tcp.clone(), ends, links, inbox };
-        tokio::spawn(async move {
+        // A biblioteca QUIC só corre no fio dela (ver bindnet_p2p::home).
+        home::spawn(async move {
             // Quem ligou por TCP propõe; o outro responde a cada proposta.
             match tcp.dialed {
                 true => propose(attempt, waiting).await,

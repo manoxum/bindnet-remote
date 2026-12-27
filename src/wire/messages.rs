@@ -23,6 +23,13 @@ pub struct Greeting {
     /// Toca o som deste nó sem precisar de mostrar nada (SPEAKER).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub speaker: bool,
+    /// Um celular que mostra o próprio ecrã sem cabo.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shares_screen: bool,
+    /// Um celular com o app à vista, que tem onde mostrar imagem; as versões antigas dizem-no só
+    /// pela largura.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watching: Option<bool>,
     /// Sabe abrir um canal por UDP ao lado do de TCP.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub udp: bool,

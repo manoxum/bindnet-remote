@@ -3,15 +3,15 @@
 #[cfg(test)]
 mod bench;
 mod gestures;
-mod keys;
 mod offer;
 mod pictures;
 mod run;
-mod session;
+pub mod session;
 mod socket;
 mod sound;
 #[cfg(test)]
 mod tests;
 mod upgrade;
 
-pub use upgrade::{Ends, Inbox, Upgrade, plain};
+pub use session::Session;
+pub use upgrade::{Ends, Inbox, Upgrade, plain, serve};

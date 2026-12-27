@@ -5,13 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use bindnet_p2p::quic::keys::{GESTURES, Own};
 use quinn::congestion::{BbrConfig, CubicConfig};
 use quinn::{ClientConfig, Connection, Endpoint, EndpointConfig, ServerConfig, TokioRuntime, TransportConfig};
 use tokio::time::sleep;
 
 use super::air::{Air, Plug, address, plugs};
 use crate::link::{Link, Medium, Set};
-use crate::udp::keys::{GESTURES, Own};
 use crate::udp::run::run;
 use crate::udp::session::meet;
 use crate::wire::conn::{self, NETWORK, Raw, Secret};
@@ -51,9 +51,9 @@ async fn stream(there: &Arc<Air>, back: &Arc<Air>, bbr: bool) -> (Raw, Raw) {
         false => transport.congestion_controller_factory(Arc::new(CubicConfig::default())),
     };
     let transport = Arc::new(transport);
-    let mut server = ServerConfig::with_crypto(Arc::new(two.server(one.public.clone(), GESTURES).unwrap()));
+    let mut server = ServerConfig::with_crypto(Arc::new(two.server(one.fingerprint(), GESTURES).unwrap()));
     server.transport_config(transport.clone());
-    let mut client = ClientConfig::new(Arc::new(one.client(two.public.clone(), GESTURES).unwrap()));
+    let mut client = ClientConfig::new(Arc::new(one.client(two.fingerprint(), GESTURES).unwrap()));
     client.transport_config(transport);
     let (a, b) = (endpoint(a, None), endpoint(b, Some(server)));
     let dial = async {
@@ -129,8 +129,8 @@ async fn slow(there: &Arc<Air>, back: &Arc<Air>, ends: &Ends, bbr: bool) {
 
 async fn fast(there: &Arc<Air>, back: &Arc<Air>, ends: &Ends) {
     let ((pa, pb), one, two) = (plugs(there, back), Own::new().unwrap(), Own::new().unwrap());
-    let rtt = Duration::from_millis(50);
-    let met = tokio::join!(meet(pa, address(2), &one, two.public.clone(), true, rtt), meet(pb, address(1), &two, one.public.clone(), false, rtt));
+    let (rtt, for_a, for_b) = (Duration::from_millis(50), two.fingerprint(), one.fingerprint());
+    let met = tokio::join!(meet(pa, address(2), one, for_a, true, rtt), meet(pb, address(1), two, for_b, false, rtt));
     let (Ok(sa), Ok(sb)) = met else { return };
     let (a, b) = (Link::over_udp(&link(true)), Link::over_udp(&link(false)));
     ends.near.0.add(a.clone());

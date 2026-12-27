@@ -25,6 +25,12 @@ const STILL_CONTROLLING: Duration = Duration::from_secs(3);
 /// Tarefa que acaba quando se larga.
 pub struct Task(AbortHandle);
 
+impl From<AbortHandle> for Task {
+    fn from(work: AbortHandle) -> Task {
+        Task(work)
+    }
+}
+
 impl Task {
     pub fn spawn(work: impl Future<Output = ()> + Send + 'static) -> Task {
         Task(tokio::spawn(work).abort_handle())
@@ -127,7 +133,8 @@ impl Peer {
                 self.showing = None;
                 // O celular ficaria na última imagem, à espera da seguinte.
                 if self.node.mobile {
-                    self.links.send(VIEW_STOP, vec![]);
+                    // Só o monitor: o que ele nos mostra do ecrã dele continua.
+                    self.links.send(VIEW_STOP, br#"{"extend":true}"#.to_vec());
                 }
             }
         }
@@ -155,17 +162,29 @@ impl Peer {
         if !self.node.is_mine_to_control() {
             return None;
         }
-        let (width, height) = match (self.node.mobile, &self.greeting) {
-            (true, _) => self.phone_screen.filter(|_| self.links.agreed().control.has("usb"))?,
-            (false, Some(greeting)) if greeting.accepts && self.links.of(Session::Control).is_some() => (greeting.width, greeting.height),
+        let (width, height) = match (self.by_adb(), &self.greeting) {
+            (Some(screen), _) => screen,
+            (None, Some(greeting)) if greeting.accepts && self.links.of(Session::Control).is_some() => (greeting.width, greeting.height),
             _ => return None,
         };
         (width > 0 && height > 0).then(|| (width.into(), height.into()))
     }
 
+    /// Tamanho do celular, se neste momento se chega a ele por adb: passa à frente do app.
+    pub fn by_adb(&self) -> Option<(u32, u32)> {
+        self.phone_screen.filter(|_| self.phone.is_some() && self.links.agreed().control.has("usb"))
+    }
+
+    /// Dá para ver o ecrã dele daqui, mesmo sem o poder controlar.
+    pub fn visible(&self) -> bool {
+        let shares = self.node.mobile && self.greeting.as_ref().is_some_and(|greeting| greeting.shares_screen);
+        self.reachable().is_some() || self.node.is_mine_to_control() && shares && self.links.of(Session::Control).is_some()
+    }
+
     /// Um celular ligado só para o som, com o app fora do ecrã: não tem onde mostrar nada.
     pub fn out_of_sight(&self) -> bool {
-        self.node.mobile && self.greeting.as_ref().is_some_and(|greeting| greeting.width == 0)
+        // Ao partilhar o ecrã anuncia a largura verdadeira mesmo sem o app à frente.
+        self.node.mobile && self.greeting.as_ref().is_some_and(|greeting| !greeting.watching.unwrap_or(greeting.width != 0))
     }
 
     /// Disse que toca o som deste computador.
@@ -189,7 +208,7 @@ impl Peer {
 
     /// Envia um gesto deste computador para ele.
     pub fn drive(&mut self, kind: u8, data: Vec<u8>) {
-        match &self.phone {
+        match self.phone.as_ref().filter(|_| self.by_adb().is_some()) {
             Some(phone) => self.phone_held.read(kind, &data).into_iter().for_each(|act| drop(phone.acts.send(act))),
             None => drop(self.links.send(kind, data)),
         }

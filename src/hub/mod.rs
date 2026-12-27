@@ -19,7 +19,7 @@ mod windows;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
@@ -35,6 +35,7 @@ use crate::wire::messages::Monitor;
 pub use events::Event;
 use lanes::Lane;
 use peer::Peer;
+pub use peer::Task;
 use pilot::Pilot;
 
 pub struct Hub {
@@ -44,6 +45,8 @@ pub struct Hub {
     peers: BTreeMap<String, Peer>,
     lanes: BTreeMap<String, Lane>,
     secrets: Secrets,
+    /// Servidor que diz a cada nó como a internet o vê; vazio = desligado.
+    stun: Arc<Mutex<String>>,
     host: Arc<Host>,
     /// Gestos dos outros para este computador.
     acts: UnboundedSender<Act>,
@@ -91,6 +94,7 @@ impl Hub {
         self.name = config.name;
         self.cells = config.screens;
         self.sound.choose(config.sound);
+        *self.stun.lock().unwrap() = config.stun;
         let kept = |id: &str, key: &str| config.nodes.iter().any(|node| node.id == id && node.key == key);
         let gone: Vec<String> = self.peers.iter().filter(|(id, peer)| !kept(id, &peer.node.key)).map(|(id, _)| id.clone()).collect();
         for id in gone {

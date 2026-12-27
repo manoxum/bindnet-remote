@@ -94,11 +94,12 @@ impl Hub {
                 self.arrange();
             }
             Event::Phone { node, screen } => {
-                if let Some(peer) = self.peers.get_mut(&node) {
-                    peer.phone_screen = screen;
-                }
-                if screen.is_none() {
+                let Some(peer) = self.peers.get_mut(&node) else { return };
+                let before = peer.by_adb().is_some();
+                peer.phone_screen = screen;
+                if before != peer.by_adb().is_some() {
                     self.pilot.forget(&node);
+                    self.view_again(&node);
                 }
                 self.arrange();
             }

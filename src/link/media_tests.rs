@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
+use futures_util::FutureExt;
+
 use super::{Link, Media, Medium, Rules, Session, Set};
-use crate::wire::frames::{HELLO, KEY, MOTION, SHOW_MONITOR, VIEW};
+use crate::wire::frames::{CLIPBOARD, HELLO, KEY, MOTION, PONG, ROUTES, SHOW_MONITOR, VIEW};
 
 fn link(kind: &'static str) -> Arc<Link> {
     Link::new(Medium { kind, name: kind.into() }, kind.into(), kind.into(), true)
@@ -36,6 +38,9 @@ async fn a_medium_no_longer_accepted_closes_at_once() {
     let set = Set::new(true);
     let (cable, internet) = (link("network"), link("gateway"));
     assert!(set.add(cable.clone()) && set.add(internet.clone()));
+    // Antes de o outro se apresentar não se sabe se o gateway pode levar a sessão.
+    assert_eq!(set.links().len(), 1);
+    set.respect(Rules::ALL);
     // A internet só leva dados pesados sem outro canal.
     assert!(set.spare(None).iter().all(|route| Arc::ptr_eq(&route.link, &cable)));
     set.accept(Rules::only(media(&["gateway"])));
@@ -48,4 +53,56 @@ fn without_a_choice_nothing_goes_through_the_internet() {
     assert!(!Media::mine(&[]).has("gateway") && Media::mine(&[]).has("usb"));
     assert!(Media::theirs(&[]).has("gateway"));
     assert_eq!(media(&["usb", "gateway"]).names(), ["gateway", "usb"]);
+    // Uma versão antiga não conhece a internet direta; quem não escolheu nada aqui aceita-a.
+    assert!(Media::mine(&[]).has("p2p") && !Media::theirs(&[]).has("p2p"));
+}
+
+/// Com só a internet direta aceite, o gateway apresenta os dois e não leva mais nada, nem num
+/// sentido nem no outro.
+#[tokio::test]
+async fn a_gateway_that_only_introduces_carries_no_session() {
+    let set = Set::new(true);
+    set.accept(Rules::only(media(&["p2p"])));
+    let gateway = link("gateway");
+    assert!(set.add(gateway.clone()) && !set.add(link("network")));
+    for theirs in [Rules::only(media(&["p2p"])), Rules::ALL] {
+        set.respect(theirs);
+        assert!(set.links().is_empty() && set.bulk().is_empty());
+        assert!(set.of(Session::Control).is_none() && set.of(Session::Display).is_none());
+        let passes: Vec<u8> = (0..=255).filter(|kind| set.admits(*kind, &[], "gateway")).collect();
+        assert_eq!(passes, [HELLO, ROUTES]);
+        assert!(!set.send(KEY, vec![0, 30, 1]) && !set.send(CLIPBOARD, b"segredo".to_vec()) && set.send(HELLO, vec![]));
+        for kind in (0..=255).filter(|kind| *kind != HELLO) {
+            gateway.send(kind, vec![]);
+            gateway.send_media(kind, vec![], usize::MAX);
+            gateway.send_bulk(kind, vec![]);
+        }
+        let left: Vec<u8> = std::iter::from_fn(|| gateway.queued().now_or_never()).collect();
+        assert_eq!(left, [HELLO, ROUTES, ROUTES, ROUTES]);
+    }
+    // Do outro lado é que não se aceita o gateway: vale o mesmo para o que sai daqui.
+    set.accept(Rules::ALL);
+    set.respect(Rules::only(media(&["p2p"])));
+    assert!(set.links().is_empty());
+    gateway.send(KEY, vec![0, 30, 1]);
+    assert!(gateway.queue.next().now_or_never().is_none());
+}
+
+#[tokio::test]
+async fn the_direct_channel_takes_over_from_the_gateway() {
+    let set = Set::new(true);
+    set.respect(Rules::ALL);
+    let (gateway, direct) = (link("gateway"), link("p2p"));
+    assert!(set.add(gateway.clone()));
+    assert_eq!(used(&set, Session::Control), Some("gateway"));
+    assert!(set.add(direct.clone()));
+    assert_eq!(used(&set, Session::Control), Some("gateway"), "ainda não respondeu");
+    direct.ask();
+    let (_, ping) = direct.queue.next().await;
+    direct.arrived(PONG, ping, &mut |_, _| {});
+    assert_eq!(used(&set, Session::Control), Some("p2p"));
+    assert!(set.spare(None).iter().all(|route| Arc::ptr_eq(&route.link, &direct)));
+    // Caiu: a sessão continua pelo gateway.
+    direct.close();
+    assert_eq!(used(&set, Session::Control), Some("gateway"));
 }

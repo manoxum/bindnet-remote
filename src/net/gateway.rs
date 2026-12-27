@@ -30,8 +30,17 @@ pub async fn join(mut stream: TcpStream, find: impl Fn(&[u8; 16]) -> Option<Secr
     // Sem prazo, quem enviasse só «BNGW» ficava com um dos 16 lugares do aperto de mão para sempre.
     timeout(PATIENCE, stream.read_exact(&mut head)).await.context("pedido do painel incompleto")??;
     let medium = Medium { kind: "gateway", name: "Internet (gateway)".into() };
-    let connected =
-        |node, reader, writer, dialed| Connected { node, reader, writer, medium, path: "gateway".into(), remote: "gateway".into(), dialed, ends: None };
+    let connected = |node, reader, writer, dialed| Connected {
+        node,
+        reader,
+        writer,
+        medium,
+        path: "gateway".into(),
+        remote: "gateway".into(),
+        dialed,
+        ends: None,
+        flows: None,
+    };
     match head[4] {
         // O outro nó veio até aqui.
         0 => {

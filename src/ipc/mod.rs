@@ -6,7 +6,7 @@ mod tell;
 
 use serde::Deserialize;
 
-pub use tell::{Cable, LinkStatus, NodeStatus, SessionUse, Status, Tell, tell};
+pub use tell::{Cable, DirectStatus, LinkStatus, NodeStatus, SessionUse, Status, Tell, tell};
 
 use crate::link::{Media, Rules};
 use crate::wire::conn::Secret;
@@ -37,6 +37,9 @@ pub struct Config {
     /// Pasta privada: permissões guardadas e ficheiros recebidos.
     pub dir: PathBuf,
     pub nodes: Vec<Node>,
+    /// Servidor STUN; vazio = desligado.
+    #[serde(default)]
+    pub stun: String,
     /// Célula de cada monitor deste computador.
     #[serde(default)]
     pub screens: Cells,

@@ -44,6 +44,7 @@ impl Hub {
             peers: BTreeMap::new(),
             lanes: BTreeMap::new(),
             secrets: Secrets::default(),
+            stun: Arc::default(),
             host: system.host,
             acts: system.acts,
             wanted: system.wanted,

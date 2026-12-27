@@ -11,6 +11,7 @@ impl Hub {
             peer.node.mobile && (peer.node.is_mine_to_control() && control || peer.node.shows_mine() && display)
         };
         let alone = self.peers.values().filter(|peer| wanted(peer)).count() == 1;
+        let mut changed = vec![];
         for peer in self.peers.values_mut() {
             let chosen = match (wanted(peer), &peer.node.adb_serial) {
                 (false, _) => None,
@@ -20,6 +21,9 @@ impl Hub {
             if peer.phone.as_ref().map(|phone| &phone.serial) == chosen.map(|device| &device.serial) {
                 continue;
             }
+            if peer.by_adb().is_some() {
+                changed.push(peer.node.id.clone());
+            }
             peer.phone_screen = None;
             peer.phone_held.release();
             self.pilot.forget(&peer.node.id);
@@ -28,5 +32,7 @@ impl Hub {
                 Phone::attach(device.serial.clone(), move |screen| drop(events.send(Event::Phone { node: node.clone(), screen })))
             });
         }
+        // Sem o cabo, a janela aberta continua pelo app.
+        changed.iter().for_each(|node| self.view_again(node));
     }
 }

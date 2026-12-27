@@ -23,7 +23,9 @@ pub(super) struct Computer {
 
 mod chain;
 mod control;
+mod direct;
 mod monitor;
+mod phone;
 mod usage;
 
 pub(super) const ID: &str = "00112233-4455-6677-8899-aabbccddeeff";
@@ -38,6 +40,7 @@ impl Computer {
             name: node.name.clone(),
             dir: "/nonexistent".into(),
             nodes: vec![node.clone()],
+            stun: String::new(),
             screens: Default::default(),
             sound: Default::default(),
             tunnels: vec![],
@@ -61,6 +64,7 @@ impl Computer {
             name: "x".into(),
             dir: "/nonexistent".into(),
             nodes: vec![self.node.clone()],
+            stun: String::new(),
             screens: Default::default(),
             sound: Default::default(),
             tunnels: vec![],
@@ -88,13 +92,17 @@ pub(super) async fn pair(mode: (&str, &str)) -> (Computer, Computer) {
 }
 
 pub(super) async fn connect(a: &Computer, b: &Computer) {
+    connect_by(a, b, "network").await;
+}
+
+pub(super) async fn connect_by(a: &Computer, b: &Computer, kind: &'static str) {
     let (near, far) = duplex(64 << 10);
     let (mine, theirs) = (a.node.secret().unwrap(), b.node.secret().unwrap());
     let (dialed, accepted) = tokio::join!(conn::dial(Box::new(near), NETWORK, &mine), conn::accept(Box::new(far), |_| Some(theirs.clone())));
     let ((ar, aw), (br, bw, ..)) = (dialed.unwrap(), accepted.unwrap());
     let link = |reader, writer, dialed| {
-        let medium = Medium { kind: "network", name: "Cabo".into() };
-        Event::Connected(Box::new(Connected { node: mine.id, reader, writer, medium, path: "p".into(), remote: "r".into(), dialed, ends: None }))
+        let medium = Medium { kind, name: "Cabo".into() };
+        Event::Connected(Box::new(Connected { node: mine.id, reader, writer, medium, path: "p".into(), remote: "r".into(), dialed, ends: None, flows: None }))
     };
     let _ = (a.events.send(link(ar, aw, true)), b.events.send(link(br, bw, false)));
     settle().await;

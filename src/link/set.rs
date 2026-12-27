@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use tokio::time::Instant;
 
 use super::Link;
+use super::direct::introduces;
 use super::media::{Rules, Session};
 use super::route::{self, Route};
 use super::state::State;
@@ -11,7 +12,7 @@ use crate::wire::frames::{self, BUTTON, ENTER, HELLO, KEY, LEAVE, MOTION, POINTE
 /// Os canais até um nó e para que serve cada um.
 pub struct Set {
     issuer: bool,
-    state: Mutex<State>,
+    pub(super) state: Mutex<State>,
 }
 
 impl Set {
@@ -23,12 +24,8 @@ impl Set {
     pub fn accept(&self, mine: Rules) {
         let mut state = self.state.lock().unwrap();
         state.mine = mine;
-        state.links.iter().filter(|link| !mine.either().has(link.medium.kind)).for_each(|link| link.close());
-    }
-
-    /// O que o outro nó disse aceitar.
-    pub fn respect(&self, theirs: Rules) {
-        self.state.lock().unwrap().theirs = theirs;
+        state.links.iter().filter(|link| !mine.opens(link.medium.kind)).for_each(|link| link.close());
+        state.restrain();
     }
 
     /// Meios que os dois aceitam.
@@ -39,6 +36,10 @@ impl Set {
     /// Uma mensagem que chegou por este meio pode valer?
     pub fn admits(&self, kind: u8, data: &[u8], medium: &str) -> bool {
         let mine = self.state.lock().unwrap().mine;
+        // O gateway que só serve para apresentar não leva mais nada.
+        if medium == "gateway" && !mine.either().has(medium) {
+            return mine.opens(medium) && introduces(kind);
+        }
         Session::of(kind, data).map_or(mine.either(), |session| mine.of(session)).has(medium)
     }
 
@@ -46,7 +47,7 @@ impl Set {
     /// por quem emitiu o emparelhamento, para não fecharem ambos.
     pub fn add(&self, link: Arc<Link>) -> bool {
         let mut state = self.state.lock().unwrap();
-        if !state.mine.either().has(link.medium.kind) {
+        if !state.mine.opens(link.medium.kind) {
             return false;
         }
         state.links.retain(|other| other.alive());
@@ -58,6 +59,7 @@ impl Set {
             state.links.remove(at).close();
         }
         state.links.push(link);
+        state.restrain();
         true
     }
 
@@ -69,6 +71,11 @@ impl Set {
     /// Os canais que servem a alguma das sessões, o melhor primeiro.
     pub fn links(&self) -> Vec<Arc<Link>> {
         self.state.lock().unwrap().sorted()
+    }
+
+    #[cfg(test)]
+    pub fn close_medium(&self, kind: &str) {
+        self.state.lock().unwrap().links.iter().filter(|link| link.medium.kind == kind).for_each(|link| link.close());
     }
 
     pub fn close(&self) {

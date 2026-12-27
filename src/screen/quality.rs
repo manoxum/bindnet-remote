@@ -50,11 +50,13 @@ impl Quality {
 
     /// Ao começar: o que já se mediu neste canal ou, sem medida, menos do que o melhor se ele
     /// demora a responder. A primeira imagem é grande e numa rede fraca tardava segundos.
-    pub fn begin(&mut self, fits: u32, rtt: Option<Duration>) {
+    pub fn begin(&mut self, fits: u32, rtt: Option<Duration>, internet: bool) {
         let rate = match (fits, rtt) {
             (1.., _) => Quality::fitting(fits),
             (_, Some(rtt)) if rtt > FAR => 2500,
             (_, Some(rtt)) if rtt > DISTANT => 5000,
+            // Pela internet, mesmo perto, o envio de uma casa raramente leva o melhor.
+            _ if internet => 5000,
             _ => return,
         };
         self.settle(rate);
@@ -125,9 +127,12 @@ mod tests {
     async fn quality_starts_and_drops_to_what_the_network_takes() {
         let start = |fits, rtt| {
             let mut quality = Quality::default();
-            quality.begin(fits, rtt);
+            quality.begin(fits, rtt, false);
             quality.rate()
         };
+        let mut away = Quality::default();
+        away.begin(0, Some(Duration::from_millis(5)), true);
+        assert_eq!((away.rate(), away.steady), (5000, PROBE), "pela internet começa moderado e sobe cedo");
         let ms = |ms| Some(Duration::from_millis(ms));
         assert_eq!((start(0, None), start(0, ms(5)), start(0, ms(50)), start(0, ms(200))), (20000, 20000, 5000, 2500));
         // O que se mediu vale mais do que a demora.

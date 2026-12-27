@@ -44,6 +44,11 @@ impl Phone {
         });
         Phone { serial, acts, task: task.abort_handle() }
     }
+
+    #[cfg(test)]
+    pub fn fake(serial: &str, acts: UnboundedSender<Act>) -> Phone {
+        Phone { serial: serial.into(), acts, task: tokio::spawn(std::future::pending::<()>()).abort_handle() }
+    }
 }
 
 impl Drop for Phone {

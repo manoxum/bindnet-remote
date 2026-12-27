@@ -2,6 +2,7 @@
 //! acordos válidos pela entrada e lê o estado pela saída. Ver docs/SoT/remote-control.md.
 mod bulk;
 mod clipboard;
+mod direct;
 mod files;
 mod hub;
 mod input;
@@ -37,6 +38,7 @@ async fn serve() -> anyhow::Result<()> {
             None => return Ok(()),
         }
     };
+    bindnet_p2p::home::start();
     let (events, waiting) = unbounded_channel();
     let hub = Hub::start(first, events.clone()).await?;
     let read = async {

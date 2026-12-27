@@ -121,5 +121,4 @@ impl Controller for Eased {
 }
 
 #[cfg(test)]
-#[path = "rhythm_tests.rs"]
 mod tests;

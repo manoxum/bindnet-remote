@@ -109,14 +109,24 @@ async fn dial(address: SocketAddr, through: Through, secret: &Secret) -> Result<
     let ends = (medium.kind == "network").then_some(ends);
     let remote = address.ip().to_string();
     let (reader, writer) = conn::dial(Box::new(stream), NETWORK, secret).await?;
-    Ok(Connected { node: secret.id, reader, writer, medium, path: path(&local.to_string(), &remote), remote, dialed: true, ends })
+    Ok(Connected { node: secret.id, reader, writer, medium, path: path(&local.to_string(), &remote), remote, dialed: true, ends, flows: None })
 }
 
 #[cfg(target_os = "linux")]
 async fn dial_bluetooth(address: String, secret: &Secret) -> Result<Connected> {
     let stream = super::bluetooth::dial(&address).await?;
     let (reader, writer) = conn::dial(Box::new(stream), conn::BLUETOOTH, secret).await?;
-    Ok(Connected { node: secret.id, reader, writer, medium: super::bluetooth::medium(), path: "bluetooth".into(), remote: address, dialed: true, ends: None })
+    Ok(Connected {
+        node: secret.id,
+        reader,
+        writer,
+        medium: super::bluetooth::medium(),
+        path: "bluetooth".into(),
+        remote: address,
+        dialed: true,
+        ends: None,
+        flows: None,
+    })
 }
 
 #[cfg(not(target_os = "linux"))]

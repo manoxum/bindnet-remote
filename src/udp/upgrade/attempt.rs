@@ -4,13 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
+use bindnet_p2p::quic::keys::Own;
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
 use super::{Ends, Inbox, next};
+use crate::direct::Guard;
 use crate::link::{Link, Set};
-use crate::udp::keys::Own;
 use crate::udp::offer::Offer;
 use crate::udp::run::run;
 use crate::udp::session::{Session, meet};
@@ -53,31 +54,28 @@ impl<I: Inbox> Attempt<I> {
         remote.set_port(port);
         let wire = Wire::new(socket, remote).await?;
         let rtt = self.tcp.measured().unwrap_or(Duration::from_millis(100));
-        let session = meet(wire, remote, &own, key, dial, rtt).await?;
+        let session = meet(wire, remote, own, key, dial, rtt).await?;
         ensure!(self.tcp.alive(), "o canal TCP fechou entretanto");
         Ok(session)
     }
 
     /// Junta o canal aos outros e serve-o até cair.
     pub async fn join(&self, session: Session) {
-        let link = Link::over_udp(&self.tcp);
-        // Um acordo revogado entre o encontro e aqui fechou o canal TCP: este não pode ficar.
-        if !self.links.add(link.clone()) || !self.tcp.alive() {
-            return link.close();
-        }
-        eprintln!("{}: imagem e controle por UDP", link.medium.name);
-        let guard = Close(link.clone());
-        run(&link, session, |kind, data| self.inbox.receive(&link, kind, data)).await;
-        drop(guard);
-        self.inbox.closed();
+        serve(&self.tcp, session, &self.links, &self.inbox).await;
     }
 }
 
-/// Largada a meio, a sessão não pode deixar um canal que já não leva nada.
-struct Close(Arc<Link>);
-
-impl Drop for Close {
-    fn drop(&mut self) {
-        self.0.close();
+/// Junta aos canais de um nó o de UDP ao lado de `tcp`, e serve-o até cair.
+pub async fn serve<I: Inbox>(tcp: &Arc<Link>, session: Session, links: &Set, inbox: &Arc<I>) {
+    let link = Link::over_udp(tcp);
+    // Um acordo revogado entre o encontro e aqui fechou o canal TCP: este não pode ficar.
+    if !links.add(link.clone()) || !tcp.alive() {
+        return link.close();
     }
+    eprintln!("{}: imagem e controle por UDP", link.medium.name);
+    let told = inbox.clone();
+    let guard = Guard::new(link.clone(), move || told.closed());
+    run(&link, session, |kind, data| inbox.receive(&link, kind, data)).await;
+    drop(guard);
+    inbox.closed();
 }

@@ -89,7 +89,8 @@ impl Pilot {
     /// Entra num nó pela borda virada para onde se vinha.
     fn visit(&mut self, peers: &mut BTreeMap<String, Peer>, place: Place, cell: Cell, side: Side, at: f64, from: (f64, f64)) {
         let Some(peer) = peers.get_mut(&place.node) else { return };
-        let phone = peer.phone.is_some();
+        // Pelo app o cursor é o que aqui se conta, sem a aceleração do Android.
+        let phone = peer.by_adb().is_some();
         let door = side.opposite();
         // Num ladrilho largo, cada ecrã ao lado entra na sua parte.
         let at = place.span.enter(cell, door, at);
@@ -100,7 +101,7 @@ impl Pilot {
 
     fn travel(&mut self, dx: f32, dy: f32, peers: &mut BTreeMap<String, Peer>) {
         let Some(away) = &mut self.away else { return };
-        let speed = peers.get(&away.node).map_or(1.0, |peer| factor(peer.node.pointer_speed, away.gain.is_some()));
+        let speed = peers.get(&away.node).map_or(1.0, |peer| factor(peer.node.pointer_speed, peer.node.mobile));
         let (dx, dy) = (dx * speed, dy * speed);
         let (x, y) = (f64::from(dx), f64::from(dy));
         let (x, y) = away.gain.as_mut().map_or((x, y), |gain| gain.apply(x, y));

@@ -72,6 +72,16 @@ pub struct NodeStatus {
     pub speaking: bool,
     /// O que está em uso agora, para o histórico do painel; nunca o conteúdo.
     pub sessions: Vec<SessionUse>,
+    /// Como está a internet direta; nada enquanto não se tentou.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p2p: Option<DirectStatus>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct DirectStatus {
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
 }
 
 /// Uma sessão em uso, vista deste computador.

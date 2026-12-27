@@ -1,44 +1,20 @@
 use std::sync::Arc;
 
-use tokio::sync::mpsc::UnboundedSender;
+use bindnet_p2p::home;
 
-use super::{Event, Hub, Peer};
-use crate::bulk::{Receiver, Sender};
-use crate::link::{Link, Media, Rules, Set};
+mod arrivals;
+mod meeting;
+
+use arrivals::Arrivals;
+
+use super::{Hub, Peer};
+use crate::direct::{Guard, MEDIUM};
+use crate::link::{Link, Media, Rules};
 use crate::net::{Connected, interfaces};
-use crate::udp::{Inbox, Upgrade};
-use crate::wire::frames::{ACK, ANSWER, CHUNK, END, HELLO, LEAVE, OFFER, SHOW_MONITOR, UDP_ANSWER, UDP_OFFER};
+use crate::udp::{self, Inbox, Upgrade};
+use crate::wire::frames::{HELLO, LEAVE, ROUTES, SHOW_MONITOR, UDP_ANSWER, UDP_OFFER};
 use crate::wire::messages::Monitor;
 use crate::wire::messages::{Greeting, encode};
-
-/// O que chega pelos canais de um nó. Os ficheiros não passam pela fila dos gestos.
-struct Arrivals {
-    node: String,
-    events: UnboundedSender<Event>,
-    sender: Arc<Sender>,
-    receiver: Arc<Receiver>,
-    links: Arc<Set>,
-}
-
-impl Inbox for Arrivals {
-    fn receive(&self, from: &Arc<Link>, kind: u8, data: Vec<u8>) {
-        match kind {
-            // O outro nó usou um meio que esta sessão não aceita aqui.
-            _ if !self.links.admits(kind, &data, from.medium.kind) => {}
-            ANSWER | ACK => self.sender.receive(kind, &data),
-            OFFER | CHUNK => self.receiver.receive(from, kind, &data),
-            END => {
-                self.sender.receive(kind, &data);
-                self.receiver.receive(from, kind, &data);
-            }
-            _ => drop(self.events.send(Event::Frame { node: self.node.clone(), kind, data })),
-        }
-    }
-
-    fn closed(&self) {
-        let _ = self.events.send(Event::Closed(self.node.clone()));
-    }
-}
 
 impl Hub {
     /// Um canal novo, já autenticado.
@@ -59,16 +35,32 @@ impl Hub {
             links: peer.links.clone(),
         });
         let upgrade = new.ends.map(|ends| Upgrade::start(link.clone(), ends, peer.links.clone(), inbox.clone()));
-        tokio::spawn(async move {
+        let (links, secret) = (peer.links.clone(), peer.node.secret());
+        let meeting = secret.and_then(|secret| self.introduce(&link, &links, secret));
+        if let Some(session) = new.flows {
+            let (link, inbox) = (link.clone(), inbox.clone());
+            home::spawn(async move { udp::serve(&link, session, &links, &inbox).await });
+        }
+        let told = inbox.clone();
+        let guard = Guard::new(link.clone(), move || told.closed());
+        let direct = link.medium.kind == MEDIUM;
+        let work = async move {
+            let guard = guard;
             let receive = |kind, data: Vec<u8>| {
                 if let (HELLO | UDP_OFFER | UDP_ANSWER, Some(upgrade)) = (kind, &upgrade) {
                     upgrade.receive(kind, &data);
                 }
-                inbox.receive(&link, kind, data);
+                match &meeting {
+                    Some(meeting) if kind == ROUTES => meeting.receive(&data),
+                    _ => inbox.receive(&link, kind, data),
+                }
             };
             link.run(new.reader, new.writer, receive).await;
+            drop(guard);
             inbox.closed();
-        });
+        };
+        // O que toca na rede direta fica no fio dela.
+        if direct { drop(home::spawn(work)) } else { drop(tokio::spawn(work)) }
     }
 
     pub fn closed(&mut self, node: &str) {
@@ -81,16 +73,19 @@ impl Hub {
     /// Ficou sem ligação, ou o acordo acabou: nada pode ficar premido nem à vista.
     pub fn lose(&mut self, node: &str) {
         let Some(peer) = self.peers.get_mut(node) else { return };
-        if peer.phone.is_none() {
+        if peer.by_adb().is_none() {
             self.pilot.forget(node);
         }
         peer.held.release().into_iter().for_each(|act| drop(self.acts.send(act)));
-        (peer.entered, peer.last_gesture, peer.showing, peer.greeting) = (false, None, None, None);
+        (peer.entered, peer.last_gesture, peer.showing) = (false, None, None);
         peer.offered = false;
-        peer.greeted.clear();
         peer.links.watch(false);
-        peer.links.respect(Rules::ALL);
-        if peer.phone.is_none() {
+        // O gateway que os apresenta pode continuar: ele não se volta a apresentar por ali.
+        if peer.links.forget() {
+            peer.greeting = None;
+            peer.greeted.clear();
+        }
+        if peer.by_adb().is_none() {
             peer.window = None;
         }
     }
@@ -111,7 +106,7 @@ impl Hub {
         peer.links.respect(Rules { control: Media::theirs(&greeting.control_media), display: Media::theirs(&greeting.display_media) });
         peer.greeting = Some(greeting);
         peer.find();
-        if peer.unsent && !peer.out_of_sight() {
+        if peer.unsent && peer.connected() && !peer.out_of_sight() {
             peer.unsent = false;
             peer.links.send(SHOW_MONITOR, vec![]);
         }
@@ -143,5 +138,7 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         display_media: peer.node.rules().display.names(),
         speaker: peer.node.uses_mine(),
         udp: true,
+        shares_screen: false,
+        watching: None,
     }
 }

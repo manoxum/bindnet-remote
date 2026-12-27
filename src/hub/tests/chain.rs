@@ -26,6 +26,7 @@ async fn the_mouse_walks_from_node_to_node() {
         dir: "/nonexistent".into(),
         nodes: vec![node(ID, true, 1), node(FAR, true, 2)],
         screens: Default::default(),
+        stun: String::new(),
         sound: Default::default(),
         tunnels: vec![],
     };
@@ -55,7 +56,7 @@ async fn link(a: &Computer, b: &Computer) {
     let ((ar, aw), (br, bw, ..)) = (dialed.unwrap(), accepted.unwrap());
     let connected = |reader, writer, dialed| {
         let medium = Medium { kind: "network", name: "Cabo".into() };
-        Event::Connected(Box::new(Connected { node: mine.id, reader, writer, medium, path: "q".into(), remote: "r".into(), dialed, ends: None }))
+        Event::Connected(Box::new(Connected { node: mine.id, reader, writer, medium, path: "q".into(), remote: "r".into(), dialed, ends: None, flows: None }))
     };
     let _ = (a.events.send(connected(ar, aw, true)), b.events.send(connected(br, bw, false)));
     settle().await;

@@ -23,6 +23,8 @@ pub struct Connected {
     pub dialed: bool,
     /// Extremos, quando a rede também pode levar UDP.
     pub ends: Option<crate::udp::Ends>,
+    /// Gestos, som e imagem já separados, na internet direta entre computadores.
+    pub flows: Option<crate::udp::Session>,
 }
 
 /// O mesmo texto dos dois lados, seja quem for que ligou.

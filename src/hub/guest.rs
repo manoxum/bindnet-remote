@@ -125,7 +125,7 @@ impl Hub {
     pub fn request_clipboard(&mut self, node: &str) {
         if let Some(peer) = self.peers.get_mut(node)
             && peer.node.clipboard
-            && peer.phone.is_none()
+            && !peer.node.mobile
         {
             peer.asked_clipboard = Some(Instant::now());
             peer.links.send(CLIPBOARD_REQUEST, vec![]);
@@ -138,7 +138,7 @@ impl Hub {
             self.request_clipboard(&node);
         }
         if let Some(node) = now
-            && self.peers.get(&node).is_some_and(|peer| peer.node.clipboard && peer.phone.is_none())
+            && self.peers.get(&node).is_some_and(|peer| peer.node.clipboard && !peer.node.mobile)
         {
             self.copy_to(&node);
         }

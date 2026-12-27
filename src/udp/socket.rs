@@ -4,6 +4,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
+use bindnet_p2p::path::socket::{MAY_FRAGMENT, mark};
+use bindnet_p2p::path::writable::Writable;
 use quinn::udp::{RecvMeta, Transmit};
 use quinn::{AsyncUdpSocket, UdpPoller};
 use socket2::{Domain, Protocol, Socket, Type};
@@ -28,27 +30,6 @@ pub fn open(local: IpAddr, scope: u32) -> Result<UdpSocket> {
     UdpSocket::from_std(socket.into())
 }
 
-/// A mesma fila de voz do Wi-Fi que o TCP usa, e pacotes que nunca se partem pelo caminho.
-fn mark(_socket: &Socket, _v4: bool) {
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::fd::AsRawFd;
-        let set = |level, name, value: libc::c_int| unsafe {
-            libc::setsockopt(_socket.as_raw_fd(), level, name, (&raw const value).cast(), size_of_val(&value) as _);
-        };
-        match _v4 {
-            true => {
-                set(libc::IPPROTO_IP, libc::IP_TOS, 0xB8);
-                set(libc::IPPROTO_IP, libc::IP_MTU_DISCOVER, libc::IP_PMTUDISC_PROBE);
-            }
-            false => {
-                set(libc::IPPROTO_IPV6, libc::IPV6_TCLASS, 0xB8);
-                set(libc::IPPROTO_IPV6, libc::IPV6_MTU_DISCOVER, libc::IPV6_PMTUDISC_PROBE);
-            }
-        }
-    }
-}
-
 /// Um socket preso a um só endereço: o sistema deita fora o que vier de qualquer outro, antes
 /// de chegar ao programa.
 #[derive(Debug)]
@@ -67,18 +48,12 @@ impl Wire {
     }
 }
 
-#[derive(Debug)]
-struct Writable(Arc<Wire>);
-
-impl UdpPoller for Writable {
-    fn poll_writable(self: Pin<&mut Self>, context: &mut Context) -> Poll<Result<()>> {
-        self.0.socket.poll_send_ready(context)
-    }
-}
-
 impl AsyncUdpSocket for Wire {
     fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn UdpPoller>> {
-        Box::pin(Writable(self))
+        Box::pin(Writable::new(move || {
+            let wire = self.clone();
+            Box::pin(async move { wire.socket.writable().await })
+        }))
     }
 
     fn try_send(&self, transmit: &Transmit) -> Result<()> {
@@ -106,6 +81,6 @@ impl AsyncUdpSocket for Wire {
     }
 
     fn may_fragment(&self) -> bool {
-        !cfg!(target_os = "linux")
+        MAY_FRAGMENT
     }
 }

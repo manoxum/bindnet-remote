@@ -1,5 +1,5 @@
-//! Quem é quem por UDP: cada lado mostra uma chave pública feita para este canal, que o outro
-//! recebeu pelo canal TCP já autenticado. Qualquer outra é recusada no aperto de mão.
+//! Quem é quem por UDP: cada lado mostra uma chave pública feita para este canal, e o outro já
+//! recebeu o resumo dela por um canal autenticado. Qualquer outra é recusada no aperto de mão.
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -14,10 +14,19 @@ use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::sign::CertifiedKey;
 use rustls::version::TLS13;
 use rustls::{CertificateError, DigitallySignedStruct, DistinguishedName, Error, SignatureScheme};
+use sha2::{Digest, Sha256};
 
-/// As duas ligações de cada canal, pelo nome com que se apresentam.
+/// As ligações de cada canal, pelo nome com que se apresentam.
+pub const DIRECT: &[u8] = b"bindnet-direct/1";
 pub const GESTURES: &[u8] = b"bindnet-gestures/1";
 pub const PICTURES: &[u8] = b"bindnet-pictures/1";
+
+/// O sha256 da chave que um lado mostra.
+pub type Fingerprint = [u8; 32];
+
+pub fn fingerprint(key: &[u8]) -> Fingerprint {
+    Sha256::digest(key).into()
+}
 
 pub struct Own {
     key: Arc<CertifiedKey>,
@@ -32,8 +41,12 @@ impl Own {
         Ok(Own { key: Arc::new(CertifiedKey::new(vec![public.clone().into()], key)), public })
     }
 
+    pub fn fingerprint(&self) -> Fingerprint {
+        fingerprint(&self.public)
+    }
+
     /// Sem retoma nem dados antes do aperto de mão: nada se pode repetir.
-    pub fn server(&self, theirs: Vec<u8>, name: &[u8]) -> Result<QuicServerConfig> {
+    pub fn server(&self, theirs: Fingerprint, name: &[u8]) -> Result<QuicServerConfig> {
         let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(algorithms()))
             .with_protocol_versions(&[&TLS13])?
             .with_client_cert_verifier(Arc::new(Only(theirs)))
@@ -43,7 +56,7 @@ impl Own {
         Ok(config.try_into()?)
     }
 
-    pub fn client(&self, theirs: Vec<u8>, name: &[u8]) -> Result<QuicClientConfig> {
+    pub fn client(&self, theirs: Fingerprint, name: &[u8]) -> Result<QuicClientConfig> {
         let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(algorithms()))
             .with_protocol_versions(&[&TLS13])?
             .dangerous()
@@ -57,11 +70,11 @@ impl Own {
 
 /// Aceita uma única chave.
 #[derive(Debug)]
-struct Only(Vec<u8>);
+struct Only(Fingerprint);
 
 impl Only {
     fn check(&self, shown: &CertificateDer) -> Result<(), Error> {
-        if shown.as_ref() == self.0 { Ok(()) } else { Err(Error::InvalidCertificate(CertificateError::ApplicationVerificationFailure)) }
+        if fingerprint(shown) == self.0 { Ok(()) } else { Err(Error::InvalidCertificate(CertificateError::ApplicationVerificationFailure)) }
     }
 
     fn signed(message: &[u8], shown: &CertificateDer, signature: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> {

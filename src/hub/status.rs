@@ -4,8 +4,9 @@ use tokio::time::Instant;
 
 use super::lanes::Lane;
 use super::{Hub, Peer, usage};
-use crate::ipc::{LinkStatus, NodeStatus, Status, Tell, tell};
-use crate::link::{Link, Session};
+use crate::direct::MEDIUM;
+use crate::ipc::{DirectStatus, LinkStatus, NodeStatus, Status, Tell, tell};
+use crate::link::{Link, Progress, Session};
 use crate::net::interfaces;
 
 /// O painel dá o agente por fechado sem notícias em 30 s.
@@ -64,14 +65,17 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
             describe(link, usage)
         })
         .collect();
+    let direct = direct_of(peer);
     let size = peer.reachable();
-    if peer.phone.is_some() && size.is_some() {
+    if peer.by_adb().is_some() && size.is_some() {
         links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", latency_ms: None, usage: "control", sent_kbps: 0, received_kbps: 0, best_kbps: 0 });
     }
     let (width, height) = size.unwrap_or_default();
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);
     let problem = if refused {
         "O outro computador ainda não deu a permissão do sistema para ser controlado."
+    } else if peer.greeting.is_some() && peer.links.links().is_empty() && direct.is_some_and(|direct| direct.state == "connecting") {
+        "A abrir a internet direta entre os dois nós."
     } else if peer.greeting.is_some() && peer.links.links().is_empty() {
         "Ligados, mas sem um meio de ligação que os dois aceitem para estas sessões."
     } else {
@@ -90,5 +94,18 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
         screens: peer.greeting.as_ref().map(|greeting| greeting.screens.clone()).unwrap_or_default(),
         speaker: peer.can_speak(),
         speaking,
+        p2p: direct,
     }
+}
+
+fn direct_of(peer: &Peer) -> Option<DirectStatus> {
+    let open = peer.links.links().iter().any(|link| link.medium.kind == MEDIUM);
+    let (state, reason) = match peer.links.direct() {
+        _ if open => ("connected", None),
+        Some(Progress::Connecting) => ("connecting", None),
+        Some(Progress::Failed(reason)) => ("failed", Some(reason)),
+        // Caiu, e ainda não se voltou a tentar.
+        Some(Progress::Connected) | None => return None,
+    };
+    Some(DirectStatus { state, reason })
 }
