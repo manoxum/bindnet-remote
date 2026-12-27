@@ -130,10 +130,13 @@ impl State {
         self.moved.is_none_or(|at| at.elapsed() > DWELL)
     }
 
-    /// O Bluetooth só fala enquanto não houver outro meio por perto a responder.
+    /// O Bluetooth só fala enquanto não houver outro meio por perto a responder, ou enquanto leva uma sessão.
     pub fn park(&self) {
         let spared = self.links.iter().any(|link| matches!(link.medium.kind, "network" | "usb") && link.alive() && link.measured().is_some() && !link.silent());
-        self.links.iter().filter(|link| link.medium.kind == "bluetooth").for_each(|link| link.park(spared));
+        self.links.iter().filter(|link| link.medium.kind == "bluetooth").for_each(|link| {
+            let carries = [&self.control, &self.display].into_iter().flatten().any(|current| Arc::ptr_eq(current, link));
+            link.park(spared && !carries);
+        });
     }
 
     pub fn busy(&self) -> bool {
