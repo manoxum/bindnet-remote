@@ -17,6 +17,11 @@ impl Link {
         self.health.rtt()
     }
 
+    /// O meio, sem nada que diga quem está do outro lado.
+    pub(super) fn label(&self) -> &'static str {
+        if self.hotspot.load(Ordering::Relaxed) { "hotspot" } else { self.medium.kind }
+    }
+
     /// Mediana e percentil 95 das últimas medidas.
     pub fn spread(&self) -> Option<Spread> {
         self.health.spread()

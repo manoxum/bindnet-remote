@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use tokio::time::{Instant, sleep};
 
+pub mod record;
 mod rhythm;
 mod window;
 
@@ -121,9 +122,10 @@ impl Health {
         Duration::from_micros(if asked > 0 { self.now().saturating_sub(asked) } else { 0 })
     }
 
-    pub fn measure(&self, data: &[u8]) {
+    pub fn measure(&self, data: &[u8], label: &str) {
         let Ok(sent) = data.try_into().map(u64::from_be_bytes) else { return };
         let Some(sample) = self.started.elapsed().checked_sub(Duration::from_micros(sent)) else { return };
+        record::add(label, sample, self.in_use());
         let mut timing = self.timing.lock().unwrap();
         timing.window.add(sample);
         match timing.rtt {

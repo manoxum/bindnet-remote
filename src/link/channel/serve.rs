@@ -41,7 +41,7 @@ impl Link {
         self.meter.received(data.len());
         match kind {
             PING => self.queue.control(PONG, data),
-            PONG => self.health.measure(&data),
+            PONG => self.health.measure(&data, self.label()),
             _ => receive(kind, data),
         }
     }

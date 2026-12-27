@@ -104,6 +104,8 @@ Não tem ficheiro de configuração nem variáveis próprias: tudo chega pela en
 - Versão 2 (`src/wire`): as chaves mudam a cada hora, 64 GiB ou 2^32 molduras, sem parar o canal. Cada nó diz no
   `HELLO` que a conhece; depois de a falarem uma vez, a versão 1 fica recusada nesse acordo (guarda-se em
   `handshakes.json`, na pasta privada). Um nó antigo continua a ligar-se com a 1.
+- **Medir**: com um ficheiro `latency.log` vazio na pasta privada, cada ida e volta medida fica lá numa linha
+  (meio, microssegundos, em uso), até 4 MB e sem nomes nem endereços. Apagá-lo desliga.
 - Quem liga só ganha um canal depois da primeira moldura válida: um pedido antigo repetido não abre nada.
 - O canal do controle é o de menor percentil 95 nas últimas 32 medidas; o estado leva mediana, p95 e amostras.
 - Com outro meio por perto a responder, o Bluetooth fica de reserva quase sem falar, porque partilha a antena

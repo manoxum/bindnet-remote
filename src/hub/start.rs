@@ -21,6 +21,7 @@ impl Hub {
     /// Liga o centro ao rato, ao teclado e às redes deste computador.
     pub async fn start(first: Config, events: UnboundedSender<Event>) -> anyhow::Result<Hub> {
         pacts::load(&first.dir);
+        crate::link::record_into(&first.dir);
         tokio::spawn(interfaces::watch());
         let host = Arc::new(Host::new(first.dir.clone()));
         let (acts, waiting) = unbounded_channel();
