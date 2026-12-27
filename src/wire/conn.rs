@@ -74,7 +74,10 @@ async fn dial_now(mut raw: Raw, medium: u8, secret: &Secret) -> Result<(Reader, 
     raw.flush().await?;
     let mut response = [0; 64];
     if raw.read_exact(&mut response).await.is_err() {
-        pact.refused(version);
+        // Por cabo, a recusa pode ser só do meio: quem chama repete como rede, com a mesma versão.
+        if medium != USB || version == OLD {
+            pact.refused(version);
+        }
         return Err(Refused.into());
     }
     let public: [u8; 32] = response[..32].try_into().unwrap();
@@ -89,10 +92,24 @@ async fn dial_now(mut raw: Raw, medium: u8, secret: &Secret) -> Result<(Reader, 
 /// Atende um pedido; `find` devolve o acordo desse emparelhamento. Quem ligou só provou ter pedido
 /// uma ligação alguma vez: o canal só se entrega depois de `confirmed`.
 pub async fn accept(raw: Raw, find: impl Fn(&[u8; 16]) -> Option<Secret>) -> Result<(Reader, Writer, [u8; 16], Claim)> {
-    timeout(PATIENCE, accept_now(raw, find)).await.context("pedido incompleto")?
+    accept_if(raw, find, Ok).await
 }
 
-async fn accept_now(mut raw: Raw, find: impl Fn(&[u8; 16]) -> Option<Secret>) -> Result<(Reader, Writer, [u8; 16], Claim)> {
+/// O mesmo, se `fits` aceitar o que ele declarou. Decide-se antes de responder: assim quem ligou sabe
+/// que foi recusado e pode voltar a pedir por outro meio.
+pub async fn accept_if<T>(
+    raw: Raw,
+    find: impl Fn(&[u8; 16]) -> Option<Secret>,
+    fits: impl FnOnce(Claim) -> Result<T>,
+) -> Result<(Reader, Writer, [u8; 16], T)> {
+    timeout(PATIENCE, accept_now(raw, find, fits)).await.context("pedido incompleto")?
+}
+
+async fn accept_now<T>(
+    mut raw: Raw,
+    find: impl Fn(&[u8; 16]) -> Option<Secret>,
+    fits: impl FnOnce(Claim) -> Result<T>,
+) -> Result<(Reader, Writer, [u8; 16], T)> {
     let mut request = [0; REQUEST];
     raw.read_exact(&mut request).await?;
     let claim = Claim { version: request[4], medium: request[5] };
@@ -106,6 +123,7 @@ async fn accept_now(mut raw: Raw, find: impl Fn(&[u8; 16]) -> Option<Secret>) ->
     if claim.version == NEW {
         pact.heard(NEW);
     }
+    let fitting = fits(claim)?;
     let public: [u8; 32] = request[23..SIGNED].try_into().unwrap();
     let private = ephemeral()?;
     let mut response = PublicKey::from(&private).as_bytes().to_vec();
@@ -114,7 +132,7 @@ async fn accept_now(mut raw: Raw, find: impl Fn(&[u8; 16]) -> Option<Secret>) ->
     raw.write_all(&response).await?;
     raw.flush().await?;
     let (reader, writer) = derive(raw, private, public, &secret.key, &request, &response, Some(pact))?;
-    Ok((reader, writer, id, claim))
+    Ok((reader, writer, id, fitting))
 }
 
 /// O canal com quem ligou, já com a primeira moldura dele conferida. Não soma uma ida e volta: é a

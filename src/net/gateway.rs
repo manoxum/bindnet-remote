@@ -44,8 +44,7 @@ pub async fn join(mut stream: TcpStream, find: impl Fn(&[u8; 16]) -> Option<Secr
     match head[4] {
         // O outro nó veio até aqui.
         0 => {
-            let (reader, writer, node, said) = conn::accept(Box::new(stream), find).await?;
-            claim::settle(said, medium.clone())?;
+            let (reader, writer, node, _) = conn::accept_if(Box::new(stream), find, |said| claim::settle(said, medium.clone())).await?;
             Ok(connected(node, conn::confirmed(reader).await?, writer, false))
         }
         // O painel foi até ao outro nó: fala este agente primeiro.

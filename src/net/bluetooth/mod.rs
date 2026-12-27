@@ -61,8 +61,7 @@ pub async fn serve((channel, service): Service, secrets: Secrets, connected: imp
 }
 
 async fn accept(stream: UnixStream, find: impl Fn(&[u8; 16]) -> Option<conn::Secret>, remote: String) -> anyhow::Result<Connected> {
-    let (reader, writer, node, said) = conn::accept(Box::new(stream), find).await?;
-    let medium = claim::settle(said, medium())?;
+    let (reader, writer, node, medium) = conn::accept_if(Box::new(stream), find, |said| claim::settle(said, medium())).await?;
     let reader = conn::confirmed(reader).await?;
     Ok(Connected { node, reader, writer, medium, path: "bluetooth".into(), remote, dialed: false, ends: None, flows: None })
 }

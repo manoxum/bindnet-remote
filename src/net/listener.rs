@@ -100,8 +100,7 @@ async fn accept(stream: TcpStream, entry: Entry, secrets: Secrets, doors: Doors)
         ensure!(!local.is_loopback(), "ligação do próprio computador");
         interfaces::medium_between(&all, &local, &remote)
     };
-    let (reader, writer, node, said) = conn::accept(Box::new(stream), find).await?;
-    let medium = claim::settle(said, seen)?;
+    let (reader, writer, node, medium) = conn::accept_if(Box::new(stream), find, |said| claim::settle(said, seen)).await?;
     let reader = conn::confirmed(reader).await?;
     let ends = ends.filter(|_| carries_udp(&medium, entry));
     let (local, remote) = (local.to_string(), remote.to_string());

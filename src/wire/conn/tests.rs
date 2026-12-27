@@ -82,6 +82,21 @@ async fn a_refusal_tries_the_other_version_next() {
     }
 }
 
+/// Diz cabo e o outro lado vê rede: é recusado antes da resposta, e repete como rede sem perder a versão.
+#[tokio::test]
+async fn a_refused_cable_comes_back_as_a_network() {
+    let (mine, theirs) = (secret(107, true, 1), secret(107, false, 1));
+    Pact::of(&mine).heard(NEW);
+    for (medium, enters) in [(USB, false), (NETWORK, true)] {
+        let (a, b) = duplex(1 << 20);
+        let fits = |claim: Claim| if claim.medium == NETWORK { Ok(claim) } else { bail!("outro meio") };
+        let (dialed, accepted) = tokio::join!(dial(Box::new(a), medium, &mine), accept_if(Box::new(b), |_| Some(theirs.clone()), fits));
+        assert_eq!((dialed.is_ok(), accepted.is_ok()), (enters, enters));
+        assert!(enters || dialed.is_err_and(|problem| problem.is::<Refused>()));
+        assert_eq!(Pact::of(&mine).version(), NEW);
+    }
+}
+
 /// Um pedido antigo guardado e repetido prova o acordo mas não tem as chaves: não abre canal.
 #[tokio::test(start_paused = true)]
 async fn a_replayed_request_never_becomes_a_link() {
