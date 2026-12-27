@@ -58,7 +58,7 @@ async fn both_sides_tell_their_own_direction() {
     assert_eq!(told(&b, |_| ()).await, expected("control", "in", &["control"]));
 
     // Com a imagem e o som; depois, só um monitor extra.
-    let watch = |monitor| {
+    let watch = |monitor: bool| {
         move |peer: &mut Peer| {
             peer.showing = Some(crate::hub::peer::Task::spawn(std::future::pending()));
             (peer.monitor, peer.usage.heard) = (monitor, !monitor);
