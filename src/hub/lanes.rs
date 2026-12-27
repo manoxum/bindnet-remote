@@ -95,7 +95,8 @@ impl Hub {
         }
     }
 
-    fn introduction(&self) -> Greeting {
+    /// Para quem só usa os serviços ou empresta a câmara: nada diz do controle nem do ecrã.
+    pub(super) fn introduction(&self) -> Greeting {
         Greeting {
             name: self.name.clone(),
             os: std::env::consts::OS.into(),

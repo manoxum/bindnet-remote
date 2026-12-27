@@ -34,6 +34,10 @@ pub enum Event {
     Viewer(viewer::Event),
     /// As saídas de som deste computador, lidas de novo.
     Outputs(crate::sound::Found),
+    /// Como a câmara e o micro de um celular podem aparecer aqui.
+    Support(crate::devices::support::Support),
+    /// Um deles começou ou acabou.
+    Cards,
     /// Os testes espreitam o centro por aqui.
     #[cfg(test)]
     Look(Box<dyn FnOnce(&mut Hub) + Send>),
@@ -113,6 +117,11 @@ impl Hub {
                 self.sound.found(found);
                 self.tell(false);
             }
+            Event::Support(found) => {
+                self.deck.support = Some(found);
+                self.tell(false);
+            }
+            Event::Cards => self.tell(false),
             #[cfg(test)]
             Event::Look(look) => look(self),
             Event::Copied { node, text } => self.offer_clipboard(&node, text),

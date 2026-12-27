@@ -1,8 +1,11 @@
 //! O que o agente conta ao programa Bindnet.
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::Serialize;
 
+use super::CardStatus;
+use crate::devices::support::Support;
 use crate::phone::Device;
 use crate::sound::Output;
 use crate::wire::messages::Monitor;
@@ -38,15 +41,19 @@ pub struct Status {
     pub adb_devices: Vec<Device>,
     /// Monitores deste computador.
     pub screens: Vec<Monitor>,
-    pub nodes: std::collections::BTreeMap<String, NodeStatus>,
+    pub nodes: BTreeMap<String, NodeStatus>,
     /// Canais abertos para os serviços, por nó: não dependem de haver acordo de controle.
-    pub services: std::collections::BTreeMap<String, Vec<LinkStatus>>,
+    pub services: BTreeMap<String, Vec<LinkStatus>>,
     /// Redes que passam por um cabo USB: o painel não as distingue das outras.
     pub cables: Vec<Cable>,
     /// Saídas de som deste computador.
     pub outputs: Vec<Output>,
     /// O som deste computador sai pela placa «Bindnet».
     pub sound_on: bool,
+    /// A câmara e o micro de cada celular, por nó e aparelho.
+    pub cards: BTreeMap<String, BTreeMap<String, CardStatus>>,
+    /// Como aparecem neste computador e o que falta; nulo até se saber.
+    pub card_support: Option<Support>,
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -95,7 +102,7 @@ pub struct SessionUse {
     pub medium: &'static str,
 }
 
-#[derive(PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkStatus {
     pub name: String,
