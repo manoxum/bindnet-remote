@@ -80,3 +80,22 @@ async fn a_phone_is_told_that_its_monitor_ended() {
         }
     }
 }
+
+/// Tirar «ver o ecrã» a meio acaba a imagem que já corre, com a mesma chave e o rato na mesma.
+#[tokio::test(start_paused = true)]
+async fn a_narrower_agreement_stops_the_running_image() {
+    let (events, _waiting) = unbounded_channel();
+    let node = Node { id: ID.into(), key: "07".repeat(32), mode: "receive".into(), screen: true, ..Node::default() };
+    let mut peer = Peer::new(node.clone(), std::path::Path::new("/nonexistent"), &events).unwrap();
+    let running = || Some(super::super::peer::Task::spawn(std::future::pending()));
+    peer.showing = running();
+    peer.update(node.clone());
+    assert!(peer.showing.is_some());
+    peer.update(Node { screen: false, ..node.clone() });
+    assert!(peer.showing.is_none() && peer.node.drives_me());
+    // O monitor extra vale por outra sessão: não acaba com esta.
+    peer.update(node.clone());
+    (peer.showing, peer.monitor) = (running(), true);
+    peer.update(Node { screen: false, ..node });
+    assert!(peer.showing.is_some());
+}

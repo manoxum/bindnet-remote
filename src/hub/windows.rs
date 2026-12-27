@@ -1,4 +1,5 @@
-use super::{Hub, peer::Task};
+use super::{Hub, peer::Peer, peer::Task};
+use crate::ipc::Node;
 use crate::phone::adb;
 use crate::screen::{self, viewer::Event};
 use crate::wire::frames::{BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, VIEW, VIEW_INFO, VIEW_STOP};
@@ -102,5 +103,28 @@ impl Hub {
             (CLIPBOARD_REQUEST, _) => self.request_clipboard(node),
             _ => {}
         }
+    }
+}
+
+impl Peer {
+    /// O acordo encolheu com a sessão aberta: a imagem que ele deixou de cobrir acaba já.
+    pub fn withdraw(&mut self, node: &Node) {
+        let gives = |node: &Node| node.controls_me() && node.screen;
+        let takes = |node: &Node| node.is_mine_to_control() && node.screen;
+        let told = || encode(&ViewInfo { error: "O acordo de controle já não inclui ver o ecrã.".into(), ..ViewInfo::default() });
+        if gives(&self.node) && !gives(node) && !self.monitor && self.showing.take().is_some() {
+            self.links.send(VIEW_INFO, told());
+        }
+        if takes(&self.node) && !takes(node) {
+            self.recording = None;
+            // Com ecrã externo, a janela pode ser o monitor extra dele.
+            if !node.uses_mine()
+                && let Some((_, window)) = self.window.take()
+            {
+                window.send(VIEW_INFO, &told());
+                self.links.send(VIEW_STOP, vec![]);
+            }
+        }
+        self.links.watch(self.showing.is_some() || self.window.is_some());
     }
 }

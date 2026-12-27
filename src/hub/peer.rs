@@ -139,6 +139,7 @@ impl Peer {
                 }
             }
         }
+        self.withdraw(&node);
         self.links.accept(node.rules());
         self.node = node;
         self.find();
