@@ -3,29 +3,27 @@
 //! vai-se pelo mais rápido: a biblioteca vê sempre o mesmo, por isso mudar de caminho não corta nada.
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::Notify;
-use tokio::time::{Instant, sleep};
+use tokio::time::sleep;
 
 use crate::path::knock::{Key, Knock, SIZE};
 use crate::path::socket::Sockets;
 mod quic;
+mod quiet;
+mod watch;
 mod ways;
 
 use quic::plain;
+use watch::watch;
 use ways::Ways;
 
 /// Já com uma resposta, quanto se espera por outra de um caminho mais curto que abriu depois.
 const SETTLE: Duration = Duration::from_millis(60);
-/// Entre voltas, com a ligação feita: em uso, parada (a tempo de os routers não se esquecerem dos
-/// outros caminhos), e quando algo está por decidir.
-const BUSY: Duration = Duration::from_secs(1);
-const IDLE: Duration = Duration::from_secs(10);
+/// Quanto se espera por respostas quando algo está por decidir.
 const DOUBT: Duration = Duration::from_millis(300);
-/// Pacotes por segundo a partir dos quais a ligação está em uso.
-const USED: usize = 10;
 
 pub struct Gate {
     sockets: Sockets,
@@ -36,12 +34,23 @@ pub struct Gate {
     /// O endereço que a biblioteca QUIC conhece, seja qual for o caminho.
     name: OnceLock<SocketAddr>,
     arrived: AtomicUsize,
+    /// Envia-se e do outro lado não vem nada.
+    silence: Arc<Notify>,
 }
 
 impl Gate {
     pub fn new(sockets: Sockets, key: Key, known: Vec<SocketAddr>) -> Arc<Gate> {
         let ways = Mutex::new(Ways::new(known));
-        Arc::new(Gate { sockets, key, ways, news: Notify::new(), heard: AtomicBool::new(false), name: OnceLock::new(), arrived: AtomicUsize::new(0) })
+        Arc::new(Gate {
+            sockets,
+            key,
+            ways,
+            news: Notify::new(),
+            heard: AtomicBool::new(false),
+            name: OnceLock::new(),
+            arrived: AtomicUsize::new(0),
+            silence: Arc::default(),
+        })
     }
 
     /// Pergunta em todos os endereços de uma vez.
@@ -89,6 +98,17 @@ impl Gate {
         if self.name.get() == Some(&to) { self.ways.lock().unwrap().going().unwrap_or(to) } else { to }
     }
 
+    /// Vai sair um pacote para `to`: se o outro lado se calou, procura-se já outro caminho.
+    fn sent(&self, to: SocketAddr) {
+        if self.name.get() == Some(&to) {
+            let mut ways = self.ways.lock().unwrap();
+            let round = ways.round();
+            if ways.quiet.sent(round) {
+                self.silence.notify_one();
+            }
+        }
+    }
+
     /// De quem é o pacote, para a biblioteca QUIC; `None` se não é para ela.
     fn admit(&self, from: SocketAddr, packet: &[u8]) -> Option<SocketAddr> {
         // Só com este tamanho se faz a conta da assinatura.
@@ -98,9 +118,10 @@ impl Gate {
             self.knocked(from, knock);
             return None;
         }
-        let ways = self.ways.lock().unwrap();
+        let mut ways = self.ways.lock().unwrap();
         match self.name.get() {
             Some(name) => ways.proved(from).then(|| {
+                ways.quiet.heard();
                 self.arrived.fetch_add(1, Ordering::Relaxed);
                 *name
             }),
@@ -121,23 +142,6 @@ impl Gate {
                 self.news.notify_waiters();
             }
         }
-    }
-}
-
-/// Com a ligação feita, continua a medir os outros caminhos. Acaba quando ninguém usa a porta.
-async fn watch(gate: Weak<Gate>) {
-    let mut since = Instant::now();
-    loop {
-        let Some(open) = gate.upgrade() else { return };
-        let (doubt, choice) = {
-            let mut ways = open.ways.lock().unwrap();
-            (ways.review(), ways.choice())
-        };
-        let used = open.arrived.swap(0, Ordering::Relaxed) as f64 > USED as f64 * since.elapsed().as_secs_f64();
-        since = Instant::now();
-        open.knock();
-        drop(open);
-        sleep(if doubt { DOUBT } else if used && choice { BUSY } else { IDLE }).await;
     }
 }
 

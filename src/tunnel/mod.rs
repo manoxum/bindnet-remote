@@ -1,6 +1,8 @@
 //! Ligações a serviços (HTTPS: serviços, ficheiros, VPN) levadas por todos os canais até outro
 //! nó. Cada byte tem lugar e fica guardado até ser confirmado: se um canal cai, o que faltava
 //! segue por outro e a ligação continua, sem quem a usa dar por isso. Ver docs/SoT/remote-control.md.
+use std::time::Duration;
+
 pub mod entrance;
 mod flows;
 mod hello;
@@ -27,8 +29,12 @@ const BUFFER: u64 = 2 << 20;
 const TOTAL: u64 = 4 << 20;
 /// O que uma ligação pode sempre ter por confirmar, para nenhuma parar por causa das outras.
 const FLOOR: u64 = 16 << 10;
-/// A janela que se anuncia acima do total.
+/// O mais que se anuncia acima do total.
 const NARROW: u64 = 64 << 10;
+/// O que se pode enviar antes da primeira resposta, que já diz a janela de quem recebe.
+const FIRST: u64 = 256 << 10;
+/// Uma ligação que não recebe nada há este tempo não conta ao repartir a memória.
+const BUSY: Duration = Duration::from_secs(2);
 /// Quem envia pode já ter janelas grandes prometidas. Acima disto acaba a ligação que mais guarda.
 const CEILING: u64 = 8 << 20;
 /// Ligações abertas ao mesmo tempo por nó.

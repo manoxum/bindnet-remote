@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::WINDOW;
+use super::FIRST;
 use super::segment::{Ack, FIN, OPEN, Segment};
 use crate::link::Link;
 
@@ -34,7 +34,7 @@ pub struct Outgoing {
 impl Outgoing {
     pub fn new(opens: bool) -> Outgoing {
         let open = if opens { OPEN } else { 0 };
-        Outgoing { waiting: VecDeque::new(), flying: BTreeMap::new(), next: 0, acked: 0, limit: WINDOW, open, finished: false, probed: Instant::now() }
+        Outgoing { waiting: VecDeque::new(), flying: BTreeMap::new(), next: 0, acked: 0, limit: FIRST, open, finished: false, probed: Instant::now() }
     }
 
     pub fn push(&mut self, data: Vec<u8>) {
@@ -122,6 +122,7 @@ impl Outgoing {
 
 #[cfg(test)]
 mod tests {
+    use super::super::WINDOW;
     use super::*;
     use crate::link::Medium;
 
@@ -131,6 +132,7 @@ mod tests {
         let link = Link::new(Medium { kind: "network", name: "a".into() }, "a".into(), "a".into(), true);
         let size = WINDOW as usize;
         let mut out = Outgoing::new(false);
+        out.limit = WINDOW;
         out.push(vec![1; size]);
         out.push(vec![2; 10]);
         assert!(out.take(1, size, &link, false).is_some());

@@ -39,7 +39,9 @@ impl AsyncUdpSocket for Gate {
     }
 
     fn try_send(&self, transmit: &Transmit) -> Result<()> {
-        match self.sockets.send_batch(transmit.contents, transmit.segment_size, self.way(plain(transmit.destination))) {
+        let to = plain(transmit.destination);
+        self.sent(to);
+        match self.sockets.send_batch(transmit.contents, transmit.segment_size, self.way(to)) {
             Err(problem) if problem.kind() == ErrorKind::WouldBlock => Err(problem),
             // Um pacote que não saiu é um pacote perdido: o QUIC repete-o.
             _ => Ok(()),

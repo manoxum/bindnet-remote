@@ -1,6 +1,6 @@
 //! Vários pacotes numa só chamada ao sistema, que os separa. Sem isto cada pacote de uma imagem
 //! custava uma chamada, e o fio que os envia é o mesmo que leva os gestos.
-use std::io::{ErrorKind, Result};
+use std::io::Result;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -32,7 +32,7 @@ impl Batch {
         let Some(each) = each.filter(|each| (1..data.len()).contains(each)) else { return one(data) };
         if self.most() > 1 {
             match system::send(socket, data, each, to) {
-                Err(problem) if problem.kind() != ErrorKind::WouldBlock => self.0.store(1, Ordering::Relaxed),
+                Err(problem) if system::unable(&problem) => self.0.store(1, Ordering::Relaxed),
                 done => return done,
             }
         }
@@ -59,6 +59,12 @@ mod system {
         let none: libc::c_int = 0;
         let known = unsafe { libc::setsockopt(socket.as_raw_fd(), libc::SOL_UDP, SEGMENT, (&raw const none).cast(), size_of_val(&none) as _) };
         if known == 0 { MOST } else { 1 }
+    }
+
+    /// A placa ou o sistema não separam pacotes. O resto (sem rota, fila cheia) passa, e não é
+    /// razão para enviar um a um daí em diante.
+    pub fn unable(problem: &Error) -> bool {
+        matches!(problem.raw_os_error(), Some(libc::EIO | libc::EINVAL | libc::EOPNOTSUPP | libc::ENOPROTOOPT))
     }
 
     #[repr(C)]
@@ -99,32 +105,14 @@ mod system {
         1
     }
 
+    pub fn unable(_: &std::io::Error) -> bool {
+        true
+    }
+
     pub fn send(_: &UdpSocket, _: &[u8], _: usize, _: Option<SocketAddr>) -> Result<()> {
-        Err(ErrorKind::Unsupported.into())
+        Err(std::io::ErrorKind::Unsupported.into())
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn packets_sent_together_arrive_apart() {
-        let (from, to) = (UdpSocket::bind("127.0.0.1:0").await.unwrap(), UdpSocket::bind("127.0.0.1:0").await.unwrap());
-        let (target, data): (_, Vec<u8>) = (to.local_addr().unwrap(), (0..2500u32).map(|n| n as u8).collect());
-        let batch = Batch::new(&from);
-        for (most, connected) in [(batch.most(), false), (1, false), (batch.most(), true)] {
-            batch.0.store(most, Ordering::Relaxed);
-            if connected {
-                from.connect(target).await.unwrap();
-            }
-            from.writable().await.unwrap();
-            batch.send(&from, &data, Some(1200), (!connected).then_some(target)).unwrap();
-            let mut buffer = [0; 4000];
-            for part in data.chunks(1200) {
-                let size = to.recv(&mut buffer).await.unwrap();
-                assert_eq!(&buffer[..size], part);
-            }
-        }
-    }
-}
+mod tests;

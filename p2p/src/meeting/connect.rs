@@ -31,7 +31,14 @@ pub(super) async fn knock(gate: &Gate) {
     loop {
         gate.knock();
         let since = start.elapsed();
-        sleep(if since < HURRY { FIRST } else if since < EAGER { KNOCKS } else { KNOCKS * 3 }).await;
+        sleep(if since < HURRY {
+            FIRST
+        } else if since < EAGER {
+            KNOCKS
+        } else {
+            KNOCKS * 3
+        })
+        .await;
     }
 }
 

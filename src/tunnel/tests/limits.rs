@@ -1,7 +1,7 @@
 //! Um nó não enche a memória deste processo, que também faz o controle.
-use super::super::state::memory::{Everyone, Memory};
 use super::super::segment::Segment;
-use super::super::{CEILING, FLOOR, NARROW, TOTAL, WINDOW, relay};
+use super::super::state::memory::{Everyone, Memory};
+use super::super::{BUSY, CEILING, FLOOR, NARROW, TOTAL, WINDOW, relay};
 use super::*;
 use crate::link::{Link, Medium};
 use crate::wire::frames::{TUNNEL_DATA, TUNNEL_RESET};
@@ -27,8 +27,9 @@ async fn connections_nobody_reads_do_not_pile_up() {
         kept.push(tunnel.join(id));
         feed(&tunnel, &link, id);
         let state = tunnel.state.lock().unwrap();
-        assert!(state.holding() <= CEILING + PIECE as u64);
-        assert_eq!(state.window(), if state.holding() > TOTAL { NARROW } else { WINDOW });
+        let load = state.load();
+        assert!(load.held <= CEILING + PIECE as u64);
+        assert!(if load.held > TOTAL { state.window() <= NARROW } else { state.window() * load.moving <= TOTAL }, "{} para {}", state.window(), load.moving);
     }
     let left = tunnel.state.lock().unwrap().flows.len() as u64;
     assert!((TOTAL / WINDOW..=CEILING / WINDOW + 1).contains(&left), "ficaram {left}");
@@ -50,6 +51,45 @@ async fn another_node_shares_the_same_memory() {
     let ids: Vec<u32> = one.state.lock().unwrap().flows.keys().copied().collect();
     ids.into_iter().for_each(|id| one.state.lock().unwrap().cut(id));
     assert_eq!(two.state.lock().unwrap().window(), WINDOW);
+}
+
+/// Um nó que não lê enche a memória: quem perde ligações é ele, e não outro que usa pouco.
+#[tokio::test]
+async fn only_the_heaviest_node_is_cut() {
+    let (heavy, light, link, everyone) = (Tunnel::new(true, echo().await), Tunnel::new(true, echo().await), link(), Everyone::default());
+    let mut kept = vec![light.join(2)];
+    light.state.lock().unwrap().memory = Memory::among(everyone.clone());
+    // O pesado encheu-se quando ainda estava sozinho, até ao limite e não mais.
+    for id in (2..2 + 2 * (CEILING / WINDOW) as u32).step_by(2) {
+        kept.push(heavy.join(id));
+        feed(&heavy, &link, id);
+    }
+    heavy.state.lock().unwrap().memory = Memory::among(everyone.clone());
+    let before = (heavy.state.lock().unwrap().load().held, heavy.state.lock().unwrap().flows.len());
+    assert_eq!(before, (CEILING, (CEILING / WINDOW) as usize));
+    for offset in (0..4 * PIECE as u64).step_by(PIECE) {
+        light.receive(&link, TUNNEL_DATA, Segment { offset, flags: 0, data: vec![1; PIECE] }.encode(2, 0));
+    }
+    assert!(light.state.lock().unwrap().flows.contains_key(&2), "cortou-se quem quase nada guardava");
+    assert!(heavy.state.lock().unwrap().relieve().is_some(), "o que mais guarda não largou nada");
+    assert!(light.state.lock().unwrap().load().held <= CEILING);
+}
+
+/// Com várias ligações a receber, as janelas somadas cabem no total; as que só estão abertas não
+/// contam.
+#[tokio::test(start_paused = true)]
+async fn windows_shrink_with_the_connections_in_use() {
+    let (tunnel, link) = (Tunnel::new(true, relay::Target::from(SocketAddr::from(([127, 0, 0, 1], 9)))), link());
+    let mut kept: Vec<_> = (2..42).step_by(2).map(|id| tunnel.join(id)).collect();
+    assert_eq!(tunnel.state.lock().unwrap().window(), WINDOW, "paradas não tiram nada às outras");
+    for (busy, id) in (2..18).step_by(2).enumerate() {
+        tunnel.receive(&link, TUNNEL_DATA, Segment { offset: 0, flags: 0, data: vec![1; PIECE] }.encode(id, 0));
+        assert_eq!(kept[busy].try_recv().map(|data| data.len()), Ok(PIECE));
+        tunnel.consumed(id, PIECE);
+        assert_eq!(tunnel.state.lock().unwrap().window(), WINDOW.min(TOTAL / (busy as u64 + 1)));
+    }
+    tokio::time::advance(BUSY).await;
+    assert_eq!(tunnel.state.lock().unwrap().window(), WINDOW);
 }
 
 #[tokio::test]
