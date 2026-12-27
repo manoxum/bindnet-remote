@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-const MIN: usize = 4 << 10;
+/// O bloco mais pequeno que se envia; o recetor recusa menos do que isto a meio do ficheiro.
+pub(super) const MIN: usize = 4 << 10;
 const CHUNK: usize = 64 << 10;
 /// Num canal partilhado com o controle, um bloco não pode atrasar mais do que isto.
 const SHARED_DELAY: Duration = Duration::from_millis(8);
