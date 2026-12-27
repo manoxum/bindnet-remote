@@ -33,8 +33,8 @@ impl Heard {
 
 /// Um lado, com o canal TCP verdadeiro e o que o hub faz com ele. `says`: anuncia o UDP;
 /// `knows`: responde.
-fn side(stream: TcpStream, dialed: bool, says: bool, knows: bool) -> (Arc<Set>, Arc<Heard>, Arc<Link>) {
-    let (links, heard) = (Set::new(dialed), Arc::new(Heard::default()));
+pub fn side<I: Inbox>(stream: TcpStream, dialed: bool, says: bool, knows: bool, heard: Arc<I>) -> (Arc<Set>, Arc<I>, Arc<Link>) {
+    let links = Set::new(dialed);
     let tcp = Link::new(Medium { kind: "network", name: "ensaio".into() }, "ensaio".into(), "ensaio".into(), dialed);
     links.add(tcp.clone());
     stream.set_nodelay(true).unwrap();
@@ -66,7 +66,7 @@ pub async fn pair(knows: bool) -> [(Arc<Set>, Arc<Heard>, Arc<Link>); 2] {
 async fn sides(says: bool, knows: bool) -> [(Arc<Set>, Arc<Heard>, Arc<Link>); 2] {
     let listener = TcpListener::bind((HERE, 0)).await.unwrap();
     let (a, b) = tokio::join!(TcpStream::connect(listener.local_addr().unwrap()), listener.accept());
-    [side(a.unwrap(), true, true, true), side(b.unwrap().0, false, says, knows)]
+    [side(a.unwrap(), true, true, true, Arc::default()), side(b.unwrap().0, false, says, knows, Arc::default())]
 }
 
 pub async fn until(what: impl Fn() -> bool) {
