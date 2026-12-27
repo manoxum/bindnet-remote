@@ -43,6 +43,7 @@ impl Hub {
             dir: first.dir.clone(),
             peers: BTreeMap::new(),
             lanes: BTreeMap::new(),
+            deck: Default::default(),
             secrets: Secrets::default(),
             doors: Default::default(),
             stun: Arc::default(),

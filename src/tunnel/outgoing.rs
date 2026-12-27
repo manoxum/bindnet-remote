@@ -98,7 +98,10 @@ impl Outgoing {
         self.acked = self.acked.max(ack.upto);
         let upto = self.acked;
         self.waiting.retain(|segment| segment.end() > upto);
-        let done: Vec<u64> = self.flying.iter().filter(|(at, flight)| **at == ack.echo || flight.segment.end() <= upto).map(|(at, _)| *at).collect();
+        // Quem recebeu mesmo o segmento já passou dele ou ainda espera por outro antes: com os dois
+        // iguais é a resposta a uma pergunta (`probe`), e o segmento desse lugar pode ir a caminho.
+        let echo = Some(ack.echo).filter(|echo| *echo != ack.upto);
+        let done: Vec<u64> = self.flying.iter().filter(|(at, flight)| Some(**at) == echo || flight.segment.end() <= upto).map(|(at, _)| *at).collect();
         done.iter().filter_map(|at| self.flying.remove(at)).collect()
     }
 
@@ -114,5 +117,29 @@ impl Outgoing {
 
     pub fn done(&self) -> bool {
         self.finished && self.acked == self.next
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::link::Medium;
+
+    /// A resposta à pergunta chega depois de o segmento seguinte sair, e o canal dele cai.
+    #[test]
+    fn a_late_probe_answer_does_not_confirm_what_follows() {
+        let link = Link::new(Medium { kind: "network", name: "a".into() }, "a".into(), "a".into(), true);
+        let size = WINDOW as usize;
+        let mut out = Outgoing::new(false);
+        out.push(vec![1; size]);
+        out.push(vec![2; 10]);
+        assert!(out.take(1, size, &link, false).is_some());
+        assert_eq!(out.acked(Ack { echo: 0, upto: WINDOW, limit: WINDOW }).len(), 1);
+        assert!(!out.ready());
+        out.acked(Ack { echo: u64::MAX, upto: WINDOW, limit: 2 * WINDOW });
+        assert!(out.take(1, size, &link, false).is_some());
+        assert!(out.acked(Ack { echo: WINDOW, upto: WINDOW, limit: 2 * WINDOW }).is_empty());
+        out.lose(|_| true);
+        assert!(out.ready());
     }
 }

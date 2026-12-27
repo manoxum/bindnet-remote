@@ -1,4 +1,5 @@
 //! O centro do agente: uma só fila de acontecimentos decide quem controla quem.
+mod cards;
 mod events;
 mod files;
 mod guest;
@@ -45,6 +46,7 @@ pub struct Hub {
     dir: PathBuf,
     peers: BTreeMap<String, Peer>,
     lanes: BTreeMap<String, Lane>,
+    deck: cards::Deck,
     secrets: Secrets,
     /// Por onde o painel pede ligações aos serviços de outro computador.
     doors: Doors,
@@ -93,7 +95,7 @@ struct Problems {
 
 impl Hub {
     /// Aplica a lista de acordos válidos; o que saiu dela acaba já.
-    pub fn configure(&mut self, config: Config) {
+    pub fn configure(&mut self, mut config: Config) {
         self.name = config.name;
         self.cells = config.screens;
         self.sound.choose(config.sound);
@@ -105,7 +107,8 @@ impl Hub {
             self.peers.remove(&id);
         }
         *self.secrets.lock().unwrap() =
-            config.nodes.iter().filter_map(|node| node.secret()).chain(config.tunnels.iter().filter_map(|tunnel| tunnel.secret())).collect();
+            config.nodes.iter().filter_map(|node| node.secret()).chain(config.tunnels.iter().flat_map(|tunnel| tunnel.secrets())).collect();
+        self.deck.keep(&mut config.tunnels, &self.events);
         self.keep_lanes(config.tunnels);
         let (mut to_show, mut to_project) = (vec![], vec![]);
         for node in config.nodes {

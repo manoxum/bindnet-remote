@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn address_is_little_endian() {
-        assert_eq!(super::parse("A0:D3:65:E6:49:4C"), Some([0x4C, 0x49, 0xE6, 0x65, 0xD3, 0xA0]));
-        assert_eq!(super::parse("A0:D3:65"), None);
+        assert_eq!(super::parse("00:11:22:33:44:55"), Some([0x55, 0x44, 0x33, 0x22, 0x11, 0x00]));
+        assert_eq!(super::parse("00:11:22"), None);
     }
 }

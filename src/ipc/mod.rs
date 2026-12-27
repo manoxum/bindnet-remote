@@ -2,11 +2,13 @@
 //! Quando ele fecha, este processo acaba.
 use std::path::PathBuf;
 
+mod card;
 mod tell;
 mod tunnel;
 
 use serde::Deserialize;
 
+pub use card::{CardNode, CardStatus, expired};
 pub use tell::{Cable, DirectStatus, LinkStatus, NodeStatus, SessionUse, Status, Tell, tell};
 pub use tunnel::TunnelNode;
 
