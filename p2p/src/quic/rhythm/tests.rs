@@ -75,7 +75,8 @@ fn drive(path: Path) -> Seen {
 fn a_full_network_keeps_a_short_queue() {
     for (mbps, ms) in [(6.0, 20), (40.0, 20), (40.0, 160), (100.0, 4)] {
         let mut seen = drive(Path { mbps, rtt: Duration::from_millis(ms), ..FREE });
-        println!("{mbps} Mbit/s, {ms} ms: passam {:.1}, fila p95 {:?}", seen.mbps, seen.p95());
+        let queue = seen.p95();
+        println!("{mbps} Mbit/s, {ms} ms: passam {:.1}, fila p95 {queue:?}", seen.mbps);
         assert!(seen.mbps > mbps * 0.8, "{mbps} {ms}: só passam {}", seen.mbps);
         assert!(seen.p95() < Duration::from_millis(8), "{mbps} {ms}: fila de {:?}", seen.p95());
     }
