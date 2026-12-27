@@ -1,0 +1,74 @@
+# bindnet-remote
+
+Agente de controle remoto do [Bindnet](https://github.com/manoxum/bindnet), em Rust. Partilha rato, teclado, área de
+transferência, ecrã, som e ficheiros entre computadores e celulares emparelhados: ao passar
+a borda do ecrã, o cursor continua no outro nó.
+
+Corre na sessão gráfica da pessoa, com os direitos dela, e liga-se **diretamente** ao outro
+nó. Não se abre à mão: é o programa [bindnet-desktop](https://github.com/manoxum/bindnet-desktop) que o traz dentro, o
+lança e lhe entrega os acordos que valem.
+
+## Estrutura
+
+```
+src/main.rs      arranque: lê a configuração e entrega-a ao centro
+src/hub/         o centro: uma só fila de acontecimentos decide quem controla quem
+src/ipc/         conversa com o bindnet-desktop, uma linha JSON por mensagem
+src/wire/        formato da ligação: molduras, aperto de mão e cifra
+src/link/        canais até outro nó: prioridades, medição e escolha
+src/net/         redes em comum, Bluetooth e USB
+src/input/       capturar e injetar rato e teclado; grelha de ecrãs
+src/screen/      imagem e som: codificar, enviar e mostrar
+src/clipboard/   área de transferência
+src/bulk/        ficheiros em blocos confirmados
+src/tunnel/      serviços do celular por todos os canais ao mesmo tempo
+src/phone/       celular controlado por adb
+```
+
+## Sistemas
+
+- **Linux**: portais *InputCapture*, *RemoteDesktop* e *ScreenCast* (testado em GNOME com
+  Wayland). Imagem e som por GStreamer; área de transferência por `xclip` ou `wl-clipboard`.
+- **Windows**: `SendInput` e ganchos de baixo nível. Compila, mas ainda não foi
+  experimentado num Windows real.
+- **macOS**: não há agente.
+- **Celular**: com o app Android, ou por `adb` quando é ele o controlado.
+
+## Compilar e validar
+
+Rust recente (edição 2024):
+
+```sh
+cargo fmt --check && cargo clippy --all-targets && cargo test
+```
+
+Sem Rust instalado, o Docker gera os executáveis de Linux (amd64 e arm64) e de Windows (amd64):
+
+```sh
+docker build --output <pasta de saída> .
+```
+
+No repositório principal, `make remote-agent` faz o mesmo e deixa-os onde o
+`bindnet-desktop` os vai buscar. Os testes não tocam no rato nem na área de transferência.
+
+## Configuração e rede
+
+Não tem ficheiro de configuração nem variáveis próprias: tudo chega pela entrada, do
+`bindnet-desktop`, e o estado sai pela saída. Quando ele fecha, o agente termina.
+
+- Porta **8533/TCP**. A firewall tem de a deixar entrar em pelo menos um dos lados.
+- Bluetooth: canais RFCOMM 22 (controle) e 23 (serviços).
+- Só aceita quem prove um acordo ou emparelhamento válido; tudo o resto segue cifrado.
+
+## Relação com os outros serviços
+
+- **[desktop](https://github.com/manoxum/bindnet-desktop)**: lança-o e fala com ele (`src/ipc`).
+- **[android](https://github.com/manoxum/bindnet-android)**: fala o mesmo protocolo, implementado à parte em Kotlin.
+- **[backend](https://github.com/manoxum/bindnet-backend)**: guarda os acordos. Não vê teclas, movimentos nem imagem.
+
+## Documentação
+
+O protocolo, com todas as molduras, está em [controle remoto](https://github.com/manoxum/bindnet/blob/main/docs/SoT/remote-control.md).
+[Segurança](https://github.com/manoxum/bindnet/blob/main/docs/SoT/security.md) · [Celular](https://github.com/manoxum/bindnet/blob/main/docs/SoT/mobile.md) · [índice completo](https://github.com/manoxum/bindnet/blob/main/docs/SoT/README.md)
+
+Para contribuir, leia [AGENTS.md](AGENTS.md).
