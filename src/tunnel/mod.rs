@@ -2,6 +2,7 @@
 //! nó. Cada byte tem lugar e fica guardado até ser confirmado: se um canal cai, o que faltava
 //! segue por outro e a ligação continua, sem quem a usa dar por isso. Ver docs/SoT/remote-control.md.
 mod flows;
+mod hello;
 mod incoming;
 mod outgoing;
 mod pump;
@@ -12,6 +13,7 @@ mod state;
 mod tests;
 
 pub use flows::Tunnel;
+pub use relay::Target;
 
 /// Quanto pode ir a caminho, por ligação, sem quem recebe ter lido.
 const WINDOW: u64 = 2 << 20;

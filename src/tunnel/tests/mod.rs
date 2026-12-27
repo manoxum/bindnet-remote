@@ -11,6 +11,8 @@ use tokio::time::{sleep, timeout};
 use super::Tunnel;
 use crate::link::road::{Receive, Road, build};
 
+mod named;
+
 const MB: usize = 1 << 20;
 
 /// Um serviço que devolve o que recebe.
@@ -135,7 +137,7 @@ async fn it_survives_a_moment_without_any_link() {
 #[tokio::test]
 async fn a_service_that_is_down_ends_the_connection() {
     let (phone, _) = pair().await;
-    let nobody = Tunnel::new(true, "127.0.0.1:1".parse().unwrap());
+    let nobody = Tunnel::new(true, "127.0.0.1:1".parse::<SocketAddr>().unwrap());
     tokio::spawn(nobody.clone().pump());
     let _cable = road("cabo", 10 * MB, 1, &phone, &nobody).await;
     let (id, mut arriving) = phone.open();
