@@ -1,5 +1,6 @@
 //! Ver e ouvir o outro nó: quem mostra codifica, quem vê abre uma janela do navegador.
 mod browser;
+mod cast;
 #[cfg(any(not(target_os = "macos"), test))]
 pub(crate) mod gdp;
 #[cfg(not(target_os = "macos"))]
@@ -15,6 +16,7 @@ mod recorder;
 mod stream;
 pub mod viewer;
 
+pub use cast::Casts;
 #[cfg(target_os = "linux")]
 pub use pipeline::launch;
 pub use stream::{show_phone, stream};
@@ -31,12 +33,15 @@ use recorder::record;
 /// por uma. Periódicas, cada uma é um soluço.
 const KEY_SECONDS: u32 = 120;
 
+use std::sync::Arc;
+
 use tokio::sync::mpsc::UnboundedSender;
 
 /// O que sai de quem mostra.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Media {
     Info { width: u32, height: u32 },
-    Video { key: bool, micros: u64, data: Vec<u8> },
+    Video { key: bool, micros: u64, data: Arc<Vec<u8>> },
     Problem(String),
 }
 

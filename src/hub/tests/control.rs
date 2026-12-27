@@ -89,6 +89,7 @@ async fn the_agreement_decides_not_the_other_side() {
         stun: String::new(),
         sound: Default::default(),
         tunnels: vec![],
+        max_guests: 0,
     })));
     settle().await;
     assert_eq!(b.did(), [Act::Key(30, false)]);

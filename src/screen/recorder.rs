@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -86,7 +87,7 @@ async fn session(serial: &str, request: ViewRequest, rate: &str, output: &Output
         };
         for (key, data) in pictures {
             shown = true;
-            output.send(Media::Video { key, micros: started.elapsed().as_micros() as u64, data })?;
+            output.send(Media::Video { key, micros: started.elapsed().as_micros() as u64, data: Arc::new(data) })?;
         }
     }
 }

@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use tokio::sync::Notify;
 
-use crate::wire::frames::{self, AUDIO, MOTION, POINTER, SPEAKER, VIDEO};
+use crate::wire::frames::{self, AUDIO, CURSORS, MOTION, POINTER, SPEAKER, VIDEO};
 
 mod apart;
 #[cfg(test)]
@@ -71,7 +71,7 @@ impl Queue {
                     *last = frames::motion(ax + bx, ay + by);
                 }
             }
-            Some((POINTER, last)) if kind == POINTER => *last = data,
+            Some((last_kind @ (POINTER | CURSORS), last)) if kind == *last_kind => *last = data,
             _ => waiting.control.push_back((kind, data)),
         }
         self.ready.notify_one();

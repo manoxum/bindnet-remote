@@ -7,6 +7,7 @@ pub mod held;
 pub mod keys;
 #[cfg(any(target_os = "macos", test))]
 pub mod mac;
+mod presence;
 #[cfg(any(windows, target_os = "macos", test))]
 mod repeat;
 #[cfg(any(windows, target_os = "macos"))]
@@ -22,7 +23,8 @@ mod system;
 use mac as system;
 
 pub use acts::{inject, next_act};
-pub use system::{Extension, Host, apply_layout, capture, monitors, screen_size};
+pub use presence::{Presence, watch_person};
+pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_size};
 
 use crate::wire::frames::Side;
 use edge::Area;

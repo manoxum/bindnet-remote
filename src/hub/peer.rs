@@ -206,6 +206,20 @@ impl Peer {
         self.entered || !self.held.is_empty() || self.last_gesture.is_some_and(|at| at.elapsed() < STILL_CONTROLLING)
     }
 
+    /// Vê o ecrã principal deste computador.
+    pub fn is_watching_me(&self) -> bool {
+        self.showing.is_some() && !self.monitor
+    }
+
+    pub fn knows_cursors(&self) -> bool {
+        self.connected() && self.greeting.as_ref().is_some_and(|greeting| greeting.cursors)
+    }
+
+    /// Mostra ele próprio onde anda cada um; os outros só têm o ponteiro que vem na imagem.
+    pub fn draws_cursors(&self) -> bool {
+        self.is_watching_me() && self.knows_cursors()
+    }
+
     /// Um é agora monitor do outro. Sem ligação já não conta, mesmo com o monitor guardado.
     pub fn is_projecting(&self) -> bool {
         let shows_his = self.node.uses_mine();

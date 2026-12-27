@@ -5,8 +5,7 @@ use tokio::time::sleep;
 
 use super::pace::Pace;
 use super::quality::Quality;
-use super::{Media, Output, share};
-use crate::input::Host;
+use super::{Casts, Media, Output, share};
 use crate::input::span::Wanted;
 use crate::link::{Link, Session, Set};
 use crate::sound::hear;
@@ -24,12 +23,12 @@ const DRAIN: Duration = Duration::from_millis(150);
 
 /// Mostra este computador a um nó, com o som à parte: a imagem recomeça sem o interromper. Num
 /// monitor extra o som é o da placa que o nó já é (ver hub/sound.rs).
-pub async fn stream(host: Arc<Host>, viewer: String, request: ViewRequest, wanted: Wanted, links: Arc<Set>) {
+pub async fn stream(casts: Arc<Casts>, viewer: String, request: ViewRequest, wanted: Wanted, links: Arc<Set>) {
     let session = Session::of_view(&request);
     // O monitor extra sobrevive a este pedido: fica até a sessão de ecrã externo acabar.
     let extension = match request.extend {
         false => None,
-        true => match host.extension(&viewer, wanted).await {
+        true => match casts.host.extension(&viewer, wanted).await {
             Ok(extension) => Some(extension),
             Err(problem) => {
                 links.send(VIEW_INFO, info(Media::Problem(format!("{problem:#}"))));
@@ -44,7 +43,16 @@ pub async fn stream(host: Arc<Host>, viewer: String, request: ViewRequest, wante
         }
     };
     tokio::select! {
-        _ = show(&links, session, |rate, output, pace| share(host.clone(), request, rate, output, pace, extension.as_ref())) => {}
+        _ = show(&links, session, |rate, output, pace| {
+            let (casts, extension) = (casts.clone(), extension.clone());
+            async move {
+                match &extension {
+                    // O monitor extra é só de quem o vê.
+                    Some(extension) => share(casts.host.clone(), request, rate, output, pace, Some(extension)).await,
+                    None => casts.watch(request, rate, output, pace).await,
+                }
+            }
+        }) => {}
         _ = sound => {}
     }
 }

@@ -107,7 +107,7 @@ mod tests {
     async fn fake(rate: u32, output: Output) {
         sleep(Duration::from_millis(1500)).await;
         for n in 0.. {
-            let media = Media::Video { key: n == 0, micros: 0, data: rate.to_be_bytes().to_vec() };
+            let media = Media::Video { key: n == 0, micros: 0, data: Arc::new(rate.to_be_bytes().to_vec()) };
             if output.send(media).is_err() {
                 return;
             }

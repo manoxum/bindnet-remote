@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use super::crowd::Room;
 use super::lanes::Lane;
 use super::{Hub, Peer, usage};
 use crate::ipc::{LinkStatus, NodeStatus, Status, Tell, tell};
@@ -45,7 +46,7 @@ impl Hub {
             problem: problems.into_iter().filter(|text| !text.is_empty()).cloned().collect::<Vec<_>>().join(" "),
             adb_devices: self.devices.clone(),
             screens: self.monitors.clone(),
-            nodes: self.peers.iter().map(|(id, peer)| (id.clone(), status_of(peer, target.as_ref() == Some(id), self.speaks_to(id)))).collect(),
+            nodes: self.peers.iter().map(|(id, peer)| (id.clone(), status_of(peer, &self.room, target.as_ref() == Some(id), self.speaks_to(id)))).collect(),
             services: self.lanes.values().map(Lane::describe).collect(),
             cables: interfaces::cables(),
             bridges: interfaces::bridges(),
@@ -85,7 +86,7 @@ pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
     }
 }
 
-fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
+fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool) -> NodeStatus {
     let (control, bulk) = (peer.links.of(Session::Control), peer.links.bulk());
     let display = peer.links.of(Session::Display).filter(|_| peer.is_projecting());
     let mut links: Vec<LinkStatus> = usage::steady(peer.links.links())
@@ -135,5 +136,8 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
         speaking,
         hearing: peer.usage.hearing(),
         p2p: direct,
+        viewing: peer.is_watching_me(),
+        acting: room.acting(&peer.node.id),
+        color: room.color(&peer.node.id),
     }
 }

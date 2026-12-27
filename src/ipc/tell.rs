@@ -81,6 +81,12 @@ pub struct NodeStatus {
     pub speaking: bool,
     /// Chega agora som dele a este computador: o que não tem pressa dá-lhe a vez.
     pub hearing: bool,
+    /// Está a ver o ecrã deste computador.
+    pub viewing: bool,
+    /// Tem o rato ou o teclado deste computador agora.
+    pub acting: bool,
+    /// A cor do cursor dele.
+    pub color: &'static str,
     /// O que está em uso agora, para o histórico do painel; nunca o conteúdo.
     pub sessions: Vec<SessionUse>,
     /// Como está a internet direta; nada enquanto não se tentou.

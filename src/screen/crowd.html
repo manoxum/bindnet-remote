@@ -1,0 +1,106 @@
+<style>
+  #others { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  .cursor { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; will-change: transform; }
+  .cursor span { margin: 14px 0 0 -4px; padding: 1px 7px; border-radius: 9px; font-size: 12px; color: #fff; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  .cursor.acting span { outline: 2px solid #fff; }
+  #who { display: flex; gap: 10px; align-items: center; padding: 0 6px; }
+  #who:empty { display: none; }
+  #who span { white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+  #who i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  #hint { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1b1d21; padding: 8px 14px; border-radius: 8px; pointer-events: none; max-width: 90vw; }
+  #hint:empty { display: none; }
+</style>
+<div id="others" aria-hidden="true"></div>
+<div id="hint" role="status"></div>
+<script>
+'use strict';
+// Várias pessoas no mesmo computador. O cursor de quem está aqui é o do próprio sistema, por isso
+// não espera pela rede; os dos outros desenham-se por cima da imagem.
+const ACTING = 1, TYPING = 2, NOWHERE = 4;
+const arrows = new Map();
+let people = new Map(), me = 0, shared = false, watching = false, typist = 0;
+const who = document.createElement('div');
+who.id = 'who'; $('bar').append(who);
+
+const ARROW = 'M1 1v15l4-4 3 7 3-1-3-7h6z';
+function arrow(color) {
+  const make = (tag, all) => { const node = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [name, value] of Object.entries(all)) node.setAttribute(name, value); return node; };
+  const svg = make('svg', { width: 18, height: 22, viewBox: '0 0 18 22' });
+  svg.append(make('path', { d: ARROW, fill: color, stroke: '#fff', 'stroke-width': 1.5 }));
+  return svg;
+}
+
+function crowd(list) {
+  people = new Map(list.people.map(one => [one.id, one]));
+  [me, shared] = [list.me, list.shared];
+  if (list.refused) hint(list.refused);
+  else if (list.seated) hint('A pessoa ao computador está a usá-lo.');
+  const mine = people.get(me);
+  own();
+  // Só a ver: o acordo deixa olhar e mais nada.
+  if (mine && !mine.controls !== watching) {
+    watching = !watching;
+    if (controlling === watching && !extend) $('control').onclick();
+    $('control').disabled = watching || extend; $('control').title = watching ? 'O outro computador só o deixa ver' : '';
+  }
+  for (const [id, node] of arrows) if (!shared || !people.has(id)) { node.remove(); arrows.delete(id); }
+  names();
+}
+
+function own() {
+  const color = people.get(me)?.color;
+  canvas.style.cursor = shared && controlling && color
+    ? `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='18' height='22'><path d='${ARROW}' fill='${color}' stroke='white' stroke-width='1.5'/></svg>`)}") 1 1, default` : '';
+}
+
+function names() {
+  who.replaceChildren(...(people.size < 2 ? [] : [...people.values()].map(one => {
+    const chip = document.createElement('span'), dot = document.createElement('i');
+    dot.style.background = one.color;
+    chip.append(dot, (one.id === me ? 'Eu' : one.name) + (one.id === typist ? ' (teclado)' : one.controls ? '' : ' (a ver)'));
+    return chip;
+  })));
+}
+
+const seen = new Map();
+function cursors(view) {
+  seen.clear();
+  let typing = 0;
+  for (let at = 1; at + 6 <= view.byteLength; at += 6) {
+    const id = view.getUint8(at), flags = view.getUint8(at + 5);
+    if (flags & TYPING) typing = id;
+    if (id !== me && !(flags & NOWHERE) && people.has(id)) seen.set(id, [view.getUint16(at + 1) / 65535, view.getUint16(at + 3) / 65535, flags]);
+  }
+  if (typing !== typist) { typist = typing; names(); }
+  place();
+}
+
+function place() {
+  const box = canvas.getBoundingClientRect(), scale = Math.min(box.width / canvas.width, box.height / canvas.height);
+  const [left, top] = [box.left + (box.width - canvas.width * scale) / 2, box.top + (box.height - canvas.height * scale) / 2];
+  for (const [id, node] of arrows) if (!seen.has(id)) { node.remove(); arrows.delete(id); }
+  for (const [id, [x, y, flags]] of seen) {
+    const one = people.get(id);
+    let node = arrows.get(id);
+    if (!node || node.dataset.look !== one.color + one.name) {
+      node?.remove(); node = document.createElement('div');
+      node.className = 'cursor'; node.dataset.look = one.color + one.name;
+      const label = document.createElement('span'); label.textContent = one.name; label.style.background = one.color;
+      node.append(arrow(one.color), label); $('others').append(node); arrows.set(id, node);
+    }
+    node.classList.toggle('acting', !!(flags & ACTING));
+    node.style.transform = `translate(${left + x * canvas.width * scale - 1}px, ${top + y * canvas.height * scale - 1}px)`;
+  }
+}
+addEventListener('resize', () => requestAnimationFrame(place));
+
+let hiding = 0;
+function hint(text) {
+  $('hint').textContent = text; clearTimeout(hiding);
+  hiding = setTimeout(() => { $('hint').textContent = ''; }, 2500);
+}
+
+// Tirar o rato da janela dá a vez aos outros. Com um só a controlar não muda nada.
+canvas.addEventListener('pointerleave', () => { if (shared && controlling && !held.size) send(LEAVE); });
+$('control').addEventListener('click', () => { own(); if (!controlling) send(LEAVE); });
+</script>

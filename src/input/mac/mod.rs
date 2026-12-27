@@ -17,6 +17,8 @@ mod gestures;
 #[cfg(target_os = "macos")]
 mod host;
 #[cfg(target_os = "macos")]
+mod idle;
+#[cfg(target_os = "macos")]
 pub mod permit;
 #[cfg(target_os = "macos")]
 mod tap;
@@ -29,4 +31,5 @@ pub use {
     capture::capture,
     displays::{monitors, screen_size},
     host::Host,
+    idle::Idle,
 };

@@ -1,5 +1,5 @@
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio::time::{Duration, interval};
+use tokio::time::{Duration, Instant, interval, sleep_until};
 
 use super::Hub;
 use crate::input::Input;
@@ -21,6 +21,8 @@ pub enum Event {
         data: Vec<u8>,
     },
     Input(Input),
+    /// Quem está sentado a este computador está a usá-lo.
+    Person,
     /// Se este computador pode ser controlado agora, ou o que falta.
     Host {
         ready: bool,
@@ -67,6 +69,7 @@ impl Hub {
     pub async fn run(mut self, mut events: UnboundedReceiver<Event>) {
         let mut ticks = interval(Duration::from_secs(1));
         loop {
+            let due = self.room.due();
             tokio::select! {
                 biased;
                 event = events.recv() => match event {
@@ -77,6 +80,7 @@ impl Hub {
                     }
                     None => return,
                 },
+                _ = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => self.settle_room(),
                 _ = ticks.tick() => self.tick(),
             }
         }
@@ -86,6 +90,7 @@ impl Hub {
         match event {
             Event::Frame { node, kind, data } => self.frame(&node, kind, data),
             Event::Input(input) => self.input(input),
+            Event::Person => self.person_here(),
             Event::Ask(Ask::Config(config)) => self.configure(config),
             Event::Ask(Ask::Send { id, node, path, name }) => self.send_file(id, &node, path, name),
             Event::Ask(Ask::Cancel { id }) => self.cancel_file(&id),

@@ -12,7 +12,7 @@ use crate::direct::{Guard, MEDIUM};
 use crate::link::{Link, Media, Rules};
 use crate::net::{Connected, interfaces};
 use crate::udp::{self, Inbox, Upgrade};
-use crate::wire::frames::{HELLO, LEAVE, ROUTES, SHOW_MONITOR, UDP_ANSWER, UDP_OFFER};
+use crate::wire::frames::{HELLO, ROUTES, SHOW_MONITOR, UDP_ANSWER, UDP_OFFER};
 use crate::wire::messages::{Abilities, Greeting, Monitor, encode};
 use crate::wire::pacts::Pact;
 
@@ -80,7 +80,6 @@ impl Hub {
         if peer.by_adb().is_none() {
             self.pilot.forget(node);
         }
-        peer.held.release().into_iter().for_each(|act| drop(self.acts.send(act)));
         (peer.entered, peer.last_gesture, peer.showing) = (false, None, None);
         peer.offered = false;
         peer.links.watch(false);
@@ -92,6 +91,7 @@ impl Hub {
         if peer.by_adb().is_none() {
             peer.window = None;
         }
+        self.leave_room(node);
     }
 
     /// Conta aos outros o que mudou neste computador.
@@ -122,8 +122,8 @@ impl Hub {
         if let Some(peer) = self.peers.get_mut(node) {
             peer.entered = false;
             peer.last_gesture = None;
-            peer.held.read(LEAVE, &[]).into_iter().for_each(|act| drop(self.acts.send(act)));
         }
+        self.leave_room(node);
         self.pilot.suspend(self.peers.values().any(Peer::is_controlling_me));
     }
 }
@@ -145,5 +145,6 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         shares_screen: false,
         watching: None,
         can: Abilities::MINE,
+        cursors: true,
     }
 }

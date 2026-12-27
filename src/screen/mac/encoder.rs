@@ -101,7 +101,7 @@ fn media(coded: &CMSampleBuffer) -> Option<Media> {
         ((status == 0).then_some(units)?, coded.presentation_time_stamp().seconds())
     };
     let (key, data) = annexb::convert(&units, || sets(coded))?;
-    Some(Media::Video { key, micros: (seconds * 1e6) as u64, data })
+    Some(Media::Video { key, micros: (seconds * 1e6) as u64, data: std::sync::Arc::new(data) })
 }
 
 /// SPS e PPS desta imagem.

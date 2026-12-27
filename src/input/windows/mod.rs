@@ -8,6 +8,10 @@ pub use capture::capture;
 pub use host::Host;
 pub use monitors::monitors;
 
+use std::time::Duration;
+
+use windows_sys::Win32::System::SystemInformation::GetTickCount;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
 
 use super::edge::Area;
@@ -18,6 +22,17 @@ fn desktop() -> Area {
     let [x, y, width, height] =
         [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|what| f64::from(unsafe { GetSystemMetrics(what) }));
     Area { x, y, width, height }
+}
+
+/// Há quanto tempo ninguém mexe no computador; o relógio anda de 16 em 16 ms.
+#[derive(Default)]
+pub struct Idle;
+
+impl Idle {
+    pub async fn read(&mut self) -> Option<Duration> {
+        let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        (unsafe { GetLastInputInfo(&mut last) } != 0).then(|| Duration::from_millis(unsafe { GetTickCount() }.wrapping_sub(last.dwTime).into()))
+    }
 }
 
 pub async fn screen_size() -> Option<(u32, u32)> {

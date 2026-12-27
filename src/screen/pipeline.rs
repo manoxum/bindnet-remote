@@ -87,7 +87,7 @@ async fn video(host: &Host, request: ViewRequest, rate: u32, output: &Output, pa
             }
             Parcel::Unit(unit) => {
                 pace.handed();
-                output.send(Media::Video { key: unit.key, micros: unit.micros, data: unit.data })?;
+                output.send(Media::Video { key: unit.key, micros: unit.micros, data: Arc::new(unit.data) })?;
             }
         }
     }

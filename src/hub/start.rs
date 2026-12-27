@@ -8,13 +8,15 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::{Event, Hub, Problems, System, events, permit};
-use crate::input::{self, Grab, Host, Input};
+use crate::input::{self, Grab, Host, Input, Presence};
 use crate::ipc::{Config, Node, Status, TunnelNode};
 use crate::net::interfaces;
 use crate::net::listener::{self, Entry, Secrets, cable};
+use crate::screen::Casts;
 use crate::screen::viewer::{Viewer, open_window};
 use crate::wire::pacts;
 
+use super::crowd::Room;
 use super::pilot::Pilot;
 
 impl Hub {
@@ -25,14 +27,17 @@ impl Hub {
         tokio::spawn(interfaces::watch());
         let host = Arc::new(Host::new(first.dir.clone()));
         let (acts, waiting) = unbounded_channel();
-        tokio::spawn(input::inject(host.clone(), waiting, events::forward(&events, host_event)));
+        let (shared, crowded) = watch::channel(false);
+        let presence = Arc::new(Presence::default());
+        tokio::spawn(input::watch_person(presence.clone(), crowded, events::forward(&events, |()| Event::Person)));
+        tokio::spawn(input::inject(host.clone(), waiting, presence, events::forward(&events, host_event)));
         let (grab, requests) = unbounded_channel::<Grab>();
         // Os eventos do sistema não podem mudar de fio.
         tokio::task::spawn_local(input::capture(requests, events::forward(&events, Event::Input)));
         let (wanted, wishes) = watch::channel(None);
         tokio::spawn(permit::keep_host_open(host.clone(), wishes, events.clone()));
         let viewer = Viewer::start(events::forward(&events, Event::Viewer), open_window).await?;
-        let mut hub = Hub::assemble(&first, events, System { host, acts, grab, wanted }, viewer);
+        let mut hub = Hub::assemble(&first, events, System { host, acts, grab, wanted, shared }, viewer);
         hub.size = input::screen_size().await.unwrap_or_default();
         hub.monitors = screens::physical(input::monitors().await);
         hub.listen().await;
@@ -52,11 +57,13 @@ impl Hub {
             secrets: Secrets::default(),
             doors: Default::default(),
             stun: Arc::default(),
+            casts: Casts::new(system.host.clone()),
             host: system.host,
             acts: system.acts,
             wanted: system.wanted,
             guest_at: None,
             pilot: Pilot::new(system.grab),
+            room: Room::new(system.shared),
             viewer,
             devices: vec![],
             watching_adb: false,

@@ -47,7 +47,7 @@ async fn fake(start: Instant, rate: u32, output: Output, pace: Option<Arc<Pace>>
             if let Some(pace) = &pace {
                 pace.handed();
             }
-            if output.send(Media::Video { key, micros, data }).is_err() {
+            if output.send(Media::Video { key, micros, data: Arc::new(data) }).is_err() {
                 return;
             }
         }

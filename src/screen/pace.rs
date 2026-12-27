@@ -1,12 +1,15 @@
+use std::future::poll_fn;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::task::Poll;
 use std::time::Duration;
 
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep, timeout};
 
 use super::quality::Quality;
-use crate::link::{Session, Set};
+use crate::link::{Link, Session, Set};
 
 /// Quanto se espera por espaço antes de voltar a ver qual é o canal.
 const LOOK: Duration = Duration::from_millis(100);
@@ -17,8 +20,7 @@ const WINDOW: Duration = Duration::from_millis(1200);
 /// sair. Com a rede cheia o codificador para, e o que se perde são imagens por codificar: as
 /// que saem são sempre recentes e nenhuma depende de uma que se deitou fora.
 pub struct Pace {
-    links: Arc<Set>,
-    session: Session,
+    road: Road,
     /// Há uma imagem entregue que ainda não chegou à fila do canal.
     handed: AtomicBool,
     settled: Notify,
@@ -26,9 +28,33 @@ pub struct Pace {
     held: AtomicU64,
 }
 
+/// Por onde sai a imagem.
+enum Road {
+    One(Arc<Set>, Session),
+    /// Uma captura para vários: segue quem tiver espaço primeiro. Quem fica para trás desce de
+    /// qualidade, e passa a ter a sua.
+    Many(Arc<dyn Fn() -> Vec<Arc<Pace>> + Send + Sync>),
+}
+
 impl Pace {
+    /// O de uma captura partilhada; `seats` diz o de cada um que a vê agora.
+    pub fn shared(seats: impl Fn() -> Vec<Arc<Pace>> + Send + Sync + 'static) -> Arc<Pace> {
+        Pace::along(Road::Many(Arc::new(seats)))
+    }
+
+    fn along(road: Road) -> Arc<Pace> {
+        Arc::new(Pace { road, handed: AtomicBool::new(false), settled: Notify::new(), held: AtomicU64::new(0) })
+    }
+
     pub fn new(links: Arc<Set>, session: Session) -> Arc<Pace> {
-        Arc::new(Pace { links, session, handed: AtomicBool::new(false), settled: Notify::new(), held: AtomicU64::new(0) })
+        Pace::along(Road::One(links, session))
+    }
+
+    fn link(&self) -> Option<Arc<Link>> {
+        match &self.road {
+            Road::One(links, session) => links.of(*session),
+            Road::Many(_) => None,
+        }
     }
 
     pub fn handed(&self) {
@@ -42,12 +68,26 @@ impl Pace {
 
     /// Espera por espaço para mais uma imagem.
     pub async fn room(&self) {
+        self.settle().await;
+        if let Road::Many(seats) = &self.road {
+            // Quem entra ou sai entretanto conta na volta seguinte.
+            while timeout(LOOK, first(seats())).await.is_err() {}
+            return;
+        }
+        self.own().await;
+    }
+
+    async fn settle(&self) {
         while self.handed.load(Ordering::Relaxed) {
             self.settled.notified().await;
         }
+    }
+
+    async fn own(&self) {
+        self.settle().await;
         let mut since = Instant::now();
         loop {
-            let done = match self.links.of(self.session) {
+            let done = match self.link() {
                 Some(link) => timeout(LOOK, link.room()).await.is_ok(),
                 None => {
                     sleep(LOOK).await;
@@ -65,7 +105,7 @@ impl Pace {
     /// Acaba quando a rede não leva `rate`, com o débito que levou, em kbit/s.
     pub async fn overrun(&self, rate: u32) -> u32 {
         loop {
-            let Some(link) = self.links.of(self.session) else {
+            let Some(link) = self.link() else {
                 sleep(LOOK).await;
                 continue;
             };
@@ -81,10 +121,16 @@ impl Pace {
     }
 }
 
+/// Acaba quando um deles tiver espaço; sem ninguém, nunca.
+async fn first(seats: Vec<Arc<Pace>>) {
+    let mut rooms: Vec<Pin<Box<dyn Future<Output = ()> + Send>>> = seats.into_iter().map(|seat| Box::pin(async move { seat.own().await }) as _).collect();
+    poll_fn(|context| if rooms.iter_mut().any(|room| room.as_mut().poll(context).is_ready()) { Poll::Ready(()) } else { Poll::Pending }).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::link::{Link, Medium};
+    use crate::link::Medium;
     use crate::wire::frames::VIDEO;
 
     fn paced() -> (Arc<Link>, Arc<Pace>) {
@@ -110,6 +156,25 @@ mod tests {
         let waiting = async { while timeout(Duration::from_secs(9), pace.room()).await.is_err() {} };
         let kbps = tokio::select! { kbps = pace.overrun(20_000) => kbps, _ = waiting => unreachable!() };
         assert_eq!(kbps, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_shared_capture_follows_whoever_has_room() {
+        let ((slow, a), (_free, b)) = (paced(), paced());
+        assert!(slow.send_media(VIDEO, vec![0; 100], 1000));
+        let shared = Pace::shared({
+            let seats = [a.clone(), b.clone()];
+            move || seats.to_vec()
+        });
+        assert!(timeout(Duration::from_millis(1), shared.room()).await.is_ok(), "quem está lento não atrasa os outros");
+        // Entre a captura e a plateia há uma imagem: não se vai buscar outra.
+        shared.handed();
+        assert!(timeout(Duration::from_millis(500), shared.room()).await.is_err());
+        b.handed();
+        shared.queued();
+        assert!(timeout(Duration::from_millis(500), shared.room()).await.is_err(), "ninguém tem espaço");
+        b.queued();
+        assert!(timeout(Duration::from_millis(1), shared.room()).await.is_ok());
     }
 
     #[tokio::test(start_paused = true)]

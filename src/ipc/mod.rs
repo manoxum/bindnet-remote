@@ -54,6 +54,9 @@ pub struct Config {
     /// Para onde vai o som deste computador.
     #[serde(default)]
     pub sound: SoundGroup,
+    /// Quantas pessoas podem ver e controlar este computador ao mesmo tempo; 0 = sem limite.
+    #[serde(default)]
+    pub max_guests: usize,
 }
 
 /// Para onde vai o que se toca na placa «Bindnet»; sem nada escolhido, para todos os nós ligados.
@@ -88,6 +91,8 @@ pub struct Node {
     /// `send`: controlo-o; `receive`: controla-me; `both`.
     pub mode: String,
     pub screen: bool,
+    /// Só vê: os gestos dele não contam aqui.
+    pub view_only: bool,
     pub enabled: bool,
     pub side: String,
     pub position: i64,
@@ -127,6 +132,11 @@ pub struct Node {
 impl Node {
     pub fn controls_me(&self) -> bool {
         self.mode == "receive" || self.mode == "both"
+    }
+
+    /// Os gestos dele valem neste computador.
+    pub fn drives_me(&self) -> bool {
+        self.controls_me() && !self.view_only
     }
 
     pub fn is_mine_to_control(&self) -> bool {

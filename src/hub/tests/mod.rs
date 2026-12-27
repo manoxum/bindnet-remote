@@ -23,6 +23,8 @@ pub(super) struct Computer {
 
 mod chain;
 mod control;
+mod crowd;
+mod delay;
 mod direct;
 mod monitor;
 mod phone;
@@ -44,11 +46,14 @@ impl Computer {
             screens: Default::default(),
             sound: Default::default(),
             tunnels: vec![],
+            max_guests: 0,
         };
         let viewer = Viewer::start(events::forward(&events, Event::Viewer), |_| Ok(())).await.unwrap();
-        let mut hub = Hub::assemble(&config, events.clone(), System { host, acts, grab, wanted: watch::channel(None).0 }, viewer);
+        let mut hub =
+            Hub::assemble(&config, events.clone(), System { host, acts, grab, wanted: watch::channel(None).0, shared: watch::channel(false).0 }, viewer);
         (hub.size, hub.ready) = ((width as u32, 1000), true);
         hub.pilot.area = Some(Area { x: 0.0, y: 0.0, width, height: 1000.0 });
+        hub.casts = Casts::blank(hub.host.clone());
         hub.configure(config);
         tokio::spawn(hub.run(waiting));
         Computer { events, acts: did, grabs, node }
@@ -68,6 +73,7 @@ impl Computer {
             screens: Default::default(),
             sound: Default::default(),
             tunnels: vec![],
+            max_guests: 0,
         };
         let _ = self.events.send(Event::Ask(crate::ipc::Ask::Config(config)));
     }

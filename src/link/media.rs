@@ -1,6 +1,8 @@
 //! Por que meios cada sessão pode passar. Cada nó decide o que aceita; usa-se o que os dois
 //! aceitam.
-use crate::wire::frames::{BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, ENTER, HELD, KEY, LEAVE, MOTION, POINTER, SCROLL, SHOW_MONITOR, SPEAKER, TEXT, VIEW};
+use crate::wire::frames::{
+    BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, KEY, LEAVE, MOTION, POINTER, SCROLL, SHOW_MONITOR, SPEAKER, TEXT, VIEW,
+};
 use crate::wire::messages::ViewRequest;
 
 /// Os nomes que o painel e os outros nós usam (`Medium::kind`).
@@ -67,6 +69,7 @@ impl Session {
     pub fn of(kind: u8, data: &[u8]) -> Option<Session> {
         match kind {
             KEY | BUTTON | MOTION | POINTER | SCROLL | ENTER | LEAVE | HELD | TEXT | CLIPBOARD | CLIPBOARD_REQUEST => Some(Session::Control),
+            CROWD | CURSORS => Some(Session::Control),
             SHOW_MONITOR | SPEAKER => Some(Session::Display),
             VIEW => serde_json::from_slice(data).ok().map(|request| Session::of_view(&request)),
             _ => None,

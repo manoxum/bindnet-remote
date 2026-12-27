@@ -14,7 +14,7 @@ use tokio_tungstenite::tungstenite::{Bytes, Message, handshake::derive_accept_ke
 
 pub use super::browser::open_window;
 
-const PAGE: &str = include_str!("viewer.html");
+const PAGE: &str = concat!(include_str!("viewer.html"), include_str!("crowd.html"));
 /// Molduras à espera da janela, uns dez segundos: com mais, ela deixou de responder.
 const WAITING: usize = 1500;
 
@@ -95,7 +95,7 @@ async fn answer(mut stream: TcpStream, port: u16, tickets: Arc<Mutex<HashMap<Str
     let path = head.split(' ').nth(1).unwrap_or_default();
     let Some(key) = header(&head, "sec-websocket-key") else {
         let (status, body) = if path == "/" { ("200 OK", PAGE) } else { ("404 Not Found", "") };
-        let policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' ws:";
+        let policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' ws:";
         let reply = format!(
             "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: {policy}\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
             body.len()

@@ -1,5 +1,6 @@
 //! O centro do agente: uma só fila de acontecimentos decide quem controla quem.
 mod cards;
+mod crowd;
 mod events;
 mod files;
 mod guest;
@@ -30,10 +31,12 @@ use crate::input::{Act, Grab, Host};
 use crate::ipc::{Cells, Config, Status};
 use crate::net::listener::Secrets;
 use crate::phone::{Device, adb};
+use crate::screen::Casts;
 use crate::screen::viewer::Viewer;
 use crate::tunnel::entrance::Doors;
 use crate::wire::messages::Monitor;
 
+use crowd::Room;
 pub use events::Event;
 use lanes::Lane;
 use peer::Peer;
@@ -60,6 +63,9 @@ pub struct Hub {
     /// Quando esteve cá pela última vez alguém que o pode usar.
     guest_at: Option<Instant>,
     pilot: Pilot,
+    room: Room,
+    /// Uma captura e uma codificação para todos os que veem o mesmo.
+    casts: Arc<Casts>,
     viewer: Viewer,
     devices: Vec<Device>,
     watching_adb: bool,
@@ -84,6 +90,7 @@ struct System {
     acts: UnboundedSender<Act>,
     grab: UnboundedSender<Grab>,
     wanted: watch::Sender<Option<bool>>,
+    shared: watch::Sender<bool>,
 }
 
 #[derive(Default)]
@@ -100,6 +107,7 @@ impl Hub {
         self.cells = config.screens;
         self.sound.choose(config.sound);
         *self.stun.lock().unwrap() = config.stun;
+        self.room.max = config.max_guests;
         let kept = |id: &str, key: &str| config.nodes.iter().any(|node| node.id == id && node.key == key);
         let gone: Vec<String> = self.peers.iter().filter(|(id, peer)| !kept(id, &peer.node.key)).map(|(id, _)| id.clone()).collect();
         for id in gone {
@@ -109,7 +117,7 @@ impl Hub {
         self.trust(&config.nodes, &config.tunnels);
         self.deck.keep(&mut config.tunnels, &self.events);
         self.keep_lanes(config.tunnels);
-        let (mut to_show, mut to_project) = (vec![], vec![]);
+        let (mut to_show, mut to_project, mut to_quiet) = (vec![], vec![], vec![]);
         for node in config.nodes {
             match self.peers.get_mut(&node.id) {
                 Some(peer) => {
@@ -119,6 +127,9 @@ impl Hub {
                     if node.project > peer.node.project {
                         to_project.push(node.id.clone());
                     }
+                    if peer.node.drives_me() && !node.drives_me() {
+                        to_quiet.push(node.id.clone());
+                    }
                     peer.update(node);
                 }
                 None => {
@@ -127,6 +138,9 @@ impl Hub {
                     }
                 }
             }
+        }
+        for id in to_quiet {
+            self.let_go(&id);
         }
         self.yield_to_control();
         self.keep_monitors();
@@ -154,6 +168,7 @@ impl Hub {
         self.greet();
         self.place_sound();
         self.wish_host();
+        self.tell_room();
         // Uma pergunta do sistema de cada vez: a de captar espera pela de ser controlado.
         let asking = self.wanted.borrow().is_some() && !self.ready && self.problems.host.is_empty();
         self.pilot.arrange(&mut self.peers, !asking);
@@ -165,6 +180,9 @@ impl Hub {
         self.greet();
         self.wish_host();
         self.pilot.suspend(self.peers.values().any(Peer::is_controlling_me));
+        self.room.moved = true;
+        self.settle_room();
+        self.tell_room();
         self.tell(false);
     }
 }

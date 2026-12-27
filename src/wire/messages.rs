@@ -32,6 +32,9 @@ pub struct Greeting {
     /// Sabe abrir um canal por UDP ao lado do de TCP.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub udp: bool,
+    /// Desenha o cursor de cada pessoa (CROWD e CURSORS).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cursors: bool,
     #[serde(flatten)]
     pub can: Abilities,
 }

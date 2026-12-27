@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use super::{Act, Host, Input};
+use super::{Act, Host, Input, Presence};
 
 /// Tira o próximo gesto, juntando os movimentos e o texto que já estejam à espera.
 pub async fn next_act(acts: &mut UnboundedReceiver<Act>, spare: &mut Option<Act>) -> Option<Act> {
@@ -27,7 +27,7 @@ pub async fn next_act(acts: &mut UnboundedReceiver<Act>, spare: &mut Option<Act>
 }
 
 /// Injeta neste computador, por ordem. Um gesto falhado não para os seguintes.
-pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, problems: UnboundedSender<Input>) {
+pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, presence: Arc<Presence>, problems: UnboundedSender<Input>) {
     let (mut spare, mut failing) = (None, false);
     #[cfg(target_os = "macos")]
     let _watching = tokio::spawn(host.clone().watch(problems.clone()));
@@ -44,7 +44,9 @@ pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, problems:
             act = repeat.next() => Some(act),
         };
         let Some(act) = next else { return };
+        presence.begin().await;
         let result = host.act(act).await;
+        presence.end();
         if result.is_err() != failing {
             failing = !failing;
             let text = result.err().map(|problem| format!("Não é possível usar o rato e o teclado deste computador: {problem:#}"));

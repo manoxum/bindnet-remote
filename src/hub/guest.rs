@@ -6,8 +6,10 @@ use super::{Event, Hub};
 use crate::clipboard;
 use crate::input::span::Wanted;
 use crate::screen;
+use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
-    AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SHOW_MONITOR, SPEAKER, TEXT, VIDEO, VIEW, VIEW_INFO, VIEW_STOP,
+    AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SHOW_MONITOR, SPEAKER, TEXT, VIDEO, VIEW, VIEW_INFO,
+    VIEW_STOP,
 };
 use crate::wire::frames::{BUTTON, KEY, MAX_CLIPBOARD, SCROLL, Side};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
@@ -22,18 +24,9 @@ impl Hub {
         match kind {
             HELLO => self.greeted(node, &data),
             LEAVE => self.let_go(node),
-            ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.node.controls_me() => {
-                // Mudar de canal não é um gesto.
-                if kind != HELD {
-                    peer.last_gesture = Some(Instant::now());
-                    peer.links.used();
-                    self.pilot.suspend(true);
-                }
-                peer.entered |= kind == ENTER;
-                peer.held.read(kind, &data).into_iter().for_each(|act| drop(self.acts.send(act)));
-            }
+            ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.node.controls_me() => self.gesture(node, kind, &data),
             // Com a área de transferência desligada para este nó, ele também não a lê.
-            CLIPBOARD_REQUEST if peer.node.controls_me() && peer.node.clipboard => self.copy_to(node),
+            CLIPBOARD_REQUEST if peer.node.drives_me() && peer.node.clipboard => self.copy_to(node),
             CLIPBOARD => self.paste(node, data),
             VIEW => self.share_with(node, &data),
             SHOW_MONITOR => self.show_monitor(node),
@@ -43,7 +36,10 @@ impl Hub {
                 peer.links.watch(peer.window.is_some());
                 self.arrange();
             }
-            VIEW_INFO | VIDEO | AUDIO => {
+            // Vem de outro nó e segue para uma página: só passa inteiro.
+            CROWD if read_crowd(&data).is_none() => {}
+            CURSORS if read_cursors(&data).is_none() => {}
+            VIEW_INFO | VIDEO | AUDIO | CROWD | CURSORS => {
                 if let Some((_, window)) = &peer.window {
                     window.send(kind, &data);
                     if kind == AUDIO && peer.usage.hear() {
@@ -79,6 +75,12 @@ impl Hub {
             peer.links.send(VIEW_INFO, encode(&ViewInfo { error, ..ViewInfo::default() }));
             return;
         }
+        if !request.extend && !self.admits(node) {
+            let error = self.full();
+            self.peers[node].links.send(VIEW_INFO, encode(&ViewInfo { error, ..ViewInfo::default() }));
+            return;
+        }
+        let Some(peer) = self.peers.get_mut(node) else { return };
         peer.links.watch(true);
         peer.usage.heard = request.audio;
         // Largar a anterior primeiro: cada pedido começa por uma imagem inteira.
@@ -90,7 +92,9 @@ impl Hub {
         let cell = (peer.node.monitor_x, peer.node.monitor_y);
         let size = (peer.node.monitor_w, peer.node.monitor_h);
         let wanted = Wanted { side: Side::from_name(&peer.node.monitor_side), cell, size, saved: self.cells.clone() };
-        peer.showing = Some(super::peer::Task::spawn(screen::stream(self.host.clone(), node.to_string(), request, wanted, peer.links.clone())));
+        peer.showing = Some(super::peer::Task::spawn(screen::stream(self.casts.clone(), node.to_string(), request, wanted, peer.links.clone())));
+        // Uma janela nova ainda não sabe quem cá está.
+        self.room.forget(node);
         // A borda deixa de levar o rato a um nó que passou a ser monitor.
         self.arrange();
     }
@@ -119,7 +123,7 @@ impl Hub {
         let Some(peer) = self.peers.get_mut(node) else { return };
         let asked = peer.asked_clipboard.take().is_some_and(|at| at.elapsed() < ASKED);
         let Ok(text) = String::from_utf8(data) else { return };
-        if peer.node.clipboard && (peer.node.controls_me() || asked) && text.len() <= MAX_CLIPBOARD && text != peer.clipboard {
+        if peer.node.clipboard && (peer.node.drives_me() || asked) && text.len() <= MAX_CLIPBOARD && text != peer.clipboard {
             peer.clipboard.clone_from(&text);
             tokio::spawn(async move { clipboard::write(&text).await });
         }
