@@ -1,0 +1,44 @@
+//! Códigos evdev ↔ teclas virtuais do macOS (`kVK_*`).
+
+#[rustfmt::skip]
+const KEYS: [(u16, u16); 114] = [
+    (1, 0x35), (2, 0x12), (3, 0x13), (4, 0x14), (5, 0x15), (6, 0x17), (7, 0x16), (8, 0x1A), (9, 0x1C), (10, 0x19), (11, 0x1D),
+    (12, 0x1B), (13, 0x18), (14, 0x33), (15, 0x30),
+    (16, 0x0C), (17, 0x0D), (18, 0x0E), (19, 0x0F), (20, 0x11), (21, 0x10), (22, 0x20), (23, 0x22), (24, 0x1F), (25, 0x23),
+    (26, 0x21), (27, 0x1E), (28, 0x24), (29, 0x3B),
+    (30, 0x00), (31, 0x01), (32, 0x02), (33, 0x03), (34, 0x05), (35, 0x04), (36, 0x26), (37, 0x28), (38, 0x25),
+    (39, 0x29), (40, 0x27), (41, 0x32), (42, 0x38), (43, 0x2A),
+    (44, 0x06), (45, 0x07), (46, 0x08), (47, 0x09), (48, 0x0B), (49, 0x2D), (50, 0x2E),
+    (51, 0x2B), (52, 0x2F), (53, 0x2C), (54, 0x3C), (55, 0x43), (56, 0x3A), (57, 0x31), (58, 0x39),
+    (59, 0x7A), (60, 0x78), (61, 0x63), (62, 0x76), (63, 0x60), (64, 0x61), (65, 0x62), (66, 0x64), (67, 0x65), (68, 0x6D),
+    // O «Clear» dos teclados da Apple está onde os outros têm o Num Lock.
+    (69, 0x47), (71, 0x59), (72, 0x5B), (73, 0x5C), (74, 0x4E), (75, 0x56), (76, 0x57), (77, 0x58), (78, 0x45),
+    (79, 0x53), (80, 0x54), (81, 0x55), (82, 0x52), (83, 0x41), (86, 0x0A), (87, 0x67), (88, 0x6F),
+    (96, 0x4C), (97, 0x3E), (98, 0x4B), (100, 0x3D), (102, 0x73), (103, 0x7E), (104, 0x74), (105, 0x7B), (106, 0x7C),
+    (107, 0x77), (108, 0x7D), (109, 0x79), (110, 0x72), (111, 0x75), (113, 0x4A), (114, 0x49), (115, 0x48), (117, 0x51),
+    (125, 0x37), (126, 0x36), (127, 0x6E),
+    (183, 0x69), (184, 0x6B), (185, 0x71), (186, 0x6A), (187, 0x40), (188, 0x4F), (189, 0x50), (190, 0x5A),
+];
+
+pub fn to_mac(code: u16) -> Option<u16> {
+    KEYS.iter().find(|(evdev, _)| *evdev == code).map(|(_, key)| *key)
+}
+
+pub fn from_mac(key: u16) -> Option<u16> {
+    KEYS.iter().find(|(_, mac)| *mac == key).map(|(evdev, _)| *evdev)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_key_comes_back() {
+        // A, Enter, seta para cima, Command esquerdo.
+        assert_eq!([30, 28, 103, 125].map(|code| to_mac(code).unwrap()), [0x00, 0x24, 0x7E, 0x37]);
+        for (code, key) in KEYS {
+            assert_eq!((to_mac(code), from_mac(key)), (Some(key), Some(code)), "tecla {code} repetida na tabela");
+        }
+        assert_eq!((to_mac(500), from_mac(0x7F)), (None, None));
+    }
+}
