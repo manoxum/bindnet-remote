@@ -84,8 +84,11 @@ async fn many_connections_share_every_link() {
     futures_join(work.collect()).await;
     let (by_cable, by_air) = (cable.passed.load(Relaxed), air.passed.load(Relaxed));
     assert!(by_cable > MB as u64 && by_air > MB as u64, "cabo {by_cable}, rede {by_air}");
-    sleep(Duration::from_millis(50)).await;
-    assert!(phone.state.lock().unwrap().flows.is_empty() && computer.state.lock().unwrap().flows.is_empty());
+    let closed = || [&phone, &computer].iter().all(|side| side.state.lock().unwrap().flows.is_empty());
+    for _ in (0..500).take_while(|_| !closed()) {
+        sleep(Duration::from_millis(10)).await; // as últimas confirmações ainda vão a caminho
+    }
+    assert!(closed());
 }
 
 async fn futures_join(work: Vec<impl Future<Output = ()>>) {
