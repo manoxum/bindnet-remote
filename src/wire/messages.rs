@@ -23,6 +23,9 @@ pub struct Greeting {
     /// Toca o som deste nó sem precisar de mostrar nada (SPEAKER).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub speaker: bool,
+    /// Sabe abrir um canal por UDP ao lado do de TCP.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub udp: bool,
 }
 
 /// Um monitor, físico ou virtual, em píxeis lógicos do ambiente de trabalho.

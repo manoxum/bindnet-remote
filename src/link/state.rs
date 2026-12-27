@@ -11,6 +11,9 @@ use crate::wire::frames::{self, HELD};
 /// Depois da última tecla ou movimento, o canal continua reservado este tempo.
 const BUSY: Duration = Duration::from_millis(1500);
 
+/// O que o UDP pode demorar a mais do que o TCP ao lado, sem carga, e ainda ser preferido.
+const MARGIN: Duration = Duration::from_millis(20);
+
 pub struct State {
     pub links: Vec<Arc<Link>>,
     /// O que se aceita aqui e o que o outro nó disse aceitar.
@@ -37,8 +40,19 @@ impl State {
     /// Canais vivos: primeiro os que respondem, do mais rápido para o mais lento.
     pub fn alive(&self) -> Vec<Arc<Link>> {
         let mut alive: Vec<_> = self.links.iter().filter(|link| link.alive()).cloned().collect();
-        alive.sort_by_key(|link| (link.stale(), link.rtt()));
+        alive.sort_by_key(|link| (link.stale(), self.rank(link), !link.udp));
         alive
+    }
+
+    /// Tempo de resposta que conta para a escolha: o de UDP passa à frente do TCP ao lado, que mede
+    /// o mesmo mas pára com cada pacote perdido.
+    fn rank(&self, link: &Arc<Link>) -> Duration {
+        let beside = self.links.iter().find(|other| link.udp && !other.udp && other.alive() && other.medium == link.medium);
+        match beside {
+            // Comparam-se as melhores medidas: uma só perda na primeira não o deixa de fora.
+            Some(tcp) if link.measured().is_some() && link.base() <= tcp.base() * 3 / 2 + MARGIN => link.rtt().min(tcp.rtt()),
+            _ => link.rtt(),
+        }
     }
 
     /// Os canais vivos que servem a alguma das sessões.
@@ -52,7 +66,7 @@ impl State {
     fn control(&mut self) -> Option<Arc<Link>> {
         let media = self.agreed().control;
         let best = self.alive().into_iter().find(|link| media.has(link.medium.kind));
-        if self.control.as_ref().is_some_and(|current| media.has(current.medium.kind)) && stays(&self.control, &best, !self.held.is_empty()) {
+        if self.control.as_ref().is_some_and(|current| media.has(current.medium.kind)) && stays(&self.control, &best, !self.held.is_empty(), self.watching) {
             return self.control.clone();
         }
         self.control = best;
@@ -69,7 +83,7 @@ impl State {
             return self.control();
         }
         let best = self.alive().into_iter().find(|link| agreed.display.has(link.medium.kind));
-        if !(self.display.as_ref().is_some_and(|current| agreed.display.has(current.medium.kind)) && stays(&self.display, &best, false)) {
+        if !(self.display.as_ref().is_some_and(|current| agreed.display.has(current.medium.kind)) && stays(&self.display, &best, false, self.watching)) {
             self.display = best;
         }
         self.display.clone()
@@ -80,9 +94,11 @@ impl State {
     }
 }
 
-fn stays(current: &Option<Arc<Link>>, best: &Option<Arc<Link>>, held: bool) -> bool {
+/// Passar de TCP para o UDP ao lado não espera por ganho, mas nunca corta uma imagem a meio.
+fn stays(current: &Option<Arc<Link>>, best: &Option<Arc<Link>>, held: bool, watching: bool) -> bool {
     let (Some(current), Some(best)) = (current, best) else { return false };
-    current.alive() && !(current.stale() && !best.stale()) && (held || !clearly_faster(best.rtt(), current.rtt()))
+    let upgrade = best.udp && !current.udp && best.medium == current.medium && !watching;
+    current.alive() && !(current.stale() && !best.stale()) && (held || !upgrade) && (held || !clearly_faster(best.rtt(), current.rtt()))
 }
 
 fn clearly_faster(a: Duration, b: Duration) -> bool {

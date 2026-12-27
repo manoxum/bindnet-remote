@@ -65,6 +65,9 @@ Não tem ficheiro de configuração nem variáveis próprias: tudo chega pela en
 `bindnet-desktop`, e o estado sai pela saída. Quando ele fecha, o agente termina.
 
 - Porta **8533/TCP**. A firewall tem de a deixar entrar em pelo menos um dos lados.
+- Entre computadores, a imagem e o controle passam depois para UDP, numa porta escolhida pelo
+  sistema para cada canal e presa ao outro nó. Uma firewall que aceite respostas não precisa de regra; se
+  não deixar passar UDP, fica tudo em TCP.
 - Bluetooth: canais RFCOMM 22 (controle) e 23 (serviços).
 - Só aceita quem prove um acordo ou emparelhamento válido; tudo o resto segue cifrado.
 

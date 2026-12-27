@@ -3,13 +3,11 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use tokio::sync::Notify;
-use tokio::time::timeout;
 
 use super::health::{CONTROL, Health, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
 use super::meter::{Meter, Rate};
 use super::queue::Queue;
-use crate::wire::conn::{Reader, Writer};
-use crate::wire::frames::{PING, PONG};
+mod serve;
 
 /// Por onde passa um canal. Dois canais com o mesmo `name` partilham o meio físico deste
 /// lado: não servem para separar controle e ficheiros.
@@ -27,7 +25,9 @@ pub struct Link {
     /// Endereço do outro lado, para não voltar a ligar-lhe.
     pub remote: String,
     pub dialed: bool,
-    queue: Queue,
+    /// Por UDP, ao lado do canal TCP do mesmo meio.
+    pub udp: bool,
+    pub queue: Queue,
     health: Health,
     meter: Meter,
     fits: AtomicU32,
@@ -37,20 +37,26 @@ pub struct Link {
 
 impl Link {
     pub fn new(medium: Medium, path: String, remote: String, dialed: bool) -> Arc<Link> {
-        Link::with(CONTROL, medium, path, remote, dialed)
+        Link::with(CONTROL, medium, path, remote, dialed, false)
     }
 
     /// Canal só para serviços: parado, quase não fala, para poupar a bateria do celular.
     pub fn for_services(medium: Medium, path: String, remote: String, dialed: bool) -> Arc<Link> {
-        Link::with(SERVICES, medium, path, remote, dialed)
+        Link::with(SERVICES, medium, path, remote, dialed, false)
     }
 
-    fn with(rhythm: Rhythm, medium: Medium, path: String, remote: String, dialed: bool) -> Arc<Link> {
+    /// O mesmo caminho de um canal TCP, por UDP.
+    pub fn over_udp(tcp: &Link) -> Arc<Link> {
+        Link::with(CONTROL, tcp.medium.clone(), format!("{}|udp", tcp.path), tcp.remote.clone(), tcp.dialed, true)
+    }
+
+    fn with(rhythm: Rhythm, medium: Medium, path: String, remote: String, dialed: bool, udp: bool) -> Arc<Link> {
         Arc::new(Link {
             medium,
             path,
             remote,
             dialed,
+            udp,
             queue: Queue::default(),
             health: Health::new(rhythm),
             meter: Meter::new(),
@@ -58,54 +64,6 @@ impl Link {
             closed: AtomicBool::new(false),
             closing: Notify::new(),
         })
-    }
-
-    /// Serve o canal até cair; `receive` é chamado por ordem.
-    pub async fn run(&self, mut reader: Reader, writer: Writer, mut receive: impl FnMut(u8, Vec<u8>)) {
-        let read = async {
-            while let Ok(Ok((kind, data))) = timeout(self.health.rhythm.dead, reader.read()).await {
-                self.health.answered();
-                self.meter.received(data.len());
-                match kind {
-                    PING => self.queue.control(PONG, data),
-                    PONG => self.health.measure(&data),
-                    _ => receive(kind, data),
-                }
-            }
-        };
-        tokio::select! {
-            _ = read => {}
-            _ = self.write(writer) => {}
-            _ = self.ping() => {}
-            _ = self.closing.notified() => {}
-        }
-        self.closed.store(true, Ordering::Relaxed);
-    }
-
-    async fn write(&self, mut writer: Writer) {
-        loop {
-            let (kind, data) = self.queue.next().await;
-            if !matches!(timeout(self.health.rhythm.dead, writer.write_with(kind, &data, |bytes| self.meter.sent(bytes))).await, Ok(Ok(()))) {
-                return;
-            }
-        }
-    }
-
-    async fn ping(&self) {
-        loop {
-            self.ask();
-            self.health.rest().await;
-        }
-    }
-
-    pub(super) fn ask(&self) {
-        self.queue.control(PING, self.health.ask().to_vec());
-    }
-
-    /// Chegou algo do outro lado.
-    #[cfg(test)]
-    pub(super) fn touch(&self) {
-        self.health.answered();
     }
 
     /// Tempo de ida e volta suavizado.

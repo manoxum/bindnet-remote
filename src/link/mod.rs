@@ -18,5 +18,6 @@ mod state;
 
 pub use channel::{Link, Medium};
 pub use media::{Media, Rules, Session};
+pub use queue::{Frame, is_whole};
 pub use route::Route;
 pub use set::Set;

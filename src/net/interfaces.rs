@@ -59,6 +59,12 @@ pub fn is_own(target: &IpAddr) -> bool {
     target.is_loopback() || if_addrs::get_if_addrs().unwrap_or_default().iter().any(|i| i.ip() == *target)
 }
 
+/// Nome da placa que tem este endereço.
+#[cfg(target_os = "linux")]
+pub fn name_of(local: &IpAddr) -> Option<String> {
+    physical().into_iter().find(|i| i.ip() == *local).map(|i| i.name)
+}
+
 /// Meio físico da placa que tem este endereço.
 pub fn medium_for(local: &IpAddr) -> Medium {
     if local.is_loopback() {

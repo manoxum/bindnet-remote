@@ -35,6 +35,10 @@ pub const TUNNEL_DATA: u8 = 50;
 pub const TUNNEL_ACK: u8 = 51;
 pub const TUNNEL_RESET: u8 = 52;
 
+/// Abrir um canal por UDP ao lado deste (ver udp/). O 62 só existe dentro desse canal.
+pub const UDP_OFFER: u8 = 60;
+pub const UDP_ANSWER: u8 = 61;
+
 /// Maior moldura cifrada aceite.
 pub const MAX_FRAME: usize = 4 << 20;
 pub const MAX_CLIPBOARD: usize = 1 << 20;

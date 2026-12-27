@@ -3,7 +3,11 @@ use std::sync::Mutex;
 
 use tokio::sync::Notify;
 
-use crate::wire::frames::{self, AUDIO, MOTION, POINTER, SPEAKER};
+use crate::wire::frames::{self, AUDIO, MOTION, POINTER, SPEAKER, VIDEO};
+
+mod apart;
+#[cfg(test)]
+mod tests;
 
 /// Cem milissegundos de som.
 const MAX_SOUND: usize = 20;
@@ -16,6 +20,8 @@ pub type Frame = (u8, Vec<u8>);
 pub struct Queue {
     waiting: Mutex<Waiting>,
     ready: Notify,
+    /// Há imagem ou ficheiros: num canal por UDP saem à parte dos gestos.
+    loaded: Notify,
     /// Deixou de haver imagens à espera.
     space: Notify,
 }
@@ -28,6 +34,18 @@ struct Waiting {
     media: VecDeque<Frame>,
     media_bytes: usize,
     bulk: VecDeque<Frame>,
+}
+
+pub fn is_whole(frame: &Frame) -> bool {
+    frame.0 == VIDEO && frame.1.first() == Some(&1)
+}
+
+impl Waiting {
+    /// Deita fora as imagens anteriores à última completa.
+    fn skip(&mut self) {
+        let last = self.media.iter().rposition(is_whole).unwrap_or(0);
+        self.media_bytes -= self.media.drain(..last).map(|frame| frame.1.len()).sum::<usize>();
+    }
 }
 
 impl Queue {
@@ -63,6 +81,7 @@ impl Queue {
         waiting.media_bytes += data.len();
         waiting.media.push_back((kind, data));
         self.ready.notify_one();
+        self.loaded.notify_one();
         true
     }
 
@@ -84,16 +103,15 @@ impl Queue {
     pub fn bulk(&self, kind: u8, data: Vec<u8>) {
         self.waiting.lock().unwrap().bulk.push_back((kind, data));
         self.ready.notify_one();
+        self.loaded.notify_one();
     }
 
     fn take(&self) -> Option<Frame> {
+        self.take_urgent(false).or_else(|| self.take_heavy())
+    }
+
+    fn take_heavy(&self) -> Option<Frame> {
         let mut waiting = self.waiting.lock().unwrap();
-        if let Some(frame) = waiting.control.pop_front() {
-            return Some(frame);
-        }
-        if let Some(frame) = waiting.sound.pop_front() {
-            return Some(frame);
-        }
         if let Some(frame) = waiting.media.pop_front() {
             waiting.media_bytes -= frame.1.len();
             if waiting.media_bytes == 0 {
@@ -111,31 +129,5 @@ impl Queue {
             }
             self.ready.notified().await;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::wire::frames::{BUTTON, CHUNK, VIDEO};
-
-    #[tokio::test]
-    async fn control_first_and_motions_merge() {
-        let queue = Queue::default();
-        queue.bulk(CHUNK, vec![1]);
-        assert!(queue.media(VIDEO, vec![0; 100], 50));
-        assert!(!queue.media(VIDEO, vec![0; 100], 50));
-        assert!(queue.media(AUDIO, vec![0; 100], 50));
-        queue.control(MOTION, frames::motion(1.0, 2.0));
-        queue.control(MOTION, frames::motion(3.0, 4.0));
-        queue.control(BUTTON, frames::code(272, true));
-        queue.control(MOTION, frames::motion(5.0, 6.0));
-        assert_eq!(queue.next().await, (MOTION, frames::motion(4.0, 6.0)));
-        let mut order = vec![];
-        for _ in 0..5 {
-            order.push(queue.next().await.0);
-        }
-        // O clique fica entre os dois movimentos.
-        assert_eq!(order, [BUTTON, MOTION, AUDIO, VIDEO, CHUNK]);
     }
 }

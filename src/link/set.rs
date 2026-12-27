@@ -61,6 +61,11 @@ impl Set {
         true
     }
 
+    /// Já há um canal por UDP ao lado deste?
+    pub fn has_udp(&self, tcp: &Link) -> bool {
+        self.state.lock().unwrap().links.iter().any(|link| link.udp && link.alive() && link.path == format!("{}|udp", tcp.path))
+    }
+
     /// Os canais que servem a alguma das sessões, o melhor primeiro.
     pub fn links(&self) -> Vec<Arc<Link>> {
         self.state.lock().unwrap().sorted()

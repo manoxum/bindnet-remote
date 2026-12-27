@@ -55,7 +55,7 @@ async fn link(a: &Computer, b: &Computer) {
     let ((ar, aw), (br, bw, ..)) = (dialed.unwrap(), accepted.unwrap());
     let connected = |reader, writer, dialed| {
         let medium = Medium { kind: "network", name: "Cabo".into() };
-        Event::Connected(Box::new(Connected { node: mine.id, reader, writer, medium, path: "q".into(), remote: "r".into(), dialed }))
+        Event::Connected(Box::new(Connected { node: mine.id, reader, writer, medium, path: "q".into(), remote: "r".into(), dialed, ends: None }))
     };
     let _ = (a.events.send(connected(ar, aw, true)), b.events.send(connected(br, bw, false)));
     settle().await;

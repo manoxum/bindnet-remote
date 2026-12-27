@@ -1,9 +1,44 @@
+use std::sync::Arc;
+
+use tokio::sync::mpsc::UnboundedSender;
+
 use super::{Event, Hub, Peer};
-use crate::link::{Link, Media, Rules};
+use crate::bulk::{Receiver, Sender};
+use crate::link::{Link, Media, Rules, Set};
 use crate::net::{Connected, interfaces};
-use crate::wire::frames::{ACK, ANSWER, CHUNK, END, HELLO, LEAVE, OFFER, SHOW_MONITOR};
+use crate::udp::{Inbox, Upgrade};
+use crate::wire::frames::{ACK, ANSWER, CHUNK, END, HELLO, LEAVE, OFFER, SHOW_MONITOR, UDP_ANSWER, UDP_OFFER};
 use crate::wire::messages::Monitor;
 use crate::wire::messages::{Greeting, encode};
+
+/// O que chega pelos canais de um nó. Os ficheiros não passam pela fila dos gestos.
+struct Arrivals {
+    node: String,
+    events: UnboundedSender<Event>,
+    sender: Arc<Sender>,
+    receiver: Arc<Receiver>,
+    links: Arc<Set>,
+}
+
+impl Inbox for Arrivals {
+    fn receive(&self, from: &Arc<Link>, kind: u8, data: Vec<u8>) {
+        match kind {
+            // O outro nó usou um meio que esta sessão não aceita aqui.
+            _ if !self.links.admits(kind, &data, from.medium.kind) => {}
+            ANSWER | ACK => self.sender.receive(kind, &data),
+            OFFER | CHUNK => self.receiver.receive(from, kind, &data),
+            END => {
+                self.sender.receive(kind, &data);
+                self.receiver.receive(from, kind, &data);
+            }
+            _ => drop(self.events.send(Event::Frame { node: self.node.clone(), kind, data })),
+        }
+    }
+
+    fn closed(&self) {
+        let _ = self.events.send(Event::Closed(self.node.clone()));
+    }
+}
 
 impl Hub {
     /// Um canal novo, já autenticado.
@@ -16,24 +51,23 @@ impl Hub {
         }
         let greeting = greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready);
         link.send(HELLO, encode(&greeting));
-        let (node, events) = (peer.node.id.clone(), self.events.clone());
-        let (sender, receiver, of, links) = (peer.sender.clone(), peer.receiver.clone(), link.clone(), peer.links.clone());
+        let inbox = Arc::new(Arrivals {
+            node: peer.node.id.clone(),
+            events: self.events.clone(),
+            sender: peer.sender.clone(),
+            receiver: peer.receiver.clone(),
+            links: peer.links.clone(),
+        });
+        let upgrade = new.ends.map(|ends| Upgrade::start(link.clone(), ends, peer.links.clone(), inbox.clone()));
         tokio::spawn(async move {
-            let name = node.clone();
-            // Os ficheiros não passam pela fila dos gestos.
-            let receive = |kind, data: Vec<u8>| match kind {
-                // O outro nó usou um meio que esta sessão não aceita aqui.
-                _ if !links.admits(kind, &data, of.medium.kind) => {}
-                ANSWER | ACK => sender.receive(kind, &data),
-                OFFER | CHUNK => receiver.receive(&of, kind, &data),
-                END => {
-                    sender.receive(kind, &data);
-                    receiver.receive(&of, kind, &data);
+            let receive = |kind, data: Vec<u8>| {
+                if let (HELLO | UDP_OFFER | UDP_ANSWER, Some(upgrade)) = (kind, &upgrade) {
+                    upgrade.receive(kind, &data);
                 }
-                _ => drop(events.send(Event::Frame { node: name.clone(), kind, data })),
+                inbox.receive(&link, kind, data);
             };
             link.run(new.reader, new.writer, receive).await;
-            let _ = events.send(Event::Closed(node));
+            inbox.closed();
         });
     }
 
@@ -108,5 +142,6 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         control_media: peer.node.rules().control.names(),
         display_media: peer.node.rules().display.names(),
         speaker: peer.node.uses_mine(),
+        udp: true,
     }
 }

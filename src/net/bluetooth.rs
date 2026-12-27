@@ -99,7 +99,7 @@ pub async fn serve((channel, service): Service, secrets: Secrets, connected: imp
             match conn::accept(Box::new(stream), find).await {
                 Ok((reader, writer, node, _)) => {
                     eprintln!("Bluetooth: canal aberto com {remote}");
-                    connected(Connected { node, reader, writer, medium: medium(), path: "bluetooth".into(), remote, dialed: false });
+                    connected(Connected { node, reader, writer, medium: medium(), path: "bluetooth".into(), remote, dialed: false, ends: None });
                 }
                 Err(problem) => eprintln!("Bluetooth: aperto de mão recusado a {remote}: {problem:#}"),
             }

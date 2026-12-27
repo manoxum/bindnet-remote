@@ -11,6 +11,8 @@ pub mod viewer;
 #[cfg(target_os = "linux")]
 pub use pipeline::launch;
 pub use stream::{show_phone, stream};
+#[cfg(test)]
+pub(crate) use {pace::Pace, quality::Quality, stream::show};
 
 use pipeline::share;
 use recorder::record;

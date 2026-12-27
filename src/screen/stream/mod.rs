@@ -6,13 +6,17 @@ use tokio::time::sleep;
 
 use super::pace::Pace;
 use super::quality::Quality;
-use super::{Media, Output, record, share, viewer};
+use super::{Media, Output, share};
 use crate::input::Host;
 use crate::input::span::Wanted;
 use crate::link::{Link, Session, Set};
 use crate::sound::hear;
 use crate::wire::frames::{self, AUDIO, VIDEO, VIEW_INFO};
-use crate::wire::messages::{ViewInfo, ViewRequest, encode};
+use crate::wire::messages::ViewRequest;
+use phone::info;
+pub use phone::show_phone;
+
+mod phone;
 
 /// Tempo para a fila escoar antes de recomeçar.
 const DRAIN: Duration = Duration::from_millis(150);
@@ -46,7 +50,7 @@ pub async fn stream(host: Arc<Host>, viewer: String, request: ViewRequest, wante
 
 /// Se a rede não acompanha, recomeça por uma imagem completa, com menos qualidade se voltar a
 /// falhar, em vez de acumular atraso.
-async fn show<Capture: Future<Output = ()>>(links: &Arc<Set>, session: Session, capture: impl Fn(u32, Output, Arc<Pace>) -> Capture) {
+pub(crate) async fn show<Capture: Future<Output = ()>>(links: &Arc<Set>, session: Session, capture: impl Fn(u32, Output, Arc<Pace>) -> Capture) {
     let mut quality = Quality::default();
     let mut fresh = true;
     loop {
@@ -135,26 +139,4 @@ async fn send(mut media: UnboundedReceiver<Media>, links: &Set, session: Session
         }
     }
     End::Finished
-}
-
-fn info(media: Media) -> Vec<u8> {
-    encode(&match media {
-        Media::Info { width, height } => ViewInfo { width, height, error: String::new() },
-        Media::Problem(error) => ViewInfo { error, ..ViewInfo::default() },
-        _ => ViewInfo::default(),
-    })
-}
-
-/// Mostra um celular ligado por adb numa janela deste computador.
-pub async fn show_phone(serial: String, request: ViewRequest, window: viewer::Screen) {
-    let (output, mut media) = unbounded_channel();
-    let show = async {
-        while let Some(media) = media.recv().await {
-            match media {
-                Media::Video { key, micros, data } => window.send(VIDEO, &frames::video(key, micros, &data)),
-                media => window.send(VIEW_INFO, &info(media)),
-            }
-        }
-    };
-    tokio::join!(record(serial, request, output), show);
 }

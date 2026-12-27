@@ -41,15 +41,8 @@ pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
     let rate = link.rate();
     // Décimas chegam: evita um aviso por cada microssegundo.
     let latency_ms = link.measured().map(|rtt| (rtt.as_secs_f64() * 10000.0).round() / 10.0);
-    LinkStatus {
-        name: link.medium.name.clone(),
-        kind: link.medium.kind,
-        latency_ms,
-        usage,
-        sent_kbps: rate.sent,
-        received_kbps: rate.received,
-        best_kbps: rate.best,
-    }
+    let name = if link.udp { format!("{} por UDP", link.medium.name) } else { link.medium.name.clone() };
+    LinkStatus { name, kind: link.medium.kind, latency_ms, usage, sent_kbps: rate.sent, received_kbps: rate.received, best_kbps: rate.best }
 }
 
 fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {

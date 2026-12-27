@@ -94,7 +94,7 @@ pub(super) async fn connect(a: &Computer, b: &Computer) {
     let ((ar, aw), (br, bw, ..)) = (dialed.unwrap(), accepted.unwrap());
     let link = |reader, writer, dialed| {
         let medium = Medium { kind: "network", name: "Cabo".into() };
-        Event::Connected(Box::new(Connected { node: mine.id, reader, writer, medium, path: "p".into(), remote: "r".into(), dialed }))
+        Event::Connected(Box::new(Connected { node: mine.id, reader, writer, medium, path: "p".into(), remote: "r".into(), dialed, ends: None }))
     };
     let _ = (a.events.send(link(ar, aw, true)), b.events.send(link(br, bw, false)));
     settle().await;

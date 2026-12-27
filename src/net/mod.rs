@@ -21,6 +21,8 @@ pub struct Connected {
     pub path: String,
     pub remote: String,
     pub dialed: bool,
+    /// Extremos, quando a rede também pode levar UDP.
+    pub ends: Option<crate::udp::Ends>,
 }
 
 /// O mesmo texto dos dois lados, seja quem for que ligou.

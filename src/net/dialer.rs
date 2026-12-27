@@ -41,7 +41,11 @@ pub async fn keep(secret: Secret, places: Arc<Mutex<Places>>, links: Arc<Set>, c
                 continue;
             }
             let known = through.as_ref().map(|(_, local)| path(&local.to_string(), &address.ip().to_string()));
-            let used = links.links().iter().any(|link| known.as_ref().map_or(link.remote == address.ip().to_string(), |known| link.path == *known));
+            let used = links
+                .links()
+                .iter()
+                .filter(|link| !link.udp)
+                .any(|link| known.as_ref().map_or(link.remote == address.ip().to_string(), |known| link.path == *known));
             if !used {
                 let (secret, connected) = (secret.clone(), connected.clone());
                 attempts.spawn(async move {
@@ -100,17 +104,19 @@ async fn dial(address: SocketAddr, through: Through, secret: &Secret) -> Result<
     socket.set_nonblocking(true)?;
     let stream: TcpStream = timeout(PATIENCE, TcpSocket::from_std_stream(socket.into()).connect(address)).await??;
     tune(&stream);
-    let local = stream.local_addr()?.ip();
+    let ends = (stream.local_addr()?, address);
+    let (local, medium) = (ends.0.ip(), interfaces::medium_for(&ends.0.ip()));
+    let ends = (medium.kind == "network").then_some(ends);
     let remote = address.ip().to_string();
     let (reader, writer) = conn::dial(Box::new(stream), NETWORK, secret).await?;
-    Ok(Connected { node: secret.id, reader, writer, medium: interfaces::medium_for(&local), path: path(&local.to_string(), &remote), remote, dialed: true })
+    Ok(Connected { node: secret.id, reader, writer, medium, path: path(&local.to_string(), &remote), remote, dialed: true, ends })
 }
 
 #[cfg(target_os = "linux")]
 async fn dial_bluetooth(address: String, secret: &Secret) -> Result<Connected> {
     let stream = super::bluetooth::dial(&address).await?;
     let (reader, writer) = conn::dial(Box::new(stream), conn::BLUETOOTH, secret).await?;
-    Ok(Connected { node: secret.id, reader, writer, medium: super::bluetooth::medium(), path: "bluetooth".into(), remote: address, dialed: true })
+    Ok(Connected { node: secret.id, reader, writer, medium: super::bluetooth::medium(), path: "bluetooth".into(), remote: address, dialed: true, ends: None })
 }
 
 #[cfg(not(target_os = "linux"))]
