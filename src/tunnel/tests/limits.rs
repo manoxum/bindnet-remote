@@ -1,4 +1,5 @@
 //! Um nó não enche a memória deste processo, que também faz o controle.
+use super::super::state::memory::{Everyone, Memory};
 use super::super::segment::Segment;
 use super::super::{CEILING, FLOOR, NARROW, TOTAL, WINDOW, relay};
 use super::*;
@@ -31,6 +32,24 @@ async fn connections_nobody_reads_do_not_pile_up() {
     }
     let left = tunnel.state.lock().unwrap().flows.len() as u64;
     assert!((TOTAL / WINDOW..=CEILING / WINDOW + 1).contains(&left), "ficaram {left}");
+}
+
+/// O limite é um só, sejam quantos forem os nós.
+#[tokio::test]
+async fn another_node_shares_the_same_memory() {
+    let (one, two, link, everyone) = (Tunnel::new(true, echo().await), Tunnel::new(true, echo().await), link(), Everyone::default());
+    for tunnel in [&one, &two] {
+        tunnel.state.lock().unwrap().memory = Memory::among(everyone.clone());
+    }
+    let mut kept = vec![];
+    for id in (2..2 + 2 * (TOTAL / WINDOW + 1) as u32).step_by(2) {
+        kept.push(one.join(id));
+        feed(&one, &link, id);
+    }
+    assert_eq!(two.state.lock().unwrap().window(), NARROW);
+    let ids: Vec<u32> = one.state.lock().unwrap().flows.keys().copied().collect();
+    ids.into_iter().for_each(|id| one.state.lock().unwrap().cut(id));
+    assert_eq!(two.state.lock().unwrap().window(), WINDOW);
 }
 
 #[tokio::test]

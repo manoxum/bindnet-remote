@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::task::yield_now;
 use tokio::time::{Instant, sleep};
 
 use super::flows::Tunnel;
@@ -35,14 +36,16 @@ impl Tunnel {
             } else if connected.elapsed() > patience {
                 self.give_up();
             }
-            let pause = {
+            let (sent, pause) = {
                 let mut state = self.state.lock().unwrap();
                 state.recover(&routes);
-                if state.send(&routes) {
-                    continue;
-                }
-                state.pause()
+                (state.send(&routes), state.pause())
             };
+            if sent {
+                // Um segmento de cada vez: este fio também leva os gestos, e podem estar à espera.
+                yield_now().await;
+                continue;
+            }
             match pause {
                 Some(pause) => tokio::select! {
                     _ = self.wake.notified() => {}

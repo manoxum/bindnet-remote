@@ -10,6 +10,10 @@ use super::{BUFFER, CEILING, FLOOR, NARROW, TOTAL, WINDOW};
 use crate::bulk::Pace;
 use crate::link::Link;
 
+pub(super) mod memory;
+
+use memory::Memory;
+
 /// Ligações acabadas de que ainda se lembra: um segmento repetido só se confirma.
 const REMEMBERED: usize = 512;
 
@@ -35,12 +39,13 @@ pub struct State {
     pub ended: VecDeque<(u32, u64)>,
     /// Próximo número deste lado.
     pub next: u32,
+    pub memory: Memory,
 }
 
 impl State {
     pub fn new(issuer: bool) -> State {
         let next = getrandom::u32().unwrap_or(1) << 1 | u32::from(issuer);
-        State { flows: BTreeMap::new(), paces: vec![], turn: 0, ended: VecDeque::new(), next }
+        State { flows: BTreeMap::new(), paces: vec![], turn: 0, ended: VecDeque::new(), next, memory: Memory::new() }
     }
 
     pub fn add(&mut self, id: u32, opens: bool) -> UnboundedReceiver<Vec<u8>> {
@@ -53,6 +58,9 @@ impl State {
     /// Larga a ligação; quem espera por ela acorda e vê que acabou.
     pub fn end(&mut self, id: u32) -> Option<Flow> {
         let flow = self.flows.remove(&id)?;
+        // O que ela guardava deixa de contar para os outros nós.
+        self.holding();
+        self.memory.send(self.flows.values().map(|flow| flow.out.buffered()).sum());
         flow.room.notify_one();
         Some(flow)
     }
@@ -64,9 +72,9 @@ impl State {
         }
     }
 
-    /// O que todas guardam à espera de a aplicação ler.
+    /// O que todas guardam à espera de a aplicação ler, contando as dos outros nós.
     pub fn holding(&self) -> u64 {
-        self.flows.values().map(|flow| flow.incoming.holding()).sum()
+        self.memory.hold(self.flows.values().map(|flow| flow.incoming.holding()).sum())
     }
 
     /// A janela a anunciar agora.
@@ -88,7 +96,7 @@ impl State {
     /// confirmar acorda com a confirmação dele, por isso nenhuma fica parada.
     pub fn takes(&self, id: u32) -> Option<bool> {
         let mine = self.flows.get(&id)?.out.buffered();
-        Some(mine < FLOOR || mine < BUFFER && self.flows.values().map(|flow| flow.out.buffered()).sum::<u64>() < TOTAL)
+        Some(mine < FLOOR || mine < BUFFER && self.memory.send(self.flows.values().map(|flow| flow.out.buffered()).sum()) < TOTAL)
     }
 
     /// Acabou nos dois sentidos.
