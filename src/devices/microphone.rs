@@ -1,13 +1,14 @@
 //! O micro do celular como fonte do PipeWire.
 use std::os::fd::OwnedFd;
 use std::process::Stdio;
+use std::time::Instant;
 
 use anyhow::{Context, Result};
 use tokio::io::AsyncReadExt;
 use tokio::process::Child;
 
 use super::feed::Feed;
-use super::reserve::{BLOCK, offer, prepare};
+use super::reserve::{BLOCK, Reserve, prepare};
 use super::{Card, support};
 use crate::hub::Task;
 use crate::phone::adb::command;
@@ -44,8 +45,9 @@ impl Microphone {
         let mut sound = decoder.stdout.take().context("sem saída")?;
         let pump = Task::spawn(async move {
             let mut block = [0; BLOCK];
+            let mut reserve = Reserve::new(Instant::now());
             while sound.read_exact(&mut block).await.is_ok() {
-                if offer(&mut say, &block).is_err() {
+                if reserve.offer(&mut say, &block, Instant::now()).is_err() {
                     return;
                 }
             }

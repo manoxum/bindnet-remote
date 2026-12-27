@@ -51,7 +51,8 @@ const START: &str = concat!(
 
 fn packet(kind: u16, nanos: u64, data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(62 + data.len());
-    out.extend([1, 0, 1, 0]);
+    // Versão 1.0, sem somas de verificação: com a marca ligada e a soma a zero, nada era aceite.
+    out.extend([1, 0, 0, 0]);
     out.extend(kind.to_be_bytes());
     out.extend((data.len() as u32).to_be_bytes());
     out.extend(nanos.to_be_bytes());
@@ -70,6 +71,7 @@ mod tests {
     #[tokio::test]
     async fn our_own_reader_understands_it() {
         let raw = [packet(CAPS, 0, b"video/x-h264"), packet(TAG, NONE, b"x"), packet(BUFFER, 5_000_000, b"abc")].concat();
+        assert_eq!(raw[2], 0, "sem soma de verificação, o gdpdepay não a pode esperar");
         let mut raw = &raw[..];
         let Parcel::Caps(caps) = gdp::read(&mut raw).await.unwrap() else { panic!() };
         let Parcel::Unit(unit) = gdp::read(&mut raw).await.unwrap() else { panic!() };
