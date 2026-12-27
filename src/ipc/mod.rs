@@ -7,7 +7,7 @@ mod tell;
 
 use serde::Deserialize;
 
-pub use card::{CardNode, CardStatus};
+pub use card::{CardNode, CardStatus, expired};
 pub use tell::{Cable, DirectStatus, LinkStatus, NodeStatus, SessionUse, Status, Tell, tell};
 
 use crate::link::{Media, Rules};

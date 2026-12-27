@@ -15,7 +15,7 @@ use super::Event;
 use super::peer::Task;
 use super::status::describe;
 use crate::devices::{Card, support};
-use crate::ipc::{CardNode, CardStatus, TunnelNode};
+use crate::ipc::{CardNode, CardStatus, TunnelNode, expired};
 use crate::link::{Link, Media, Rules, Set};
 use crate::net::Connected;
 use crate::wire::cards::DEVICE_SET;
@@ -82,6 +82,9 @@ impl Deck {
     /// Fica com o canal se for de um aparelho; senão devolve-o.
     pub fn join(&self, new: Connected, hello: &Greeting) -> Option<Connected> {
         let Some(slot) = self.slots.values().find(|slot| slot.secret.id == new.node) else { return Some(new) };
+        if expired(slot.card.expires_at) {
+            return None;
+        }
         let link = Link::new(new.medium, new.path, new.remote, new.dialed);
         if slot.links.add(link.clone()) {
             link.send(HELLO, encode(hello));
@@ -108,7 +111,7 @@ impl Slot {
         links.accept(Rules::only(near(&card.media)));
         let ((frames, incoming), (stop, stops)) = (channel(WAITING), unbounded_channel());
         let shown = Shown::default();
-        let live = Live::new(Card { device: card.device.clone(), id: node.clone(), name }, links.clone(), shown.clone(), events.clone());
+        let live = Live::new(Card { device: card.device.clone(), id: node.clone(), name }, card.expires_at, links.clone(), shown.clone(), events.clone());
         Slot { node, card, secret, links, frames, stop, shown, _live: Task::spawn(live.run(incoming, stops)) }
     }
 

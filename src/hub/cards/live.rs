@@ -7,7 +7,7 @@ use tokio::time::{Instant, sleep, timeout};
 
 use super::super::Event;
 use crate::devices::{CAMERA as CAMERA_DEVICE, Card, Running};
-use crate::ipc::CardStatus;
+use crate::ipc::{CardStatus, expired};
 use crate::link::Set;
 use crate::wire::cards::{self, CAMERA, DEVICE_ACK, DEVICE_INFO, DEVICE_STOP, DeviceInfo, MICROPHONE, Piece};
 
@@ -17,12 +17,18 @@ const OFF: &str = "off";
 /// Sem canal, ou sem nada a chegar, há este tempo: o dispositivo sai. Trocar de rede cabe aqui,
 /// e um programa em reunião não perde a câmara por isso.
 const GONE_AFTER: Duration = Duration::from_secs(3);
+/// De quanto em quanto se vê se o prazo ou a ligação acabaram.
+const CHECK: Duration = Duration::from_secs(1);
+/// Tempo para o celular receber o aviso antes de a ligação fechar.
+const GOODBYE: Duration = Duration::from_millis(200);
 
 pub type Shown = Arc<Mutex<CardStatus>>;
 
 /// O uso de um aparelho, do primeiro INFO ao fim.
 pub struct Live {
     card: Card,
+    /// Fim da autorização, em segundos; 0 = sem prazo.
+    until: u64,
     links: Arc<Set>,
     shown: Shown,
     events: UnboundedSender<Event>,
@@ -35,9 +41,9 @@ pub struct Live {
 }
 
 impl Live {
-    pub fn new(card: Card, links: Arc<Set>, shown: Shown, events: UnboundedSender<Event>) -> Live {
+    pub fn new(card: Card, until: u64, links: Arc<Set>, shown: Shown, events: UnboundedSender<Event>) -> Live {
         shown.lock().unwrap().state = OFF;
-        Live { card, links, shown, events, info: None, running: None, last: None, broken: true, heard: Instant::now() }
+        Live { card, until, links, shown, events, info: None, running: None, last: None, broken: true, heard: Instant::now() }
     }
 
     pub async fn run(mut self, mut frames: Receiver<(u8, Vec<u8>)>, mut stops: UnboundedReceiver<()>) {
@@ -52,7 +58,12 @@ impl Live {
                     Some((kind, data)) => self.frame(kind, &data).await,
                     None => return,
                 },
-                _ = sleep(GONE_AFTER), if self.info.is_some() => {}
+                _ = sleep(CHECK), if self.info.is_some() || self.until > 0 => {}
+            }
+            if expired(self.until) {
+                self.finish("O prazo da autorização acabou.", true);
+                sleep(GOODBYE).await;
+                return self.links.close();
             }
             if self.info.is_some() && self.heard.elapsed() >= GONE_AFTER {
                 self.finish("A ligação ao celular caiu.", true);

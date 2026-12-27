@@ -29,7 +29,7 @@ pub struct DeviceInfo {
     /// `back` ou `front`.
     pub facing: String,
     pub torch: bool,
-    /// O que este celular sabe fazer (`720p`, `1080p`, `4k`, `front`, `back`, `torch`).
+    /// O que este celular sabe fazer (`720p`, `1080p`, `4k`).
     pub options: Vec<String>,
 }
 

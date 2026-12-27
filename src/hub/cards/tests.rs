@@ -83,9 +83,9 @@ async fn waits_for_a_whole_image_and_stops_from_here() {
     let shown = deck.describe()["n1"]["camera"].clone();
     assert_eq!((shown.state, shown.info.width, shown.links.len()), ("off", 1280, 1), "sem imagem não há dispositivo");
 
-    deck.keep(&mut phone(|card| card.wish = serde_json::json!({"turn": 1, "facing": "front"})), &events);
+    deck.keep(&mut phone(|card| card.wish = serde_json::json!({"turn": 1, "quality": "1080p"})), &events);
     let (kind, wish) = next(&mut reader).await;
-    assert_eq!((kind, serde_json::from_slice::<serde_json::Value>(&wish).unwrap()["facing"].as_str()), (DEVICE_SET, Some("front")));
+    assert_eq!((kind, serde_json::from_slice::<serde_json::Value>(&wish).unwrap()["quality"].as_str()), (DEVICE_SET, Some("1080p")));
 
     deck.keep(&mut phone(|card| card.stop = 1), &events);
     assert_eq!(next(&mut reader).await, (DEVICE_STOP, vec![]));
@@ -99,6 +99,20 @@ async fn silence_ends_the_use() {
     writer.write(DEVICE_INFO, INFO).await.unwrap();
     assert_eq!(next(&mut reader).await.0, DEVICE_STOP);
     assert!(deck.describe()["n1"]["camera"].problem.contains("caiu"));
+}
+
+#[tokio::test]
+async fn the_term_ends_without_the_server() {
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+    let (mut deck, events) = deck();
+    deck.keep(&mut phone(|card| card.expires_at = now), &events);
+    assert!(deck.describe().is_empty(), "um prazo passado não abre nada");
+    deck.keep(&mut phone(|card| card.expires_at = now + 2), &events);
+    let (mut reader, mut writer) = join(&mut deck, "network").await;
+    writer.write(DEVICE_INFO, INFO).await.unwrap();
+    let (kind, why) = next(&mut reader).await;
+    assert_eq!((kind, String::from_utf8(why).unwrap().contains("prazo")), (DEVICE_STOP, true));
+    while reader.read().await.is_ok() {}
 }
 
 #[tokio::test(start_paused = true)]
