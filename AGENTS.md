@@ -32,7 +32,8 @@ da pessoa desmonta-lhe o portal de documentos.
 ## Segurança
 
 - Corre com os direitos da pessoa, **nunca como root**, e só usa os portais do sistema no
-  Linux: não abra dispositivos diretamente para fugir aos pedidos de permissão.
+  Linux: não abra dispositivos diretamente para fugir aos pedidos de permissão. No macOS,
+  as autorizações «Acessibilidade» e «Gravação do ecrã» pedem-se e explicam-se, nunca se contornam.
 - **Sem acordo válido não há ligação.** O aperto de mão usa uma chave efémera por ligação e
   prova o acordo; não aceite atalhos, nem em modo de teste. Papel igual ao próprio recusa-se.
 - O agente nunca recebe a sessão do painel nem a chave do emparelhamento: só as chaves
@@ -65,6 +66,8 @@ da pessoa desmonta-lhe o portal de documentos.
 - O que muda de sistema para sistema fica em módulos próprios, atrás da mesma interface.
 - Dependências novas só com motivo forte: o agente tem de ser pequeno e atende a rede. Não
   escreva criptografia própria nem `unsafe` fora das chamadas ao sistema.
+- As regras puras de `mac/` também se testam no Linux: ponha aí o que não depender do sistema.
+  Nunca traga o SDK da Apple para o repositório ou para a imagem; ver `apple/` no README.
 - **Máximo de 150 linhas por ficheiro de implementação**, testes incluídos. Se passar, divida
   por responsabilidade; não comprima linhas nem corte comentários úteis.
 - **Código por domínios, máximo de 10 ficheiros por pasta** (subpastas não contam). Ao
@@ -122,9 +125,9 @@ o `core/` do `bindnet-android`. Uma mudança em `src/ipc` pede o `internal/remot
 cargo fmt --check && cargo clippy --all-targets && cargo test
 ```
 
-Sem Rust, `docker build .` confirma pelo menos que compila para os três alvos, mas não corre
-os testes: diga-o na resposta. O que depende de portais, Bluetooth, GStreamer ou de um
-Windows real só se dá por verificado depois de experimentado.
+Sem Rust, `docker build .` confirma pelo menos que compila para os cinco alvos, mas não corre
+os testes: diga-o na resposta. O que depende de portais, Bluetooth, GStreamer, de um
+Windows ou de um Mac real só se dá por verificado depois de experimentado.
 
 ## Commits
 

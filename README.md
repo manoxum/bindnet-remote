@@ -31,15 +31,23 @@ src/clipboard/   área de transferência
 src/bulk/        ficheiros em blocos confirmados
 src/tunnel/      serviços do celular por todos os canais ao mesmo tempo
 src/phone/       celular controlado por adb
+apple/           nomes das bibliotecas do macOS, para ligar sem o SDK
 ```
 
 ## Sistemas
 
 - **Linux**: portais *InputCapture*, *RemoteDesktop* e *ScreenCast* (testado em GNOME com
   Wayland). Imagem e som por GStreamer; área de transferência por `xclip` ou `wl-clipboard`.
-- **Windows**: `SendInput` e ganchos de baixo nível. Compila, mas ainda não foi
-  experimentado num Windows real.
-- **macOS**: não há agente.
+- **Windows**: `SendInput` e ganchos de baixo nível; cada monitor conta por si. Imagem e som
+  pedem o [GStreamer](https://gstreamer.freedesktop.org/download/) (MSVC, 64 bits), que se
+  encontra sozinho. Compila, mas ainda não foi experimentado num Windows real.
+- **macOS 13 ou mais recente** (Intel e Apple): CGEvent para o rato e o teclado,
+  ScreenCaptureKit e VideoToolbox para a imagem, e o som do próprio sistema; não pede mais
+  nada instalado. A pessoa tem de autorizar o Bindnet em «Acessibilidade» e, para mostrar o
+  ecrã ou enviar o som, em «Gravação do ecrã». Compila, mas nunca correu num Mac real.
+- **Som do computador nos outros nós**: no Linux é uma placa «Bindnet», que se escolhe como
+  saída. No Windows e no macOS, onde uma placa pede um controlador assinado, envia-se uma
+  cópia de tudo o que toca, que também continua a ouvir-se no computador.
 - **Celular**: com o app Android, ou por `adb` quando é ele o controlado.
 
 ## Compilar e validar
@@ -50,7 +58,7 @@ Rust recente (edição 2024):
 cargo fmt --check && cargo clippy --all-targets && cargo test
 ```
 
-Sem Rust instalado, o Docker gera os executáveis de Linux (amd64 e arm64) e de Windows (amd64):
+Sem Rust instalado, o Docker gera os executáveis de Linux e macOS (amd64 e arm64) e de Windows (amd64):
 
 ```sh
 docker build --output <pasta de saída> .
@@ -58,6 +66,11 @@ docker build --output <pasta de saída> .
 
 No repositório principal, `make remote-agent` faz o mesmo e deixa-os onde o
 `bindnet-desktop` os vai buscar. Os testes não tocam no rato nem na área de transferência.
+
+Para macOS liga-se a partir do Linux com o zig. `apple/symbols.txt` diz em que biblioteca do
+sistema está cada função usada, e faz as vezes do SDK da Apple, que não se distribui: uma
+função nova do sistema junta-se lá, senão a ligação falha com «undefined symbol». Num Mac com
+o Xcode, basta `cargo build --release`.
 
 ## Configuração e rede
 
