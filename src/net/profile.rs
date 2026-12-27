@@ -65,6 +65,6 @@ pub async fn publish(accepted: Sender<(OwnedFd, String)>, channel: u8, service: 
 mod tests {
     #[test]
     fn address_from_bluez_path() {
-        assert_eq!(super::address("/org/bluez/hci0/dev_A0_D3_65_E6_49_4C"), "A0:D3:65:E6:49:4C");
+        assert_eq!(super::address("/org/bluez/hci0/dev_00_11_22_33_44_55"), "00:11:22:33:44:55");
     }
 }
