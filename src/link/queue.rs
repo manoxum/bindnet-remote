@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use tokio::sync::Notify;
 
-use crate::wire::frames::{self, AUDIO, MOTION, POINTER};
+use crate::wire::frames::{self, AUDIO, MOTION, POINTER, SPEAKER};
 
 /// Cem milissegundos de som.
 const MAX_SOUND: usize = 20;
@@ -46,7 +46,7 @@ impl Queue {
     /// Recusa quando já há mais de `limit` bytes à espera; uma moldura sozinha passa sempre.
     pub fn media(&self, kind: u8, data: Vec<u8>, limit: usize) -> bool {
         let mut waiting = self.waiting.lock().unwrap();
-        if kind == AUDIO {
+        if kind == AUDIO || kind == SPEAKER {
             // Sem escoar, o som antigo já não interessa.
             if waiting.sound.len() >= MAX_SOUND {
                 waiting.sound.pop_front();

@@ -20,6 +20,9 @@ pub struct Greeting {
     pub control_media: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub display_media: Vec<String>,
+    /// Toca o som deste nó sem precisar de mostrar nada (SPEAKER).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub speaker: bool,
 }
 
 /// Um monitor, físico ou virtual, em píxeis lógicos do ambiente de trabalho.

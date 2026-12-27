@@ -35,6 +35,11 @@ impl Receiver {
         Receiver { links, open, now: Mutex::new(None) }
     }
 
+    /// Está a chegar um ficheiro. Nunca espera pelo disco: trancado é porque está a gravar.
+    pub fn busy(&self) -> bool {
+        self.now.try_lock().map_or(true, |now| now.as_ref().is_some_and(|(_, file)| file.target.is_some()))
+    }
+
     fn tell(&self, kind: u8, id: u32, error: &str) {
         self.links.send(kind, encode(&FileNotice { id, error: error.into(), ..FileNotice::default() }));
     }

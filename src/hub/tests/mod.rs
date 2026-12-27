@@ -24,6 +24,7 @@ pub(super) struct Computer {
 mod chain;
 mod control;
 mod monitor;
+mod usage;
 
 pub(super) const ID: &str = "00112233-4455-6677-8899-aabbccddeeff";
 
@@ -33,7 +34,7 @@ impl Computer {
         let (acts, did) = unbounded_channel();
         let (grab, grabs) = unbounded_channel();
         let host = Arc::new(Host::new("/nonexistent".into()));
-        let config = Config { name: node.name.clone(), dir: "/nonexistent".into(), nodes: vec![node.clone()], screens: Default::default(), tunnels: vec![] };
+        let config = Config { name: node.name.clone(), dir: "/nonexistent".into(), nodes: vec![node.clone()], screens: Default::default(), sound: Default::default(), tunnels: vec![] };
         let viewer = Viewer::start(events::forward(&events, Event::Viewer), |_| Ok(())).await.unwrap();
         let mut hub = Hub::assemble(&config, events.clone(), System { host, acts, grab, wanted: watch::channel(None).0 }, viewer);
         (hub.size, hub.ready) = ((width as u32, 1000), true);
@@ -49,7 +50,7 @@ impl Computer {
 
     pub(super) fn change(&mut self, change: impl FnOnce(&mut Node)) {
         change(&mut self.node);
-        let config = Config { name: "x".into(), dir: "/nonexistent".into(), nodes: vec![self.node.clone()], screens: Default::default(), tunnels: vec![] };
+        let config = Config { name: "x".into(), dir: "/nonexistent".into(), nodes: vec![self.node.clone()], screens: Default::default(), sound: Default::default(), tunnels: vec![] };
         let _ = self.events.send(Event::Ask(crate::ipc::Ask::Config(config)));
     }
 

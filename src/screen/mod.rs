@@ -1,16 +1,14 @@
 //! Ver e ouvir o outro nó: quem mostra codifica, quem vê abre uma janela do navegador.
-mod gdp;
+pub(crate) mod gdp;
 mod nal;
 mod pipeline;
 mod quality;
 mod recorder;
-mod sound;
 mod stream;
 pub mod viewer;
 
 #[cfg(target_os = "linux")]
 pub use pipeline::launch;
-pub use sound::Card;
 pub use stream::{show_phone, stream};
 
 use pipeline::share;

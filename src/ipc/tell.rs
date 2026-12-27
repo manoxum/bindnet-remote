@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use crate::phone::Device;
+use crate::sound::Output;
 use crate::wire::messages::Monitor;
 
 #[derive(Serialize)]
@@ -42,6 +43,10 @@ pub struct Status {
     pub services: std::collections::BTreeMap<String, Vec<LinkStatus>>,
     /// Redes que passam por um cabo USB: o painel não as distingue das outras.
     pub cables: Vec<Cable>,
+    /// Saídas de som deste computador.
+    pub outputs: Vec<Output>,
+    /// O som deste computador sai pela placa «Bindnet».
+    pub sound_on: bool,
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -62,6 +67,22 @@ pub struct NodeStatus {
     pub problem: String,
     pub links: Vec<LinkStatus>,
     pub screens: Vec<Monitor>,
+    /// Pode tocar o som deste computador, e se o está a tocar.
+    pub speaker: bool,
+    pub speaking: bool,
+    /// O que está em uso agora, para o histórico do painel; nunca o conteúdo.
+    pub sessions: Vec<SessionUse>,
+}
+
+/// Uma sessão em uso, vista deste computador.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SessionUse {
+    /// `control` ou `display` (monitor extra).
+    pub kind: &'static str,
+    /// `out`: controlo ou vejo o outro, ou ele é monitor meu; `in`: o contrário.
+    pub direction: &'static str,
+    pub uses: Vec<&'static str>,
+    pub medium: &'static str,
 }
 
 #[derive(PartialEq, Serialize)]

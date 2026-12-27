@@ -5,24 +5,25 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::time::sleep;
 
 use super::quality::Quality;
-use super::sound::{Card, hear};
 use super::{Media, record, share, viewer};
 use crate::input::{Extension, Host};
 use crate::input::span::Wanted;
 use crate::link::{Link, Session, Set};
-use crate::wire::frames::{self, VIDEO, VIEW_INFO};
+use crate::sound::hear;
+use crate::wire::frames::{self, AUDIO, VIDEO, VIEW_INFO};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
 /// Tempo para a fila escoar antes de recomeçar.
 const DRAIN: Duration = Duration::from_millis(150);
 
-/// Mostra este computador a um nó, com o som à parte: a imagem recomeça sem o interromper.
-pub async fn stream(host: Arc<Host>, viewer: Card, request: ViewRequest, wanted: Wanted, links: Arc<Set>) {
+/// Mostra este computador a um nó, com o som à parte: a imagem recomeça sem o interromper. Num
+/// monitor extra o som é o da placa que o nó já é (ver hub/sound.rs).
+pub async fn stream(host: Arc<Host>, viewer: String, request: ViewRequest, wanted: Wanted, links: Arc<Set>) {
     let session = Session::of_view(&request);
     // O monitor extra sobrevive a este pedido: fica até a sessão de ecrã externo acabar.
     let extension = match request.extend {
         false => None,
-        true => match host.extension(&viewer.id, wanted).await {
+        true => match host.extension(&viewer, wanted).await {
             Ok(extension) => Some(extension),
             Err(problem) => {
                 links.send(VIEW_INFO, info(Media::Problem(format!("{problem:#}"))));
@@ -32,7 +33,7 @@ pub async fn stream(host: Arc<Host>, viewer: Card, request: ViewRequest, wanted:
     };
     let sound = async {
         match request.audio {
-            true => hear(request.extend.then_some(viewer), links.clone(), session).await,
+            true => hear(None, links.clone(), session, AUDIO).await,
             false => std::future::pending().await,
         }
     };

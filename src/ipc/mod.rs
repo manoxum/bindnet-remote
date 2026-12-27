@@ -6,7 +6,7 @@ mod tell;
 
 use serde::Deserialize;
 
-pub use tell::{Cable, LinkStatus, NodeStatus, Status, Tell, tell};
+pub use tell::{Cable, LinkStatus, NodeStatus, SessionUse, Status, Tell, tell};
 
 use crate::link::{Media, Rules};
 use crate::wire::conn::Secret;
@@ -43,6 +43,21 @@ pub struct Config {
     /// Celulares que chegam aos serviços deste computador pelos nossos canais.
     #[serde(default)]
     pub tunnels: Vec<TunnelNode>,
+    /// Para onde vai o som deste computador.
+    #[serde(default)]
+    pub sound: SoundGroup,
+}
+
+/// Para onde vai o que se toca na placa «Bindnet»; sem nada escolhido, para todos os nós ligados.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SoundGroup {
+    /// Usar a placa «Bindnet» como saída deste computador.
+    pub enabled: bool,
+    /// Muda de cada vez que a pessoa liga ou desliga no Bindnet: só então se mexe na saída do sistema.
+    pub turn: i64,
+    pub outputs: Vec<String>,
+    pub nodes: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -132,6 +147,11 @@ impl Node {
     /// Há uma sessão que o deixa mostrar uma extensão deste ecrã.
     pub fn shows_mine(&self) -> bool {
         self.display == "send" || self.display == "both"
+    }
+
+    /// Há uma sessão que o deixa usar o ecrã e o som deste computador.
+    pub fn uses_mine(&self) -> bool {
+        self.display == "receive" || self.display == "both"
     }
 
     pub fn rules(&self) -> Rules {

@@ -31,6 +31,7 @@ impl Hub {
         hub.size = input::screen_size().await.unwrap_or_default();
         hub.monitors = screens::physical(input::monitors().await);
         hub.listen().await;
+        hub.watch_outputs();
         hub.configure(first);
         Ok(hub)
     }
@@ -57,6 +58,7 @@ impl Hub {
             cells: Default::default(),
             ready: false,
             bluetooth: String::new(),
+            sound: Default::default(),
             problems: Problems::default(),
             told: Status::default(),
             told_at: Instant::now(),

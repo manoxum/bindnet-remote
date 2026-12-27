@@ -32,6 +32,11 @@ pub enum Event {
         screen: Screen,
     },
     Viewer(viewer::Event),
+    /// As saídas de som deste computador, lidas de novo.
+    Outputs(crate::sound::Found),
+    /// Os testes espreitam o centro por aqui.
+    #[cfg(test)]
+    Look(Box<dyn FnOnce(&mut Hub) + Send>),
     /// Texto copiado neste computador, para um nó.
     Copied {
         node: String,
@@ -103,6 +108,12 @@ impl Hub {
                 self.arrange();
             }
             Event::Viewer(event) => self.window(event),
+            Event::Outputs(found) => {
+                self.sound.found(found);
+                self.tell(false);
+            }
+            #[cfg(test)]
+            Event::Look(look) => look(self),
             Event::Copied { node, text } => self.offer_clipboard(&node, text),
         }
     }

@@ -26,6 +26,7 @@ async fn the_mouse_walks_from_node_to_node() {
         dir: "/nonexistent".into(),
         nodes: vec![node(ID, true, 1), node(FAR, true, 2)],
         screens: Default::default(),
+        sound: Default::default(),
         tunnels: vec![],
     };
     let _ = a.events.send(Event::Ask(crate::ipc::Ask::Config(config)));

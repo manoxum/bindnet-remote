@@ -7,7 +7,7 @@ use crate::clipboard;
 use crate::input::span::Wanted;
 use crate::screen;
 use crate::wire::frames::{
-    AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SHOW_MONITOR, TEXT, VIDEO, VIEW, VIEW_INFO, VIEW_STOP,
+    AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SHOW_MONITOR, SPEAKER, TEXT, VIDEO, VIEW, VIEW_INFO, VIEW_STOP,
 };
 use crate::wire::frames::{BUTTON, KEY, MAX_CLIPBOARD, SCROLL, Side};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
@@ -48,6 +48,7 @@ impl Hub {
                     window.send(kind, &data);
                 }
             }
+            SPEAKER => self.speak(node, data),
             _ => {}
         }
     }
@@ -62,7 +63,7 @@ impl Hub {
 
     fn share_with(&mut self, node: &str, data: &[u8]) {
         let (Some(peer), Ok(request)) = (self.peers.get_mut(node), serde_json::from_slice(data)) else { return };
-        let request: ViewRequest = request;
+        let mut request: ViewRequest = request;
         // Ver o ecrã principal exige o controle; o monitor extra vale pela sessão de ecrã
         // externo ou pelo clique daqui.
         let agreed = peer.node.controls_me() && peer.node.screen;
@@ -76,15 +77,17 @@ impl Hub {
             return;
         }
         peer.links.watch(true);
+        peer.usage.heard = request.audio;
         // Largar a anterior primeiro: cada pedido começa por uma imagem inteira.
         peer.showing = None;
         peer.monitor = request.extend;
+        peer.hears = request.extend && request.audio;
+        request.audio &= !request.extend;
         eprintln!("imagem pedida por um nó; monitor extra: {}", request.extend);
         let cell = (peer.node.monitor_x, peer.node.monitor_y);
         let size = (peer.node.monitor_w, peer.node.monitor_h);
         let wanted = Wanted { side: Side::from_name(&peer.node.monitor_side), cell, size, saved: self.cells.clone() };
-        let viewer = screen::Card { id: node.to_string(), name: peer.node.name.clone() };
-        peer.showing = Some(super::peer::Task::spawn(screen::stream(self.host.clone(), viewer, request, wanted, peer.links.clone())));
+        peer.showing = Some(super::peer::Task::spawn(screen::stream(self.host.clone(), node.to_string(), request, wanted, peer.links.clone())));
         // A borda deixa de levar o rato a um nó que passou a ser monitor.
         self.arrange();
     }
