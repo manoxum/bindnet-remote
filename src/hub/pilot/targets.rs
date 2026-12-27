@@ -5,6 +5,7 @@ use super::Pilot;
 use crate::hub::Peer;
 use crate::input::edge::Area;
 use crate::input::grid::{self, Cell, HOME};
+use crate::input::span::Span;
 use crate::wire::frames::Side;
 
 pub struct Target<'a> {
@@ -12,6 +13,8 @@ pub struct Target<'a> {
     /// Qual dos monitores que anunciou; sem ele é o conjunto.
     pub screen: Option<u8>,
     pub size: (f64, f64),
+    /// As células que o ladrilho dele ocupa.
+    pub span: Span,
 }
 
 /// Nós da grelha a que o rato pode ir agora; um desligado salta-se.
@@ -27,11 +30,15 @@ pub fn cells(peers: &BTreeMap<String, Peer>) -> BTreeMap<Cell, Target<'_>> {
         for (index, monitor) in screens.iter().enumerate().take(u8::MAX.into()) {
             let Some(spot) = node.screens.get(&monitor.name) else { continue };
             let size = (monitor.width.into(), monitor.height.into());
-            found.entry((spot.x, spot.y)).or_insert(Target { peer, screen: Some(index as u8), size });
+            let span = Span::new((spot.x, spot.y), 1, 1);
+            found.entry((spot.x, spot.y)).or_insert(Target { peer, screen: Some(index as u8), size, span });
             split = true;
         }
         if !split && let Some(cell) = grid::cell(node.x, node.y, &node.side, node.position) {
-            found.entry(cell).or_insert(Target { peer, screen: None, size });
+            let span = Span::new(cell, node.w, node.h);
+            for cell in span.cells().filter(|cell| *cell != HOME) {
+                found.entry(cell).or_insert(Target { peer, screen: None, size, span });
+            }
         }
     }
     found

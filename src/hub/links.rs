@@ -14,6 +14,7 @@ use crate::wire::messages::{Greeting, encode};
 impl Hub {
     /// Um canal novo, já autenticado.
     pub fn connect(&mut self, new: Connected) {
+        let Some(new) = self.join_lane(new) else { return };
         let Some(peer) = self.peers.values_mut().find(|peer| peer.node.secret().is_some_and(|secret| secret.id == new.node)) else { return };
         let link = Link::new(new.medium, new.path, new.remote, new.dialed);
         if !peer.links.add(link.clone()) {

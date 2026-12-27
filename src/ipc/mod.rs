@@ -39,6 +39,26 @@ pub struct Config {
     /// Célula de cada monitor deste computador.
     #[serde(default)]
     pub screens: Cells,
+    /// Celulares que chegam aos serviços deste computador pelos nossos canais.
+    #[serde(default)]
+    pub tunnels: Vec<TunnelNode>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct TunnelNode {
+    pub id: String,
+    pub key: String,
+    pub issuer: bool,
+    pub name: String,
+    /// O nó a que pertence, em `nodes` se tiver acordo de controle ou de ecrã.
+    pub node: String,
+}
+
+impl TunnelNode {
+    pub fn secret(&self) -> Option<Secret> {
+        Some(Secret { id: hex(&self.id)?, key: hex(&self.key)?, issuer: self.issuer })
+    }
 }
 
 /// Célula na grelha, com o monitor principal deste computador em (0, 0).
@@ -69,6 +89,9 @@ pub struct Node {
     /// Célula na grelha, com este computador em (0, 0).
     pub x: i64,
     pub y: i64,
+    /// Células que ocupa para a direita e para baixo (0 = uma).
+    pub w: i64,
+    pub h: i64,
     pub clipboard: bool,
     pub adb_serial: String,
     /// Percentagem aplicada ao movimento enviado; 0 = automática.
@@ -84,6 +107,11 @@ pub struct Node {
     pub project: i64,
     /// Lado deste ecrã onde o monitor extra deve ficar.
     pub monitor_side: String,
+    /// Célula da grelha onde o monitor extra foi posto; (0, 0) = sem célula.
+    pub monitor_x: i64,
+    pub monitor_y: i64,
+    pub monitor_w: i64,
+    pub monitor_h: i64,
 }
 
 impl Node {

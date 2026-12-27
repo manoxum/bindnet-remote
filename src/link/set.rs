@@ -5,18 +5,11 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::Link;
+use super::route::{self, Route};
 use crate::wire::frames::{self, BUTTON, ENTER, HELD, KEY, LEAVE, MOTION, POINTER, SCROLL, TEXT};
 
 /// Depois da última tecla ou movimento, o canal continua reservado este tempo.
 const BUSY: Duration = Duration::from_millis(1500);
-
-/// Por onde vai o próximo bloco de ficheiro. `shared`: o canal também leva o controle e tem
-/// de ficar folgado.
-#[derive(Clone)]
-pub struct Route {
-    pub link: Arc<Link>,
-    pub shared: bool,
-}
 
 /// Os canais até um nó e para que serve cada um.
 pub struct Set {
@@ -34,19 +27,20 @@ struct State {
 }
 
 impl State {
-    /// Canais vivos, do mais rápido para o mais lento.
+    /// Canais vivos: primeiro os que respondem, do mais rápido para o mais lento.
     fn sorted(&self) -> Vec<Arc<Link>> {
         let mut alive: Vec<_> = self.links.iter().filter(|link| link.alive()).cloned().collect();
-        alive.sort_by_key(|link| link.rtt());
+        alive.sort_by_key(|link| (link.stale(), link.rtt()));
         alive
     }
 
-    /// Mantém o canal do controle, exceto se caiu ou se outro ganha com folga e não há nada
-    /// premido (entre dois canais perdia-se a ordem das teclas).
+    /// Mantém o canal do controle, exceto se caiu, se ficou calado havendo outro, ou se
+    /// outro ganha com folga e não há nada premido (entre dois canais perdia-se a ordem das teclas).
     fn choose(&mut self) -> Option<Arc<Link>> {
         let best = self.sorted().into_iter().next();
         if let (Some(current), Some(best)) = (&self.control, &best)
             && current.alive()
+            && !(current.stale() && !best.stale())
             && (!self.held.is_empty() || !clearly_faster(best.rtt(), current.rtt()))
         {
             return self.control.clone();
@@ -131,14 +125,21 @@ impl Set {
         self.state.lock().unwrap().choose()
     }
 
-    pub fn bulk(&self) -> Option<Route> {
+    /// Por onde podem ir blocos de ficheiro, todos ao mesmo tempo, o melhor primeiro. Com o
+    /// controle em uso, fica-lhe o seu meio; só sem outro é que os ficheiros o partilham.
+    pub fn bulk(&self) -> Vec<Route> {
+        let taken = self.taken();
+        self.spare(taken.as_deref())
+    }
+
+    /// Meio que o controle ou a imagem está a usar agora.
+    pub fn taken(&self) -> Option<String> {
         let mut state = self.state.lock().unwrap();
-        let control = state.choose()?;
-        let mut sorted = state.sorted().into_iter();
-        let other = if state.busy() { sorted.find(|link| link.medium.name != control.medium.name) } else { sorted.next() };
-        Some(match other {
-            Some(link) => Route { link, shared: false },
-            None => Route { link: control, shared: true },
-        })
+        state.busy().then(|| state.choose()).flatten().map(|link| link.medium.name.clone())
+    }
+
+    /// Canais para dados pesados, a deixar livre o meio `taken`.
+    pub fn spare(&self, taken: Option<&str>) -> Vec<Route> {
+        route::spare(self.links(), taken)
     }
 }

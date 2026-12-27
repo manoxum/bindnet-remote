@@ -1,44 +1,67 @@
-//! Monitor extra: o sistema cria um monitor virtual, que existe enquanto a sessão estiver
-//! aberta e tem o tamanho que quem lê a imagem pedir.
+//! Monitor extra: o sistema cria um monitor virtual, que fica vivo enquanto houver sessão de ecrã
+//! externo (mesmo sem ninguém a ver) e tem o tamanho que quem lê a imagem pedir. Retirá-lo é o que
+//! impede de voltar a arrumar os ecrãs, por isso não se retira quando o nó sai.
 use std::path::Path;
-use std::time::Duration;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
 use ashpd::desktop::{PersistMode, Session};
-use tokio::process::Child;
 use tokio::sync::Mutex;
 use tokio::time::sleep;
 
-use super::mirror::{self, Mirror, convert};
-use super::place;
+use super::Host;
+use super::feed::{CLOSED, Feed, arrange};
+use super::layout;
+use super::mirror::convert;
 use crate::input::Source;
-use crate::screen;
-use crate::wire::frames::Side;
+use crate::input::span::Wanted;
 
 pub struct Extension {
     portal: Screencast,
     session: Option<Session<Screencast>>,
     node: u32,
-    feed: Mutex<Option<Feed>>,
-    /// Lado deste ecrã onde o monitor deve ficar; sem ele decide o sistema.
-    side: Option<Side>,
+    state: Mutex<State>,
 }
 
-/// A captura de onde sai a imagem, para um tamanho. Largar fecha tudo.
-struct Feed {
-    size: (u32, u32),
-    mirror: Mirror,
-    /// Lê o monitor virtual e deita fora: é o que o mantém aberto.
-    _keeper: Child,
+#[derive(Default)]
+struct State {
+    feed: Option<Feed>,
+    /// Onde o monitor deve ficar; sem célula nem lado decide o sistema.
+    wanted: Wanted,
+}
+
+impl Host {
+    /// O monitor extra de um nó: cria-se uma vez e fica até a sessão dele acabar.
+    pub async fn extension(&self, node: &str, wanted: Wanted) -> Result<Arc<Extension>> {
+        let mut monitors = self.monitors.lock().await;
+        let monitor = match monitors.get(node) {
+            Some(monitor) => monitor.clone(),
+            None => {
+                let opened = Arc::new(Extension::open(&self.dir).await?);
+                monitors.insert(node.to_string(), opened.clone());
+                opened
+            }
+        };
+        monitor.place(wanted).await;
+        Ok(monitor)
+    }
+
+    /// Retira os monitores dos nós que já não têm sessão de ecrã externo.
+    pub async fn keep_monitors(&self, nodes: &[String]) {
+        self.monitors.lock().await.retain(|node, _| nodes.contains(node));
+    }
 }
 
 impl Extension {
     pub async fn open(dir: &Path) -> Result<Extension> {
+        // O anterior pode ainda estar a fechar, ou ir começar agora.
+        sleep(CLOSED).await;
+        drop(layout::turn().await);
         let portal = Screencast::new().await?;
         let session = portal.create_session(Default::default()).await?;
         // Guardado desde já: se o resto falhar, a sessão fecha-se ao ser largada.
-        let mut extension = Extension { portal, session: Some(session), node: 0, feed: Mutex::new(None), side: None };
+        let mut extension = Extension { portal, session: Some(session), node: 0, state: Mutex::default() };
         let saved = dir.join("remote-extension.token");
         let token = std::fs::read_to_string(&saved).ok();
         let session = extension.session.as_ref().context("sem sessão")?;
@@ -57,23 +80,43 @@ impl Extension {
         Ok(extension)
     }
 
-    pub fn beside(mut self, side: Option<Side>) -> Extension {
-        self.side = side;
-        self
+    /// A célula da grelha mudou: muda o monitor que já existe.
+    pub async fn place(&self, wanted: Wanted) {
+        let mut state = self.state.lock().await;
+        state.wanted = wanted;
+        if let Some(feed) = &state.feed {
+            arrange(&feed.name, &state.wanted).await;
+        }
     }
 
     /// A imagem do monitor; o tamanho pedido aqui é o que o monitor passa a ter.
-    pub async fn source(&self, width: u32, height: u32) -> Result<Source> {
-        let mut feed = self.feed.lock().await;
-        if feed.as_ref().is_none_or(|feed| feed.size != (width, height)) {
-            *feed = None;
-            match self.open_feed(width, height).await {
-                Ok(opened) => *feed = Some(opened),
+    pub async fn source(self: &Arc<Self>, width: u32, height: u32) -> Result<Source> {
+        // À parte: um pedido novo cancela este, e um monitor a meio de abrir ficava por registar.
+        let this = self.clone();
+        tokio::spawn(async move { this.ensure(width, height).await }).await?
+    }
+
+    async fn ensure(&self, width: u32, height: u32) -> Result<Source> {
+        let mut state = self.state.lock().await;
+        let usable = match state.feed.as_mut() {
+            Some(feed) => feed.size == (width, height) && feed.alive().await,
+            None => false,
+        };
+        if !usable {
+            if let Some(old) = state.feed.take() {
+                let _turn = layout::turn().await;
+                old.close().await;
+            }
+            match Feed::open(self.node, self.remote().await?, (width, height), &state.wanted).await {
+                Ok(opened) => state.feed = Some(opened),
                 // Sem a API do GNOME envia-se o próprio monitor virtual.
-                Err(problem) => eprintln!("o ponteiro pode não se ver no monitor extra: {problem:#}"),
+                Err(problem) => {
+                    layout::spoil().await;
+                    eprintln!("o ponteiro pode não se ver no monitor extra: {problem:#}");
+                }
             }
         }
-        let (path, keep) = match feed.as_ref() {
+        let (path, keep) = match state.feed.as_ref() {
             Some(feed) => (format!("path={}", feed.mirror.node), None),
             None => (format!("fd=3 path={}", self.node), Some(self.remote().await?)),
         };
@@ -86,36 +129,20 @@ impl Extension {
         let session = self.session.as_ref().context("o monitor extra foi fechado")?;
         Ok(self.portal.open_pipe_wire_remote(session, Default::default()).await?)
     }
-
-    /// O monitor virtual só existe quando alguém o lê, e a sua própria captura não entrega
-    /// imagem quando só o ponteiro se mexe: por isso capta-se também como um monitor normal.
-    async fn open_feed(&self, width: u32, height: u32) -> Result<Feed> {
-        let before = mirror::virtual_monitors().await?;
-        let line = format!("pipewiresrc fd=3 path={} ! video/x-raw,width={width},height={height} ! fakesink sync=false", self.node);
-        let keeper = screen::launch(&line, Some(self.remote().await?))?;
-        for attempt in 0..40 {
-            sleep(Duration::from_millis(100)).await;
-            let now = mirror::virtual_monitors().await?;
-            // O novo; ao mudar de tamanho o monitor já existia e é o único.
-            let found = now.iter().find(|name| !before.contains(name)).or_else(|| now.first().filter(|_| attempt > 10 && now.len() == 1));
-            if let Some(name) = found {
-                if let Some(side) = self.side
-                    && let Err(problem) = place::beside(name, side).await
-                {
-                    eprintln!("o monitor extra ficou onde o sistema o pôs: {problem:#}");
-                }
-                let mirror = Mirror::open(name).await?;
-                return Ok(Feed { size: (width, height), mirror, _keeper: keeper });
-            }
-        }
-        anyhow::bail!("o monitor virtual não apareceu")
-    }
 }
 
 impl Drop for Extension {
     fn drop(&mut self) {
-        if let Some(session) = self.session.take() {
-            tokio::spawn(async move { session.close().await });
-        }
+        let (session, feed) = (self.session.take(), self.state.get_mut().feed.take());
+        tokio::spawn(async move {
+            let _turn = layout::turn().await;
+            if let Some(feed) = feed {
+                feed.close().await;
+            }
+            if let Some(session) = session {
+                let _ = session.close().await;
+            }
+            sleep(CLOSED).await;
+        });
     }
 }

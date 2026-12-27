@@ -42,7 +42,7 @@ fn status_of(peer: &Peer, driving: bool) -> NodeStatus {
             let latency_ms = link.measured().map(|rtt| (rtt.as_secs_f64() * 10000.0).round() / 10.0);
             let usage = if control.as_ref().is_some_and(used_by) {
                 "control"
-            } else if !peer.sending.is_empty() && bulk.as_ref().is_some_and(|route| used_by(&route.link)) {
+            } else if !peer.sending.is_empty() && bulk.iter().any(|route| used_by(&route.link)) {
                 "files"
             } else {
                 "idle"

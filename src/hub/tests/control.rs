@@ -81,8 +81,13 @@ async fn the_agreement_decides_not_the_other_side() {
     a.input(Input::Key(30, true));
     settle().await;
     b.did();
-    let _ =
-        b.events.send(Event::Ask(crate::ipc::Ask::Config(Config { name: "b".into(), dir: "/nonexistent".into(), nodes: vec![], screens: Default::default() })));
+    let _ = b.events.send(Event::Ask(crate::ipc::Ask::Config(Config {
+        name: "b".into(),
+        dir: "/nonexistent".into(),
+        nodes: vec![],
+        screens: Default::default(),
+        tunnels: vec![],
+    })));
     settle().await;
     assert_eq!(b.did(), [Act::Key(30, false)]);
     a.input(Input::Key(31, true));

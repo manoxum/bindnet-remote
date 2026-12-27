@@ -143,33 +143,40 @@ impl Sender {
         }
     }
 
-    /// Escolhe o bloco seguinte e o canal que lhe cabe agora.
+    /// Escolhe o bloco seguinte e o canal que o leva: o primeiro, por ordem, com folga.
     fn reserve(&self) -> Next {
-        let Some(route) = self.links.bulk() else { return Next::Offline };
+        let routes = self.links.bulk();
+        if routes.is_empty() {
+            return Next::Offline;
+        }
         let job = &mut self.job.lock().unwrap().1;
-        let lost: Vec<u64> = job.flying.iter().filter(|(_, flight)| !flight.link.alive()).map(|(offset, _)| *offset).collect();
+        // Num canal caído ou calado o bloco repete-se por outro; o recetor ignora repetidos.
+        let quiet = |link: &Arc<Link>| !link.alive() || (link.stale() && routes.iter().any(|route| !Arc::ptr_eq(&route.link, link)));
+        let lost: Vec<u64> = job.flying.iter().filter(|(_, flight)| quiet(&flight.link)).map(|(offset, _)| *offset).collect();
         for offset in lost {
             let flight = job.flying.remove(&offset).unwrap();
             job.retry.push_back((offset, flight.size));
         }
         job.paces.retain(|(link, _)| link.alive());
-        let in_flight = job.flying.values().filter(|flight| Arc::ptr_eq(&flight.link, &route.link)).map(|flight| flight.size).sum();
-        let at = job.paces.iter().position(|(link, _)| Arc::ptr_eq(link, &route.link)).unwrap_or_else(|| {
-            job.paces.push((route.link.clone(), Pace::new()));
-            job.paces.len() - 1
-        });
-        let Some(wanted) = job.paces[at].1.next(route.shared, in_flight) else { return Next::Wait };
-        let (offset, size) = match job.retry.pop_front() {
-            Some(part) => part,
-            None if job.next < job.size => {
+        if job.retry.is_empty() && job.next >= job.size {
+            return Next::Wait;
+        }
+        for route in routes {
+            let in_flight = job.flying.values().filter(|flight| Arc::ptr_eq(&flight.link, &route.link)).map(|flight| flight.size).sum();
+            let at = job.paces.iter().position(|(link, _)| Arc::ptr_eq(link, &route.link)).unwrap_or_else(|| {
+                job.paces.push((route.link.clone(), Pace::new()));
+                job.paces.len() - 1
+            });
+            let Some(wanted) = job.paces[at].1.next(route.shared, in_flight) else { continue };
+            let (offset, size) = job.retry.pop_front().unwrap_or_else(|| {
                 let size = (job.size - job.next).min(wanted as u64) as usize;
                 job.next += size as u64;
                 (job.next - size as u64, size)
-            }
-            None => return Next::Wait,
-        };
-        job.flying.insert(offset, Flight { size, link: route.link.clone(), shared: route.shared, sent: Instant::now() });
-        Next::Send(offset, size, route.link)
+            });
+            job.flying.insert(offset, Flight { size, link: route.link.clone(), shared: route.shared, sent: Instant::now() });
+            return Next::Send(offset, size, route.link);
+        }
+        Next::Wait
     }
 
     /// Trata ANSWER, ACK e END do que este lado envia.

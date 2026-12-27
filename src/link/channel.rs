@@ -1,19 +1,14 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::sync::Notify;
-use tokio::time::{Instant, interval, timeout};
+use tokio::time::timeout;
 
+use super::health::{CONTROL, Health, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
 use super::queue::Queue;
 use crate::wire::conn::{Reader, Writer};
 use crate::wire::frames::{PING, PONG};
-
-const PING_EVERY: Duration = Duration::from_secs(1);
-/// Sem nada recebido durante este tempo, o canal caiu.
-const DEAD_AFTER: Duration = Duration::from_secs(5);
-/// Até à primeira medição, um canal não é preferido.
-const UNKNOWN: Duration = Duration::from_secs(1);
 
 /// Por onde passa um canal. Dois canais com o mesmo `name` partilham o meio físico deste
 /// lado: não servem para separar controle e ficheiros.
@@ -21,12 +16,6 @@ const UNKNOWN: Duration = Duration::from_secs(1);
 pub struct Medium {
     pub kind: &'static str,
     pub name: String,
-}
-
-#[derive(Default)]
-struct Timing {
-    rtt: Option<Duration>,
-    base: Duration,
 }
 
 /// Um canal vivo até outro nó.
@@ -38,22 +27,29 @@ pub struct Link {
     pub remote: String,
     pub dialed: bool,
     queue: Queue,
-    timing: Mutex<Timing>,
-    started: Instant,
+    health: Health,
     closed: AtomicBool,
     closing: Notify,
 }
 
 impl Link {
     pub fn new(medium: Medium, path: String, remote: String, dialed: bool) -> Arc<Link> {
+        Link::with(CONTROL, medium, path, remote, dialed)
+    }
+
+    /// Canal só para serviços: parado, quase não fala, para poupar a bateria do celular.
+    pub fn for_services(medium: Medium, path: String, remote: String, dialed: bool) -> Arc<Link> {
+        Link::with(SERVICES, medium, path, remote, dialed)
+    }
+
+    fn with(rhythm: Rhythm, medium: Medium, path: String, remote: String, dialed: bool) -> Arc<Link> {
         Arc::new(Link {
             medium,
             path,
             remote,
             dialed,
             queue: Queue::default(),
-            timing: Mutex::default(),
-            started: Instant::now(),
+            health: Health::new(rhythm),
             closed: AtomicBool::new(false),
             closing: Notify::new(),
         })
@@ -62,10 +58,11 @@ impl Link {
     /// Serve o canal até cair; `receive` é chamado por ordem.
     pub async fn run(&self, mut reader: Reader, writer: Writer, mut receive: impl FnMut(u8, Vec<u8>)) {
         let read = async {
-            while let Ok(Ok((kind, data))) = timeout(DEAD_AFTER, reader.read()).await {
+            while let Ok(Ok((kind, data))) = timeout(self.health.rhythm.dead, reader.read()).await {
+                self.health.answered();
                 match kind {
                     PING => self.queue.control(PONG, data),
-                    PONG => self.measure(&data),
+                    PONG => self.health.measure(&data),
                     _ => receive(kind, data),
                 }
             }
@@ -82,32 +79,27 @@ impl Link {
     async fn write(&self, mut writer: Writer) {
         loop {
             let (kind, data) = self.queue.next().await;
-            if !matches!(timeout(DEAD_AFTER, writer.write(kind, &data)).await, Ok(Ok(()))) {
+            if !matches!(timeout(self.health.rhythm.dead, writer.write(kind, &data)).await, Ok(Ok(()))) {
                 return;
             }
         }
     }
 
     async fn ping(&self) {
-        let mut ticks = interval(PING_EVERY);
         loop {
-            ticks.tick().await;
-            self.queue.control(PING, (self.started.elapsed().as_micros() as u64).to_be_bytes().to_vec());
+            self.ask();
+            self.health.rest().await;
         }
     }
 
-    fn measure(&self, data: &[u8]) {
-        let Ok(sent) = data.try_into().map(u64::from_be_bytes) else { return };
-        let Some(sample) = self.started.elapsed().checked_sub(Duration::from_micros(sent)) else { return };
-        let mut timing = self.timing.lock().unwrap();
-        match timing.rtt {
-            None => (timing.rtt, timing.base) = (Some(sample), sample),
-            Some(rtt) => {
-                timing.rtt = Some((rtt * 3 + sample) / 4);
-                // Sobe devagar: a rota pode ter mudado.
-                timing.base = if sample < timing.base { sample } else { (timing.base * 63 + sample) / 64 };
-            }
-        }
+    pub(super) fn ask(&self) {
+        self.queue.control(PING, self.health.ask().to_vec());
+    }
+
+    /// Chegou algo do outro lado.
+    #[cfg(test)]
+    pub(super) fn touch(&self) {
+        self.health.answered();
     }
 
     /// Tempo de ida e volta suavizado.
@@ -117,24 +109,37 @@ impl Link {
 
     /// `None` até à primeira medição.
     pub fn measured(&self) -> Option<Duration> {
-        self.timing.lock().unwrap().rtt
+        self.health.rtt()
     }
 
     /// Tempo de ida e volta com o canal livre.
     pub fn base(&self) -> Duration {
-        self.timing.lock().unwrap().base
+        self.health.base()
+    }
+
+    /// Ainda aberto mas calado: o meio pode ter caído sem o sistema o dizer.
+    pub fn stale(&self) -> bool {
+        self.health.waiting() > STALE_AFTER
+    }
+
+    /// Há uma medida por responder há mais do que o canal costuma demorar.
+    pub fn silent(&self) -> bool {
+        self.health.waiting() > SILENT_AFTER
     }
 
     pub fn send(&self, kind: u8, data: Vec<u8>) {
+        self.health.used();
         self.queue.control(kind, data);
     }
 
     /// `false` se o canal não está a acompanhar.
     pub fn send_media(&self, kind: u8, data: Vec<u8>, limit: usize) -> bool {
+        self.health.used();
         self.queue.media(kind, data, limit)
     }
 
     pub fn send_bulk(&self, kind: u8, data: Vec<u8>) {
+        self.health.used();
         self.queue.bulk(kind, data);
     }
 

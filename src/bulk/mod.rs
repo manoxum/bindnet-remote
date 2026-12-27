@@ -5,5 +5,6 @@ mod sender;
 #[cfg(test)]
 mod tests;
 
+pub use pace::Pace;
 pub use receiver::{Receiver, Target};
 pub use sender::{Lost, Sender};

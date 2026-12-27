@@ -10,11 +10,12 @@ struct Place {
     node: String,
     screen: Option<u8>,
     size: (f64, f64),
+    span: Span,
 }
 
 impl Place {
     fn of(target: &Target) -> Place {
-        Place { node: target.peer.node.id.clone(), screen: target.screen, size: target.size }
+        Place { node: target.peer.node.id.clone(), screen: target.screen, size: target.size, span: target.span }
     }
 }
 use crate::hub::Peer;
@@ -22,6 +23,7 @@ use crate::input::Input;
 use crate::input::edge::{Area, Visit};
 use crate::input::grid::{self, Cell, HOME};
 use crate::input::keys;
+use crate::input::span::Span;
 use crate::phone::Gain;
 use crate::wire::frames::{self, BUTTON, ENTER, KEY, LEAVE, MOTION, SCROLL, Side};
 
@@ -89,9 +91,11 @@ impl Pilot {
         let Some(peer) = peers.get_mut(&place.node) else { return };
         let phone = peer.phone.is_some();
         let door = side.opposite();
+        // Num ladrilho largo, cada ecrã ao lado entra na sua parte.
+        let at = place.span.enter(cell, door, at);
         peer.drive(ENTER, frames::enter(door, (at * 65535.0) as u16, place.screen));
         let visit = Visit::enter(door, place.size.0, place.size.1, at, if phone { PHONE_PUSH } else { 0.0 });
-        self.away = Some(Away { node: place.node, cell, screen: place.screen, visit, gain: phone.then(Gain::new), from });
+        self.away = Some(Away { node: place.node, span: place.span, screen: place.screen, visit, gain: phone.then(Gain::new), from });
     }
 
     fn travel(&mut self, dx: f32, dy: f32, peers: &mut BTreeMap<String, Peer>) {
@@ -107,13 +111,16 @@ impl Pilot {
             Some(_) => ((away.visit.position().0 - before.0) as f32, (away.visit.position().1 - before.1) as f32),
             None => (dx, dy),
         };
-        let (node, cell) = (away.node.clone(), away.cell);
+        let (node, span) = (away.node.clone(), away.span);
         let screens = self.screens();
         // A arrastar, a borda não conta: largava-se a meio.
         let next = out.filter(|_| !self.held.buttons()).and_then(|(side, at)| {
             let found = cells(peers);
-            let all = found.keys().copied().chain(screens.iter().map(|screen| screen.0));
-            let (there, entry) = grid::step(all, cell, side, at)?;
+            let (from, at) = span.leave(side, at);
+            // As células do próprio ladrilho não são vizinhas dele.
+            let own: Vec<Cell> = span.cells().collect();
+            let all = found.keys().copied().chain(screens.iter().map(|screen| screen.0)).filter(|cell| !own.contains(cell));
+            let (there, entry) = grid::step(all, from, side, at)?;
             let home = screens.iter().find(|screen| screen.0 == there).map(|screen| screen.1);
             Some((side, entry, there, home, found.get(&there).map(Place::of)))
         });

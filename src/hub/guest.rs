@@ -4,6 +4,7 @@ use tokio::time::Instant;
 
 use super::{Event, Hub};
 use crate::clipboard;
+use crate::input::span::Wanted;
 use crate::screen;
 use crate::wire::frames::{
     AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SHOW_MONITOR, TEXT, VIDEO, VIEW, VIEW_INFO, VIEW_STOP,
@@ -50,6 +51,14 @@ impl Hub {
         }
     }
 
+    /// Acabada a sessão de ecrã externo, o monitor dela sai. Perder a ligação não a acaba.
+    pub fn keep_monitors(&self) {
+        let nodes: Vec<String> =
+            self.peers.values().filter(|peer| peer.offered || peer.monitor || peer.node.shows_mine()).map(|peer| peer.node.id.clone()).collect();
+        let host = self.host.clone();
+        tokio::spawn(async move { host.keep_monitors(&nodes).await });
+    }
+
     fn share_with(&mut self, node: &str, data: &[u8]) {
         let (Some(peer), Ok(request)) = (self.peers.get_mut(node), serde_json::from_slice(data)) else { return };
         let request: ViewRequest = request;
@@ -70,7 +79,10 @@ impl Hub {
         peer.showing = None;
         peer.monitor = request.extend;
         eprintln!("imagem pedida por um nó; monitor extra: {}", request.extend);
-        peer.showing = Some(super::peer::Task::spawn(screen::stream(self.host.clone(), request, Side::from_name(&peer.node.monitor_side), peer.links.clone())));
+        let cell = (peer.node.monitor_x, peer.node.monitor_y);
+        let size = (peer.node.monitor_w, peer.node.monitor_h);
+        let wanted = Wanted { side: Side::from_name(&peer.node.monitor_side), cell, size, saved: self.cells.clone() };
+        peer.showing = Some(super::peer::Task::spawn(screen::stream(self.host.clone(), node.to_string(), request, wanted, peer.links.clone())));
         // A borda deixa de levar o rato a um nó que passou a ser monitor.
         self.arrange();
     }

@@ -13,6 +13,7 @@ use crate::input::Grab;
 use crate::input::edge::{Area, Visit};
 use crate::input::grid::Cell;
 use crate::input::held::Held;
+use crate::input::span::Span;
 use crate::phone::Gain;
 use crate::wire::frames::Side;
 
@@ -33,7 +34,8 @@ pub struct Pilot {
 /// O cursor está noutro nó.
 struct Away {
     node: String,
-    cell: Cell,
+    /// As células do ladrilho onde se está.
+    span: Span,
     screen: Option<u8>,
     visit: Visit,
     gain: Option<Gain>,

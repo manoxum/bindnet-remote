@@ -4,6 +4,7 @@ pub mod edge;
 pub mod grid;
 pub mod held;
 pub mod keys;
+pub mod span;
 #[cfg(target_os = "linux")]
 #[path = "portal/mod.rs"]
 mod system;

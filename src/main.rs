@@ -1,5 +1,5 @@
 //! Agente de controle remoto do Bindnet. É lançado pelo programa de computador, que lhe dá os
-//! acordos válidos pela entrada e lê o estado pela saída. Ver SoT/remote-control.md.
+//! acordos válidos pela entrada e lê o estado pela saída. Ver docs/SoT/remote-control.md.
 mod bulk;
 mod clipboard;
 mod files;
@@ -10,6 +10,7 @@ mod link;
 mod net;
 mod phone;
 mod screen;
+mod tunnel;
 mod wire;
 
 use tokio::io::{AsyncBufReadExt, BufReader};

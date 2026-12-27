@@ -44,12 +44,16 @@ pub struct Viewer {
     port: u16,
     /// Segredo do endereço → nó.
     tickets: Arc<Mutex<HashMap<String, String>>>,
+    launch: Launch,
 }
 
+/// Quem abre a janela num endereço. Os testes dão outro, para não abrirem o navegador da pessoa.
+pub type Launch = fn(&str) -> Result<()>;
+
 impl Viewer {
-    pub async fn start(events: UnboundedSender<Event>) -> Result<Viewer> {
+    pub async fn start(events: UnboundedSender<Event>, launch: Launch) -> Result<Viewer> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-        let viewer = Viewer { port: listener.local_addr()?.port(), tickets: Arc::default() };
+        let viewer = Viewer { port: listener.local_addr()?.port(), tickets: Arc::default(), launch };
         let (tickets, port) = (viewer.tickets.clone(), viewer.port);
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
@@ -69,12 +73,12 @@ impl Viewer {
         let title: String = name.bytes().map(|byte| format!("%{byte:02X}")).collect();
         self.tickets.lock().unwrap().insert(secret.clone(), node.into());
         let mode = if monitor { "monitor" } else { "" };
-        open_window(&format!("http://127.0.0.1:{}/#{secret}/{title}/{mode}", self.port))
+        (self.launch)(&format!("http://127.0.0.1:{}/#{secret}/{title}/{mode}", self.port))
     }
 }
 
 /// Um navegador em modo de aplicação parece um programa; sem ele, um separador normal.
-fn open_window(address: &str) -> Result<()> {
+pub fn open_window(address: &str) -> Result<()> {
     let app = format!("--app={address}");
     #[cfg(windows)]
     let known = [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe"];

@@ -1,0 +1,148 @@
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::Notify;
+#[cfg(test)]
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use super::segment::{Ack, OPEN, Segment};
+use super::state::State;
+use super::{BUFFER, MAX_FLOWS, relay};
+use crate::link::{Link, Set};
+use crate::wire::frames::{TUNNEL_ACK, TUNNEL_DATA, TUNNEL_RESET};
+
+/// Todas as ligações até um nó.
+pub struct Tunnel {
+    pub links: Arc<Set>,
+    /// Canais do controle do mesmo nó: enquanto os usa, o meio deles fica livre.
+    pub control: Mutex<Option<Arc<Set>>>,
+    issuer: bool,
+    /// Único sítio a que o outro lado chega.
+    target: SocketAddr,
+    pub(super) state: Mutex<State>,
+    pub(super) wake: Notify,
+}
+
+impl Tunnel {
+    pub fn new(issuer: bool, target: SocketAddr) -> Arc<Tunnel> {
+        let state = Mutex::new(State::new(issuer));
+        Arc::new(Tunnel { links: Set::new(issuer), control: Mutex::default(), issuer, target, state, wake: Notify::new() })
+    }
+
+    /// Começa uma ligação ao serviço do outro lado.
+    #[cfg(test)]
+    pub fn open(&self) -> (u32, UnboundedReceiver<Vec<u8>>) {
+        let mut state = self.state.lock().unwrap();
+        let id = state.next;
+        // O último bit diz quem abriu: os dois lados nunca escolhem o mesmo número.
+        state.next = state.next.wrapping_add(2);
+        (id, state.add(id, true))
+    }
+
+    pub fn receive(self: &Arc<Self>, from: &Link, kind: u8, data: Vec<u8>) {
+        match kind {
+            TUNNEL_DATA => {
+                if let Some((id, segment)) = Segment::decode(data) {
+                    self.segment(from, id, segment);
+                }
+            }
+            TUNNEL_ACK => {
+                if let Some((id, ack)) = Ack::decode(&data) {
+                    self.acked(id, ack);
+                }
+            }
+            TUNNEL_RESET => {
+                if let Some(id) = data.first_chunk().map(|id| u32::from_be_bytes(*id)) {
+                    drop(self.state.lock().unwrap().end(id));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn segment(self: &Arc<Self>, from: &Link, id: u32, segment: Segment) {
+        let mut state = self.state.lock().unwrap();
+        if !state.flows.contains_key(&id) {
+            if let Some((_, end)) = state.ended.iter().find(|(ended, _)| *ended == id) {
+                return from.send_bulk(TUNNEL_ACK, Ack { echo: segment.offset, upto: *end, limit: *end }.encode(id));
+            }
+            let theirs = (id & 1 == 1) != self.issuer;
+            if segment.flags & OPEN == 0 || !theirs || state.flows.len() >= MAX_FLOWS {
+                return from.send_bulk(TUNNEL_RESET, id.to_be_bytes().to_vec());
+            }
+            let arriving = state.add(id, false);
+            tokio::spawn(relay::serve(self.clone(), id, self.target, arriving));
+        }
+        let Some(flow) = state.flows.get_mut(&id) else { return };
+        let offset = segment.offset;
+        let Some(ready) = flow.incoming.accept(segment) else { return };
+        if let Some(deliver) = &flow.deliver {
+            ready.into_iter().for_each(|data| drop(deliver.send(data)));
+        }
+        if flow.incoming.finished {
+            flow.deliver = None;
+        }
+        // Pelo mesmo canal: se ele cair com a confirmação, quem enviou repete.
+        from.send_bulk(TUNNEL_ACK, flow.incoming.ack(offset).encode(id));
+        state.settle(id);
+    }
+
+    fn acked(&self, id: u32, ack: Ack) {
+        let mut state = self.state.lock().unwrap();
+        let State { flows, paces, .. } = &mut *state;
+        let Some(flow) = flows.get_mut(&id) else { return };
+        for flight in flow.out.acked(ack) {
+            if let Some((link, pace)) = paces.iter_mut().find(|(link, _)| Arc::ptr_eq(link, &flight.link)) {
+                pace.acked(flight.shared, flight.segment.data.len(), flight.sent, link.base());
+            }
+        }
+        flow.room.notify_one();
+        self.wake.notify_one();
+        state.settle(id);
+    }
+
+    /// Entrega à ligação o que a aplicação escreveu; `false` se ela já acabou.
+    pub(super) async fn write(&self, id: u32, data: Vec<u8>) -> bool {
+        loop {
+            let room = {
+                let mut state = self.state.lock().unwrap();
+                let Some(flow) = state.flows.get_mut(&id) else { return false };
+                if flow.out.buffered() < BUFFER {
+                    flow.out.push(data);
+                    self.wake.notify_one();
+                    return true;
+                }
+                flow.room.clone()
+            };
+            room.notified().await;
+        }
+    }
+
+    /// A aplicação não envia mais.
+    pub(super) fn finish(&self, id: u32) {
+        if let Some(flow) = self.state.lock().unwrap().flows.get_mut(&id) {
+            flow.out.finish();
+        }
+        self.wake.notify_one();
+    }
+
+    /// A aplicação leu: a janela do outro lado volta a abrir.
+    pub(super) fn consumed(&self, id: u32, size: usize) {
+        let mut state = self.state.lock().unwrap();
+        let Some(flow) = state.flows.get_mut(&id) else { return };
+        if flow.incoming.consume(size) {
+            // Sem segmento a confirmar: só anuncia a janela.
+            let ack = flow.incoming.ack(u64::MAX).encode(id);
+            if let Some(route) = self.links.spare(None).into_iter().next() {
+                route.link.send_bulk(TUNNEL_ACK, ack);
+            }
+        }
+    }
+
+    pub(super) fn reset(&self, id: u32) {
+        let known = self.state.lock().unwrap().end(id).is_some();
+        if let Some(route) = self.links.spare(None).into_iter().next().filter(|_| known) {
+            route.link.send_bulk(TUNNEL_RESET, id.to_be_bytes().to_vec());
+        }
+    }
+}

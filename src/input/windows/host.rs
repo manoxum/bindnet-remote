@@ -33,9 +33,10 @@ impl Host {
 
     pub async fn close(&self) {}
 
-    pub async fn extension(&self) -> anyhow::Result<crate::input::Extension> {
-        crate::input::Extension::open(std::path::Path::new("")).await
+    pub async fn extension(&self, _: &str, _: crate::input::span::Wanted) -> anyhow::Result<std::sync::Arc<crate::input::Extension>> {
+        crate::input::Extension::open(std::path::Path::new("")).await.map(std::sync::Arc::new)
     }
+    pub async fn keep_monitors(&self, _: &[String]) {}
 
     /// O ecrã principal.
     pub async fn screen(&self) -> Result<Source> {

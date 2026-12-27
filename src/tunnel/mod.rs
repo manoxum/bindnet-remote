@@ -1,0 +1,21 @@
+//! Ligações a serviços (HTTPS: serviços, ficheiros, VPN) levadas por todos os canais até outro
+//! nó. Cada byte tem lugar e fica guardado até ser confirmado: se um canal cai, o que faltava
+//! segue por outro e a ligação continua, sem quem a usa dar por isso. Ver docs/SoT/remote-control.md.
+mod flows;
+mod incoming;
+mod outgoing;
+mod pump;
+mod relay;
+mod segment;
+mod state;
+#[cfg(test)]
+mod tests;
+
+pub use flows::Tunnel;
+
+/// Quanto pode ir a caminho, por ligação, sem quem recebe ter lido.
+const WINDOW: u64 = 2 << 20;
+/// Quanto se aceita da aplicação à frente do que já foi confirmado.
+const BUFFER: u64 = 2 << 20;
+/// Ligações abertas ao mesmo tempo por nó.
+const MAX_FLOWS: usize = 256;

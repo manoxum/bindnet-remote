@@ -33,7 +33,7 @@ async fn encoder(rate: u32, fps: u32) -> Result<String> {
 }
 
 /// Mostra este computador até o futuro ser largado, a `rate` kbit/s no máximo.
-pub async fn share(host: Arc<Host>, request: ViewRequest, rate: u32, output: Output, extension: Option<&Extension>) {
+pub async fn share(host: Arc<Host>, request: ViewRequest, rate: u32, output: Output, extension: Option<&Arc<Extension>>) {
     let result = tokio::select! {
         result = video(&host, request, rate, &output, extension) => result,
         result = sound(request.audio, &output) => result,
@@ -43,7 +43,7 @@ pub async fn share(host: Arc<Host>, request: ViewRequest, rate: u32, output: Out
     }
 }
 
-async fn video(host: &Host, request: ViewRequest, rate: u32, output: &Output, extension: Option<&Extension>) -> Result<()> {
+async fn video(host: &Host, request: ViewRequest, rate: u32, output: &Output, extension: Option<&Arc<Extension>>) -> Result<()> {
     let (fps, width) = (request.fps.clamp(5, 60), request.width.clamp(320, 3840));
     let source = match extension {
         Some(extension) => extension.source(request.monitor().0, request.monitor().1).await?,

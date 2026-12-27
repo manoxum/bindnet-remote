@@ -21,7 +21,13 @@ async fn the_mouse_walks_from_node_to_node() {
     let mut a = Computer::new(node(ID, true, 1), 2000.0).await;
     let mut near = Computer::new(node(ID, false, 0), 1000.0).await;
     let mut far = Computer::new(node(FAR, false, 0), 1000.0).await;
-    let config = Config { name: "a".into(), dir: "/nonexistent".into(), nodes: vec![node(ID, true, 1), node(FAR, true, 2)], screens: Default::default() };
+    let config = Config {
+        name: "a".into(),
+        dir: "/nonexistent".into(),
+        nodes: vec![node(ID, true, 1), node(FAR, true, 2)],
+        screens: Default::default(),
+        tunnels: vec![],
+    };
     let _ = a.events.send(Event::Ask(crate::ipc::Ask::Config(config)));
     connect(&a, &near).await;
     link(&a, &far).await;

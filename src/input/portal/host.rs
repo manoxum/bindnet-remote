@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,8 +18,9 @@ use crate::input::{Act, Source, keys};
 /// Este computador visto por quem o controla: uma sessão do sistema, aberta só enquanto há
 /// quem a possa usar.
 pub struct Host {
-    dir: PathBuf,
+    pub(super) dir: PathBuf,
     now: Mutex<Option<(bool, Arc<Desktop>)>>,
+    pub(super) monitors: Mutex<HashMap<String, Arc<Extension>>>,
 }
 
 fn state(down: bool) -> KeyState {
@@ -28,12 +30,8 @@ fn state(down: bool) -> KeyState {
 const PASTED: Duration = Duration::from_millis(150);
 
 impl Host {
-    pub async fn extension(&self) -> Result<Extension> {
-        Extension::open(&self.dir).await
-    }
-
     pub fn new(dir: PathBuf) -> Host {
-        Host { dir, now: Mutex::new(None) }
+        Host { dir, now: Mutex::new(None), monitors: Mutex::default() }
     }
 
     /// A pessoa já autorizou antes: abrir não volta a perguntar.

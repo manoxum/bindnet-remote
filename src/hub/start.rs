@@ -1,4 +1,5 @@
 //! Liga o centro ao sistema deste computador.
+use super::screens;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use super::{Event, Hub, Problems, System, events, links};
 use crate::input::{self, Grab, Host, Input};
 use crate::ipc::{Config, Status};
 use crate::net::listener::{self, Secrets};
-use crate::screen::viewer::Viewer;
+use crate::screen::viewer::{Viewer, open_window};
 
 use super::pilot::Pilot;
 
@@ -25,10 +26,10 @@ impl Hub {
         tokio::task::spawn_local(input::capture(requests, events::forward(&events, Event::Input)));
         let (wanted, wishes) = watch::channel(None);
         tokio::spawn(links::keep_host_open(host.clone(), wishes, events.clone()));
-        let viewer = Viewer::start(events::forward(&events, Event::Viewer)).await?;
+        let viewer = Viewer::start(events::forward(&events, Event::Viewer), open_window).await?;
         let mut hub = Hub::assemble(&first, events, System { host, acts, grab, wanted }, viewer);
         hub.size = input::screen_size().await.unwrap_or_default();
-        hub.monitors = input::monitors().await;
+        hub.monitors = screens::physical(input::monitors().await);
         hub.listen().await;
         hub.configure(first);
         Ok(hub)
@@ -40,6 +41,7 @@ impl Hub {
             name: first.name.clone(),
             dir: first.dir.clone(),
             peers: BTreeMap::new(),
+            lanes: BTreeMap::new(),
             secrets: Secrets::default(),
             host: system.host,
             acts: system.acts,
@@ -70,7 +72,10 @@ impl Hub {
         #[cfg(target_os = "linux")]
         {
             self.bluetooth = crate::net::bluetooth::own_address().await;
-            tokio::spawn(crate::net::bluetooth::serve(self.secrets.clone(), connected));
+            use crate::net::bluetooth::{CONTROL, SERVICES, serve};
+            // Só cabe uma ligação de cada celular em cada serviço Bluetooth.
+            tokio::spawn(serve(CONTROL, self.secrets.clone(), connected.clone()));
+            tokio::spawn(serve(SERVICES, self.secrets.clone(), connected));
         }
     }
 }

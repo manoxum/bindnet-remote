@@ -36,7 +36,7 @@ pub fn next(cells: impl IntoIterator<Item = Cell>, from: Cell, side: Side, along
 }
 
 /// Parte de cada borda, junto aos cantos, por onde se passa em diagonal.
-const CORNER: f64 = 0.05;
+pub const CORNER: f64 = 0.05;
 
 /// Para onde se vai ao sair por `side` à altura `at`, e a altura por onde se entra lá. Junto
 /// a um canto vai-se para o nó em diagonal, se houver: entra-se pelo canto oposto.

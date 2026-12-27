@@ -84,6 +84,7 @@ impl Hub {
                 self.arrange();
             }
             Event::Devices(devices) => {
+                self.open_cables(&devices);
                 self.devices = devices;
                 self.arrange();
             }

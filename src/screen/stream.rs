@@ -2,34 +2,28 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use tokio::time::{Instant, sleep};
+use tokio::time::sleep;
 
+use super::quality::Quality;
 use super::{Media, record, share, viewer};
 use crate::input::Host;
-use crate::link::Set;
-use crate::wire::frames::{self, AUDIO, Side, VIDEO, VIEW_INFO};
+use crate::input::span::Wanted;
+use crate::link::{Link, Set};
+use crate::wire::frames::{self, AUDIO, VIDEO, VIEW_INFO};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
-/// Débitos em kbit/s, do melhor para o que passa em redes fracas. Texto a deslizar em
-/// 1080p só fica legível perto dos 20 000.
-const RATES: [u32; 5] = [20000, 10000, 5000, 2500, 1000];
-/// Duas falhas neste intervalo: a rede não aguenta esta qualidade.
-const STRUGGLING: Duration = Duration::from_secs(6);
-/// Com a rede estável este tempo, experimenta-se a qualidade acima; dobra se não resultar.
-const STEADY: Duration = Duration::from_secs(30);
-const MAX_STEADY: Duration = Duration::from_secs(480);
 /// Tempo para a fila escoar antes de recomeçar.
 const DRAIN: Duration = Duration::from_millis(150);
 
 /// Mostra este computador a um nó. Se a rede não acompanha, recomeça por uma imagem completa,
 /// com menos qualidade se voltar a falhar, em vez de acumular atraso.
-pub async fn stream(host: Arc<Host>, request: ViewRequest, side: Option<Side>, links: Arc<Set>) {
+pub async fn stream(host: Arc<Host>, node: String, request: ViewRequest, wanted: Wanted, links: Arc<Set>) {
     let mut quality = Quality::default();
-    // O monitor extra vive tanto como este pedido: mudar de qualidade não o recria.
+    // O monitor extra sobrevive a este pedido: fica até a sessão de ecrã externo acabar.
     let extension = match request.extend {
         false => None,
-        true => match host.extension().await {
-            Ok(extension) => Some(extension.beside(side)),
+        true => match host.extension(&node, wanted).await {
+            Ok(extension) => Some(extension),
             Err(problem) => {
                 links.send(VIEW_INFO, info(Media::Problem(format!("{problem:#}"))));
                 return;
@@ -37,18 +31,30 @@ pub async fn stream(host: Arc<Host>, request: ViewRequest, side: Option<Side>, l
         },
     };
     loop {
+        let link = links.control();
+        if let Some(link) = &link {
+            quality.travel(link.medium.kind == "bluetooth");
+        }
         let (output, media) = unbounded_channel();
-        let rate = RATES[quality.step];
-        tokio::select! {
-            finished = send(media, &links, backlog(rate)) => if finished { return },
+        let rate = quality.rate();
+        let end = tokio::select! {
+            end = send(media, &links, link.clone(), backlog(rate)) => end,
             _ = share(host.clone(), request, rate, output, extension.as_ref()) => return,
             _ = sleep(quality.steady), if quality.step > 0 => {
                 quality.climb();
                 continue;
             }
+        };
+        match end {
+            End::Finished => return,
+            End::Moved => {}
+            End::Slow => {
+                sleep(DRAIN).await;
+                if !lost(&links, link).await {
+                    quality.fail();
+                }
+            }
         }
-        quality.fail();
-        sleep(DRAIN).await;
     }
 }
 
@@ -57,52 +63,46 @@ fn backlog(rate: u32) -> usize {
     (rate as usize * 1000 / 8 / 4).max(256 << 10)
 }
 
-struct Quality {
-    step: usize,
-    steady: Duration,
-    failed: Option<Instant>,
-    climbed: Option<Instant>,
+enum End {
+    Finished,
+    /// A rede deixou de acompanhar: sem uma imagem, as seguintes não se percebem.
+    Slow,
+    /// O controle passou para outro canal: o que ia no anterior pode ter-se perdido.
+    Moved,
 }
 
-impl Default for Quality {
-    fn default() -> Self {
-        Quality { step: 0, steady: STEADY, failed: None, climbed: None }
-    }
+fn same(a: &Option<Arc<Link>>, b: &Option<Arc<Link>>) -> bool {
+    a.as_ref().map(Arc::as_ptr) == b.as_ref().map(Arc::as_ptr)
 }
 
-impl Quality {
-    fn climb(&mut self) {
-        self.step -= 1;
-        self.climbed = Some(Instant::now());
-    }
-
-    fn fail(&mut self) {
-        let recent = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < STRUGGLING);
-        if recent(self.climbed) {
-            self.steady = (self.steady * 2).min(MAX_STEADY);
+/// A fila encheu porque o canal caiu, e não por falta de débito? Espera por saber.
+async fn lost(links: &Set, link: Option<Arc<Link>>) -> bool {
+    while same(&links.control(), &link) {
+        if !link.as_ref().is_some_and(|link| link.silent()) {
+            return false;
         }
-        if recent(self.failed) || recent(self.climbed) {
-            self.step = (self.step + 1).min(RATES.len() - 1);
-        }
-        self.failed = Some(Instant::now());
+        sleep(Duration::from_millis(20)).await;
     }
+    true
 }
 
-/// `false` se a rede deixou de acompanhar: sem uma imagem, as seguintes não se percebem.
-async fn send(mut media: UnboundedReceiver<Media>, links: &Set, backlog: usize) -> bool {
+async fn send(mut media: UnboundedReceiver<Media>, links: &Set, link: Option<Arc<Link>>, backlog: usize) -> End {
     while let Some(media) = media.recv().await {
-        let Some(link) = links.control() else { continue };
+        let Some(now) = links.control() else { continue };
+        if !link.as_ref().is_some_and(|link| Arc::ptr_eq(link, &now)) {
+            return End::Moved;
+        }
         match media {
             Media::Video { key, micros, data } => {
-                if !link.send_media(VIDEO, frames::video(key, micros, &data), backlog) {
-                    return false;
+                if !now.send_media(VIDEO, frames::video(key, micros, &data), backlog) {
+                    return End::Slow;
                 }
             }
-            Media::Audio { micros, data } => drop(link.send_media(AUDIO, frames::audio(micros, &data), backlog)),
+            Media::Audio { micros, data } => drop(now.send_media(AUDIO, frames::audio(micros, &data), backlog)),
             media => drop(links.send(VIEW_INFO, info(media))),
         }
     }
-    true
+    End::Finished
 }
 
 fn info(media: Media) -> Vec<u8> {
@@ -126,25 +126,4 @@ pub async fn show_phone(serial: String, request: ViewRequest, window: viewer::Sc
         }
     };
     tokio::join!(record(serial, request, output), show);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test(start_paused = true)]
-    async fn quality_drops_and_recovers() {
-        let mut quality = Quality::default();
-        quality.fail();
-        assert_eq!(quality.step, 0, "uma falha isolada não baixa a qualidade");
-        sleep(Duration::from_secs(1)).await;
-        quality.fail();
-        assert_eq!(quality.step, 1);
-        sleep(STEADY).await;
-        quality.climb();
-        assert_eq!(quality.step, 0);
-        // Não aguentou: volta abaixo logo e espera mais antes de voltar a tentar.
-        quality.fail();
-        assert_eq!((quality.step, quality.steady), (1, STEADY * 2));
-    }
 }

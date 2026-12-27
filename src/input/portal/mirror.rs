@@ -35,16 +35,17 @@ pub async fn virtual_monitors() -> Result<Vec<String>> {
 pub struct Mirror {
     /// Nó do PipeWire com a imagem.
     pub node: u32,
+    session: OwnedObjectPath,
     /// A sessão dura enquanto esta ligação estiver aberta.
-    _bus: Connection,
+    bus: Connection,
 }
 
 impl Mirror {
     pub async fn open(monitor: &str) -> Result<Mirror> {
         let bus = Connection::session().await?;
         let cast = Proxy::new(&bus, CAST, "/org/gnome/Mutter/ScreenCast", CAST).await?;
-        let session: OwnedObjectPath = cast.call("CreateSession", &(HashMap::<&str, Value>::new(),)).await?;
-        let session = Proxy::new(&bus, CAST, session, "org.gnome.Mutter.ScreenCast.Session").await?;
+        let path: OwnedObjectPath = cast.call("CreateSession", &(HashMap::<&str, Value>::new(),)).await?;
+        let session = Proxy::new(&bus, CAST, path.clone(), "org.gnome.Mutter.ScreenCast.Session").await?;
         let options = HashMap::from([("cursor-mode", Value::from(EMBEDDED))]);
         let stream: OwnedObjectPath = session.call("RecordMonitor", &(monitor, options)).await?;
         let stream = Proxy::new(&bus, CAST, stream, "org.gnome.Mutter.ScreenCast.Stream").await?;
@@ -52,7 +53,12 @@ impl Mirror {
         session.call::<_, _, ()>("Start", &()).await?;
         let signal = tokio::time::timeout(std::time::Duration::from_secs(5), added.next()).await.context("o GNOME não entregou a imagem")?;
         let node = signal.context("o GNOME fechou a captura")?.body().deserialize()?;
-        Ok(Mirror { node, _bus: bus })
+        Ok(Mirror { node, session: path, bus })
+    }
+
+    /// Acaba a captura e espera pelo GNOME, em vez de lhe desaparecer a meio.
+    pub async fn close(self) {
+        let _ = self.bus.call_method(Some(CAST), &self.session, Some("org.gnome.Mutter.ScreenCast.Session"), "Stop", &()).await;
     }
 }
 

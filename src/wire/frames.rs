@@ -28,6 +28,10 @@ pub const AUDIO: u8 = 44;
 pub const POINTER: u8 = 45;
 /// O computador principal pede ao outro nó que se torne um monitor extra dele.
 pub const SHOW_MONITOR: u8 = 46;
+/// Ligações a serviços levadas pelos canais (ver tunnel/).
+pub const TUNNEL_DATA: u8 = 50;
+pub const TUNNEL_ACK: u8 = 51;
+pub const TUNNEL_RESET: u8 = 52;
 
 /// Maior moldura cifrada aceite.
 pub const MAX_FRAME: usize = 4 << 20;

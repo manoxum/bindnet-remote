@@ -14,6 +14,10 @@ use crate::wire::conn;
 mod profile;
 
 const CHANNEL: u8 = 22;
+/// Canal e serviço que o app Android procura (ver BluetoothWire.kt).
+pub type Service = (u8, &'static str);
+pub const CONTROL: Service = (CHANNEL, profile::SERVICE);
+pub const SERVICES: Service = (23, "b17d0e7a-6c1f-4a6e-9a57-2b9f5a1c8534");
 const RFCOMM: i32 = 3;
 const RETRY: Duration = Duration::from_secs(20);
 
@@ -69,9 +73,9 @@ pub fn medium() -> Medium {
 }
 
 /// Atende enquanto houver Bluetooth; volta a tentar se for ligado depois.
-pub async fn serve(secrets: Secrets, connected: impl Fn(Connected) + Clone + Send + 'static) {
+pub async fn serve((channel, service): Service, secrets: Secrets, connected: impl Fn(Connected) + Clone + Send + 'static) {
     let (accepted, mut incoming) = tokio::sync::mpsc::channel(4);
-    let published = profile::publish(accepted.clone(), CHANNEL, profile::SERVICE).await;
+    let published = profile::publish(accepted.clone(), channel, service).await;
     // Sem o BlueZ a publicar, atende-se o canal à mão: serve entre computadores.
     let _bus = match published {
         Ok(bus) => Some(bus),

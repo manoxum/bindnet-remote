@@ -2,6 +2,7 @@
 mod gdp;
 mod nal;
 mod pipeline;
+mod quality;
 mod recorder;
 mod stream;
 pub mod viewer;

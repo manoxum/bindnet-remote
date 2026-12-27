@@ -2,6 +2,7 @@
 mod events;
 mod files;
 mod guest;
+mod lanes;
 mod links;
 mod peer;
 mod phones;
@@ -29,6 +30,7 @@ use crate::screen::viewer::Viewer;
 use crate::wire::messages::Monitor;
 
 pub use events::Event;
+use lanes::Lane;
 use peer::Peer;
 use pilot::Pilot;
 
@@ -37,6 +39,7 @@ pub struct Hub {
     name: String,
     dir: PathBuf,
     peers: BTreeMap<String, Peer>,
+    lanes: BTreeMap<String, Lane>,
     secrets: Secrets,
     host: Arc<Host>,
     /// Gestos dos outros para este computador.
@@ -87,7 +90,9 @@ impl Hub {
             self.lose(&id);
             self.peers.remove(&id);
         }
-        *self.secrets.lock().unwrap() = config.nodes.iter().filter_map(|node| node.secret()).collect();
+        *self.secrets.lock().unwrap() =
+            config.nodes.iter().filter_map(|node| node.secret()).chain(config.tunnels.iter().filter_map(|tunnel| tunnel.secret())).collect();
+        self.keep_lanes(config.tunnels);
         let (mut to_show, mut to_project) = (vec![], vec![]);
         for node in config.nodes {
             match self.peers.get_mut(&node.id) {
@@ -107,6 +112,8 @@ impl Hub {
                 }
             }
         }
+        self.yield_to_control();
+        self.keep_monitors();
         for id in to_show {
             self.show(&id);
         }
@@ -116,7 +123,8 @@ impl Hub {
         if let Some(node) = self.pending_monitor.take() {
             self.offer_monitor(&node);
         }
-        if !self.watching_adb && self.peers.values().any(|peer| peer.node.mobile && (peer.node.is_mine_to_control() || peer.node.shows_mine())) {
+        let phones = self.peers.values().any(|peer| peer.node.mobile && (peer.node.is_mine_to_control() || peer.node.shows_mine()));
+        if !self.watching_adb && (phones || !self.lanes.is_empty()) {
             self.watching_adb = true;
             tokio::spawn(adb::watch(events::forward(&self.events, Event::Devices)));
         }

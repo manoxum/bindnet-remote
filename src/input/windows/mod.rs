@@ -38,9 +38,6 @@ impl Extension {
     pub async fn open(_: &std::path::Path) -> anyhow::Result<Extension> {
         anyhow::bail!("o monitor extra só existe quando o computador principal é Linux")
     }
-    pub fn beside(self, _: Option<crate::wire::frames::Side>) -> Extension {
-        self
-    }
     pub async fn source(&self, _: u32, _: u32) -> anyhow::Result<crate::input::Source> {
         anyhow::bail!("sem monitor extra")
     }
