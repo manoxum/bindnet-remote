@@ -41,7 +41,7 @@ fn follow(connection: Connection) {
     });
 }
 
-async fn stream(there: &Arc<Air>, back: &Arc<Air>, bbr: bool) -> (Raw, Raw) {
+pub async fn stream(there: &Arc<Air>, back: &Arc<Air>, bbr: bool) -> (Raw, Raw) {
     let (a, b) = plugs(there, back);
     let (one, two) = (Own::new().unwrap(), Own::new().unwrap());
     let mut transport = TransportConfig::default();
@@ -97,7 +97,7 @@ pub fn build(there: Arc<Air>, back: Arc<Air>, ends: Arc<Ends>, udp: bool, bbr: b
     [tcp, udp].map(|task| AbortOnDrop(task.abort_handle()))
 }
 
-pub struct AbortOnDrop(tokio::task::AbortHandle);
+pub struct AbortOnDrop(pub tokio::task::AbortHandle);
 
 impl Drop for AbortOnDrop {
     fn drop(&mut self) {

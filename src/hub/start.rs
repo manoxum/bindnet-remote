@@ -44,6 +44,7 @@ impl Hub {
             peers: BTreeMap::new(),
             lanes: BTreeMap::new(),
             secrets: Secrets::default(),
+            doors: Default::default(),
             stun: Arc::default(),
             host: system.host,
             acts: system.acts,
@@ -70,7 +71,7 @@ impl Hub {
         let events = self.events.clone();
         let connected = move |link| drop(events.send(Event::Connected(Box::new(link))));
         match listener::bind() {
-            Ok(socket) => drop(tokio::spawn(listener::serve(socket, self.secrets.clone(), connected.clone()))),
+            Ok(socket) => drop(tokio::spawn(listener::serve(socket, self.secrets.clone(), self.doors.clone(), connected.clone()))),
             Err(problem) => self.problems.network = format!("Os outros nós não conseguem ligar-se a este: {problem:#}"),
         }
         #[cfg(target_os = "linux")]

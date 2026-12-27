@@ -10,6 +10,7 @@ use tokio::time::timeout;
 
 use super::origins::Origins;
 use super::{Connected, PORT, gateway, interfaces, path};
+use crate::tunnel::entrance::{self, Doors};
 use crate::udp;
 use crate::wire::conn::{self, Secret};
 
@@ -42,12 +43,12 @@ pub fn bind() -> Result<TcpListener> {
         .with_context(|| format!("a porta {PORT} já está em uso"))
 }
 
-pub async fn serve(listener: TcpListener, secrets: Secrets, connected: impl Fn(Connected) + Clone + Send + 'static) {
+pub async fn serve(listener: TcpListener, secrets: Secrets, doors: Doors, connected: impl Fn(Connected) + Clone + Send + 'static) {
     let (room, waiting, origins) = (Arc::new(Semaphore::new(HANDSHAKES)), Arc::new(Semaphore::new(WAITING)), Origins::default());
     loop {
         let Ok((stream, from)) = listener.accept().await else { continue };
         let Ok(seat) = waiting.clone().try_acquire_owned() else { continue };
-        let (secrets, connected, room, origins) = (secrets.clone(), connected.clone(), room.clone(), origins.clone());
+        let (secrets, doors, connected, room, origins) = (secrets.clone(), doors.clone(), connected.clone(), room.clone(), origins.clone());
         tokio::spawn(async move {
             // Cada origem espera na sua fila, e só quem já falou ocupa um aperto de mão:
             // ligações caladas não tiram o lugar a outro nó.
@@ -57,7 +58,7 @@ pub async fn serve(listener: TcpListener, secrets: Secrets, connected: impl Fn(C
             }
             let _permit = room.acquire_owned().await;
             drop(seat);
-            if let Ok(link) = accept(stream, secrets).await {
+            if let Ok(Some(link)) = accept(stream, secrets, doors).await {
                 connected(link);
             }
         });
@@ -68,18 +69,23 @@ async fn spoke(stream: &TcpStream) -> bool {
     matches!(timeout(FIRST_BYTES, stream.peek(&mut [0])).await, Ok(Ok(1)))
 }
 
-async fn accept(stream: TcpStream, secrets: Secrets) -> Result<Connected> {
+/// `None` se foi o painel a pedir uma ligação, que já ficou entregue.
+async fn accept(stream: TcpStream, secrets: Secrets, doors: Doors) -> Result<Option<Connected>> {
     tune(&stream);
     let (local, remote) = (stream.local_addr()?.ip().to_canonical(), stream.peer_addr()?.ip().to_canonical());
     let ends = Some((udp::plain(stream.local_addr()?), udp::plain(stream.peer_addr()?)));
     let find = |id: &[u8; 16]| secrets.lock().unwrap().iter().find(|secret| secret.id == *id).cloned();
     if interfaces::is_virtual(&local) && gateway::announced(&stream).await {
-        return gateway::join(stream, find).await;
+        if entrance::wanted(&stream).await {
+            entrance::attend(stream, &doors).await?;
+            return Ok(None);
+        }
+        return gateway::join(stream, find).await.map(Some);
     }
     let (reader, writer, node, _) = conn::accept(Box::new(stream), find).await?;
     let (local_text, remote, medium) = (local.to_string(), remote.to_string(), interfaces::medium_for(&local));
     let ends = ends.filter(|_| medium.kind == "network");
-    Ok(Connected { node, reader, writer, medium, path: path(&local_text, &remote), remote, dialed: false, ends, flows: None })
+    Ok(Some(Connected { node, reader, writer, medium, path: path(&local_text, &remote), remote, dialed: false, ends, flows: None }))
 }
 
 /// Pouco no núcleo: o que ainda não saiu espera na nossa fila, onde as teclas passam à

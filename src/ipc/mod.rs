@@ -3,10 +3,12 @@
 use std::path::PathBuf;
 
 mod tell;
+mod tunnel;
 
 use serde::Deserialize;
 
 pub use tell::{Cable, DirectStatus, LinkStatus, NodeStatus, SessionUse, Status, Tell, tell};
+pub use tunnel::TunnelNode;
 
 use crate::link::{Media, Rules};
 use crate::wire::conn::Secret;
@@ -43,7 +45,8 @@ pub struct Config {
     /// Célula de cada monitor deste computador.
     #[serde(default)]
     pub screens: Cells,
-    /// Celulares que chegam aos serviços deste computador pelos nossos canais.
+    /// Nós que trocam serviços com este computador pelos nossos canais: celulares, e computadores
+    /// pela internet direta.
     #[serde(default)]
     pub tunnels: Vec<TunnelNode>,
     /// Para onde vai o som deste computador.
@@ -61,25 +64,6 @@ pub struct SoundGroup {
     pub turn: i64,
     pub outputs: Vec<String>,
     pub nodes: Vec<String>,
-}
-
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct TunnelNode {
-    pub id: String,
-    pub key: String,
-    pub issuer: bool,
-    pub name: String,
-    /// O nó a que pertence, em `nodes` se tiver acordo de controle ou de ecrã.
-    pub node: String,
-    /// Meios por onde se aceita quem usa os serviços; vazio = todos.
-    pub media: Vec<String>,
-}
-
-impl TunnelNode {
-    pub fn secret(&self) -> Option<Secret> {
-        Some(Secret { id: hex(&self.id)?, key: hex(&self.key)?, issuer: self.issuer })
-    }
 }
 
 /// Célula na grelha, com o monitor principal deste computador em (0, 0).

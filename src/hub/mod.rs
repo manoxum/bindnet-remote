@@ -30,6 +30,7 @@ use crate::ipc::{Cells, Config, Status};
 use crate::net::listener::Secrets;
 use crate::phone::{Device, adb};
 use crate::screen::viewer::Viewer;
+use crate::tunnel::entrance::Doors;
 use crate::wire::messages::Monitor;
 
 pub use events::Event;
@@ -45,6 +46,8 @@ pub struct Hub {
     peers: BTreeMap<String, Peer>,
     lanes: BTreeMap<String, Lane>,
     secrets: Secrets,
+    /// Por onde o painel pede ligações aos serviços de outro computador.
+    doors: Doors,
     /// Servidor que diz a cada nó como a internet o vê; vazio = desligado.
     stun: Arc<Mutex<String>>,
     host: Arc<Host>,
@@ -135,7 +138,7 @@ impl Hub {
             self.offer_monitor(&node);
         }
         let phones = self.peers.values().any(|peer| peer.node.mobile && (peer.node.is_mine_to_control() || peer.node.shows_mine()));
-        if !self.watching_adb && (phones || !self.lanes.is_empty()) {
+        if !self.watching_adb && (phones || self.serves_phones()) {
             self.watching_adb = true;
             tokio::spawn(adb::watch(events::forward(&self.events, Event::Devices)));
         }

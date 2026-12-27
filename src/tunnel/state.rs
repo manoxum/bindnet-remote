@@ -29,7 +29,6 @@ pub struct State {
     /// As que acabaram e até onde tinham recebido.
     pub ended: VecDeque<(u32, u64)>,
     /// Próximo número deste lado.
-    #[cfg_attr(not(test), expect(dead_code, reason = "os computadores ainda só atendem"))]
     pub next: u32,
 }
 

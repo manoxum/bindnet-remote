@@ -13,7 +13,7 @@ fn secret(issuer: bool) -> Secret {
 async fn serving() -> (SocketAddr, mpsc::UnboundedReceiver<Connected>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (address, (linked, links)) = (listener.local_addr().unwrap(), mpsc::unbounded_channel());
-    tokio::spawn(serve(listener, Arc::new(Mutex::new(vec![secret(false)])), move |link| drop(linked.send(link))));
+    tokio::spawn(serve(listener, Arc::new(Mutex::new(vec![secret(false)])), Doors::default(), move |link| drop(linked.send(link))));
     (address, links)
 }
 

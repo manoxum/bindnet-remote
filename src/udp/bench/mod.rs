@@ -18,6 +18,7 @@ mod capture;
 mod loopback;
 mod road;
 mod score;
+mod services;
 
 const LASTS: Duration = Duration::from_secs(60);
 const VARIANTS: [&str; 4] = ["tcp", "tcp+ritmo", "tcp+ritmo+bbr", "udp"];
@@ -55,15 +56,18 @@ async fn scenario(name: &str, variant: &str, net: Net) {
     // Quem mostra ouve gestos; quem vê, imagem e som.
     let ends = Arc::new(Ends { near: (computer.clone(), feel), far: (viewer.clone(), watch), fallen: Default::default() });
     let udp = variant.starts_with("udp");
-    let _roads = road::build(air(1), air(2), ends.clone(), udp, variant.ends_with("bbr"));
+    let (there, back) = (air(1), air(2));
+    let _roads = road::build(there.clone(), back.clone(), ends.clone(), udp, variant.ends_with("bbr"));
     while [&computer, &viewer].iter().any(|links| links.of(Session::Control).is_none_or(|link| link.udp != udp)) {
         sleep(Duration::from_millis(100)).await;
     }
-    computer.watch(true);
+    computer.watch(!services::quiet());
     let show = match variant {
+        _ if services::quiet() => tokio::spawn(async {}),
         "tcp" => tokio::spawn(capture::before(start, computer.clone())),
         _ => tokio::spawn(capture::paced(start, computer.clone())),
     };
+    let load = services::start(&there, &back, &computer, &viewer).await;
     // Dez segundos para a qualidade assentar; depois conta-se.
     sleep(Duration::from_secs(10)).await;
     score.from.store(score.now() as u64, Ordering::Relaxed);
@@ -71,6 +75,9 @@ async fn scenario(name: &str, variant: &str, net: Net) {
     let clicks = hand(&viewer, &score).await;
     sounds.abort();
     show.abort();
+    if let Some(load) = load {
+        println!("SERVICO|{:.2} Mbit/s", load.bytes.load(Ordering::Relaxed) as f64 * 8.0 / 1e6 / (LASTS.as_secs_f64() + 11.0));
+    }
     let sounds = (LASTS.as_millis() / 5) as usize;
     score.tell(name, variant, (clicks, sounds), LASTS, ends.fallen.load(Ordering::Relaxed));
 }
@@ -92,7 +99,7 @@ async fn speak(links: Arc<Set>, score: Arc<Score>) {
 /// Um segundo e meio de rato a 125 por segundo, uma pausa, três toques soltos; e outra vez.
 async fn hand(links: &Set, score: &Score) -> usize {
     let (began, mut clicks) = (Instant::now(), 0);
-    while began.elapsed() < LASTS {
+    while began.elapsed() < LASTS && !services::quiet() {
         for _ in 0..188 {
             links.send(MOTION, frames::motion(score.now() as f32, 1.0));
             sleep(Duration::from_millis(8)).await;
@@ -106,7 +113,7 @@ async fn hand(links: &Set, score: &Score) -> usize {
             links.send(KEY, frames::code(code, false));
         }
     }
-    sleep(Duration::from_secs(1)).await;
+    sleep((LASTS + Duration::from_secs(1)).saturating_sub(began.elapsed())).await;
     clicks
 }
 

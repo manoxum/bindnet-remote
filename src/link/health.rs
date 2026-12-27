@@ -12,6 +12,9 @@ pub struct Rhythm {
 
 pub const CONTROL: Rhythm = Rhythm { rest: Duration::from_secs(1), dead: Duration::from_secs(5) };
 pub const SERVICES: Rhythm = Rhythm { rest: Duration::from_secs(10), dead: Duration::from_secs(25) };
+/// Serviços entre computadores: há o gateway para onde passar, e um pedido à espera de resposta
+/// não envia nada que mostre a queda.
+pub const COMPUTERS: Rhythm = Rhythm { rest: Duration::from_secs(2), dead: Duration::from_secs(10) };
 /// Em uso, uma queda nota-se depressa.
 const PING_BUSY: Duration = Duration::from_millis(200);
 const BUSY: Duration = Duration::from_secs(3);
@@ -38,20 +41,35 @@ pub struct Health {
     asked: AtomicU64,
     /// Última vez que se enviou algo útil, em microssegundos.
     used: AtomicU64,
+    /// Última vez que se enviou som, em microssegundos.
+    played: AtomicU64,
 }
 
 impl Health {
     pub fn new(rhythm: Rhythm) -> Health {
-        Health { rhythm, timing: Mutex::default(), started: Instant::now(), asked: AtomicU64::new(0), used: AtomicU64::new(0) }
+        Health { rhythm, timing: Mutex::default(), started: Instant::now(), asked: AtomicU64::new(0), used: AtomicU64::new(0), played: AtomicU64::new(0) }
     }
 
     fn now(&self) -> u64 {
         self.started.elapsed().as_micros() as u64
     }
 
+    fn recent(&self, at: &AtomicU64) -> bool {
+        let at = at.load(Ordering::Relaxed);
+        at > 0 && self.now().saturating_sub(at) < BUSY.as_micros() as u64
+    }
+
     fn in_use(&self) -> bool {
-        let used = self.used.load(Ordering::Relaxed);
-        used > 0 && self.now().saturating_sub(used) < BUSY.as_micros() as u64
+        self.recent(&self.used)
+    }
+
+    /// Leva som agora.
+    pub fn playing(&self) -> bool {
+        self.recent(&self.played)
+    }
+
+    pub fn played(&self) {
+        self.played.store(self.now().max(1), Ordering::Relaxed);
     }
 
     /// Espera até à próxima medida; se o canal passar a ser usado a meio, aperta logo.

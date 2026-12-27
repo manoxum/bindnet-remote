@@ -13,21 +13,25 @@ use crate::wire::frames::TUNNEL_DATA;
 const TICK: Duration = Duration::from_millis(2);
 /// Só confirmações por chegar: basta para notar um canal caído.
 const WATCH: Duration = Duration::from_millis(50);
+const IDLE: Duration = Duration::from_millis(500);
 /// Num canal vivo a confirmação pode ter vindo por outro que caiu.
 const RESEND: Duration = Duration::from_secs(6);
 /// Sem canal nenhum durante este tempo, as ligações acabam.
 const PATIENCE: Duration = Duration::from_secs(45);
+/// O mesmo quando há outro caminho para onde passar, contando também um canal calado.
+const IMPATIENCE: Duration = Duration::from_secs(8);
 
 impl Tunnel {
     /// Reparte o que há para enviar pelos canais. Acaba quando a tarefa é largada.
     pub async fn pump(self: Arc<Self>) {
         let mut connected = Instant::now();
         loop {
-            let taken = self.control.lock().unwrap().as_ref().and_then(|control| control.taken());
+            let taken = self.control.lock().unwrap().as_ref().and_then(|control| control.taken_or_playing());
             let routes = self.links.spare(taken.as_deref());
-            if !routes.is_empty() {
+            let (carried, patience) = if self.elsewhere { (self.answers(), IMPATIENCE) } else { (!routes.is_empty(), PATIENCE) };
+            if carried {
                 connected = Instant::now();
-            } else if connected.elapsed() > PATIENCE {
+            } else if connected.elapsed() > patience {
                 self.give_up();
             }
             let pause = {
@@ -42,6 +46,11 @@ impl Tunnel {
                 Some(pause) => tokio::select! {
                     _ = self.wake.notified() => {}
                     _ = sleep(pause) => {}
+                },
+                // Nada a enviar, mas alguém pode estar à espera de uma resposta que já não vem.
+                None if self.elsewhere && self.in_use() => tokio::select! {
+                    _ = self.wake.notified() => {}
+                    _ = sleep(IDLE) => {}
                 },
                 None => {
                     self.wake.notified().await;

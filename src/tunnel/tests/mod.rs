@@ -13,10 +13,10 @@ use crate::link::road::{Receive, Road, build};
 
 mod named;
 
-const MB: usize = 1 << 20;
+pub(super) const MB: usize = 1 << 20;
 
 /// Um serviço que devolve o que recebe.
-async fn echo() -> SocketAddr {
+pub(super) async fn echo() -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -44,7 +44,7 @@ fn listen(tunnel: &Arc<Tunnel>) -> Receive {
     Box::new(move |link, kind, data| tunnel.receive(link, kind, data))
 }
 
-async fn road(name: &str, rate: usize, delay: u64, a: &Arc<Tunnel>, b: &Arc<Tunnel>) -> Road {
+pub(super) async fn road(name: &str, rate: usize, delay: u64, a: &Arc<Tunnel>, b: &Arc<Tunnel>) -> Road {
     build(name, rate as f64, delay, &a.links, &b.links, listen(a), listen(b)).await
 }
 

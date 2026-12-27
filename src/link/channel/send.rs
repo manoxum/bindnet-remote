@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 
 use super::Link;
 use crate::link::direct::introduces;
+use crate::wire::frames::{AUDIO, SPEAKER};
 
 impl Link {
     pub(in crate::link) fn restrain(&self, on: bool) {
@@ -27,6 +28,9 @@ impl Link {
             return true;
         }
         self.health.used();
+        if matches!(kind, AUDIO | SPEAKER) {
+            self.health.played();
+        }
         self.queue.media(kind, data, limit)
     }
 
@@ -36,5 +40,10 @@ impl Link {
         }
         self.health.used();
         self.queue.bulk(kind, data);
+    }
+
+    /// Leva som agora.
+    pub fn playing(&self) -> bool {
+        self.health.playing()
     }
 }

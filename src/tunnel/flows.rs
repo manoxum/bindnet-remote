@@ -1,8 +1,6 @@
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::Notify;
-#[cfg(test)]
-use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::segment::{Ack, OPEN, Segment};
 use super::state::State;
@@ -15,27 +13,28 @@ pub struct Tunnel {
     pub links: Arc<Set>,
     /// Canais do controle do mesmo nó: enquanto os usa, o meio deles fica livre.
     pub control: Mutex<Option<Arc<Set>>>,
-    issuer: bool,
+    pub(super) issuer: bool,
     /// Único sítio a que o outro lado chega.
     target: relay::Target,
+    /// Há outro caminho para os serviços (o gateway): não vale a pena esperar muito por este.
+    pub(super) elsewhere: bool,
     pub(super) state: Mutex<State>,
     pub(super) wake: Notify,
 }
 
 impl Tunnel {
     pub fn new(issuer: bool, target: impl Into<relay::Target>) -> Arc<Tunnel> {
-        let (state, target) = (Mutex::new(State::new(issuer)), target.into());
-        Arc::new(Tunnel { links: Set::new(issuer), control: Mutex::default(), issuer, target, state, wake: Notify::new() })
+        Tunnel::with(issuer, target.into(), false)
     }
 
-    /// Começa uma ligação ao serviço do outro lado.
-    #[cfg(test)]
-    pub fn open(&self) -> (u32, UnboundedReceiver<Vec<u8>>) {
-        let mut state = self.state.lock().unwrap();
-        let id = state.next;
-        // O último bit diz quem abriu: os dois lados nunca escolhem o mesmo número.
-        state.next = state.next.wrapping_add(2);
-        (id, state.add(id, true))
+    /// Entre computadores, que têm o gateway quando este caminho falha.
+    pub fn between_computers(issuer: bool, target: impl Into<relay::Target>) -> Arc<Tunnel> {
+        Tunnel::with(issuer, target.into(), true)
+    }
+
+    fn with(issuer: bool, target: relay::Target, elsewhere: bool) -> Arc<Tunnel> {
+        let state = Mutex::new(State::new(issuer));
+        Arc::new(Tunnel { links: Set::new(issuer), control: Mutex::default(), issuer, target, elsewhere, state, wake: Notify::new() })
     }
 
     pub fn receive(self: &Arc<Self>, from: &Link, kind: u8, data: Vec<u8>) {
@@ -101,7 +100,7 @@ impl Tunnel {
     }
 
     /// Entrega à ligação o que a aplicação escreveu; `false` se ela já acabou.
-    pub(super) async fn write(&self, id: u32, data: Vec<u8>) -> bool {
+    pub async fn write(&self, id: u32, data: Vec<u8>) -> bool {
         loop {
             let room = {
                 let mut state = self.state.lock().unwrap();
@@ -126,7 +125,7 @@ impl Tunnel {
     }
 
     /// A aplicação leu: a janela do outro lado volta a abrir.
-    pub(super) fn consumed(&self, id: u32, size: usize) {
+    pub fn consumed(&self, id: u32, size: usize) {
         let mut state = self.state.lock().unwrap();
         let Some(flow) = state.flows.get_mut(&id) else { return };
         if flow.incoming.consume(size) {

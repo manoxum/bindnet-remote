@@ -138,6 +138,11 @@ impl Set {
         state.busy().then(|| state.choose(session).or_else(|| state.choose(Session::Control))).flatten().map(|link| link.medium.name.clone())
     }
 
+    /// O mesmo para os serviços, que também dão a vez ao som sem imagem nem gestos.
+    pub fn taken_or_playing(&self) -> Option<String> {
+        self.taken().or_else(|| self.links().into_iter().find(|link| link.playing()).map(|link| link.medium.name.clone()))
+    }
+
     /// Canais para dados pesados, a deixar livre o meio `taken`.
     pub fn spare(&self, taken: Option<&str>) -> Vec<Route> {
         route::spare(self.links(), taken)

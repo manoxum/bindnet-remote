@@ -1,4 +1,5 @@
-//! Os celulares que usam os serviços deste computador pelos canais do agente.
+//! Os serviços levados pelos canais do agente: os deste computador, usados por um celular, e os que
+//! dois computadores trocam pela internet direta.
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use crate::ipc::{LinkStatus, TunnelNode};
 use crate::link::{Link, Media, Rules};
 use crate::net::{Connected, interfaces};
 use crate::phone::{Device, adb};
+use crate::tunnel::entrance::Door;
 use crate::tunnel::{Target, Tunnel};
 use crate::wire::frames::{HELLO, ROUTES};
 use crate::wire::messages::{Greeting, encode};
@@ -47,7 +49,7 @@ impl Hub {
         self.lanes.retain(|_, lane| nodes.contains(&lane.node));
         for node in nodes.into_iter().filter(|node| node.secret().is_some()) {
             self.lanes.entry(node.id.clone()).or_insert_with(|| {
-                let tunnel = Tunnel::new(node.issuer, SERVICES);
+                let tunnel = if node.entrance().is_some() { Tunnel::between_computers(node.issuer, SERVICES) } else { Tunnel::new(node.issuer, SERVICES) };
                 // O painel já só diz os meios que os dois aceitam. O gateway apenas apresenta.
                 let rules = Rules::only(Media::theirs(&node.media).without("gateway"));
                 tunnel.links.accept(rules);
@@ -55,12 +57,20 @@ impl Hub {
                 Lane { _pump: Task::spawn(tunnel.clone().pump()), tunnel, node }
             });
         }
+        let door = |lane: &Lane| Some((lane.node.secret()?.id, Door { key: lane.node.entrance()?, tunnel: lane.tunnel.clone() }));
+        *self.doors.lock().unwrap() = self.lanes.values().filter_map(door).collect();
+    }
+
+    /// Algum celular usa os serviços daqui: pode chegar também por cabo.
+    pub(super) fn serves_phones(&self) -> bool {
+        self.lanes.values().any(|lane| lane.node.entrance().is_none())
     }
 
     /// Fica com o canal se for de serviços; senão devolve-o.
     pub(super) fn join_lane(&mut self, new: Connected) -> Option<Connected> {
         let Some(lane) = self.lanes.values().find(|lane| lane.node.secret().is_some_and(|secret| secret.id == new.node)) else { return Some(new) };
-        let link = Link::for_services(new.medium, new.path, new.remote, new.dialed);
+        let open = if lane.node.entrance().is_some() { Link::for_computers } else { Link::for_services };
+        let link = open(new.medium, new.path, new.remote, new.dialed);
         if !lane.tunnel.links.add(link.clone()) {
             return None;
         }
@@ -88,7 +98,7 @@ impl Hub {
         None
     }
 
-    /// O controle do mesmo celular tem prioridade sobre os serviços.
+    /// O controle do mesmo nó tem prioridade sobre os serviços.
     pub(super) fn yield_to_control(&self) {
         for lane in self.lanes.values() {
             *lane.tunnel.control.lock().unwrap() = self.peers.get(&lane.node.node).map(|peer| peer.links.clone());
@@ -107,7 +117,7 @@ impl Hub {
 
     /// Cada celular por cabo passa a chegar aqui, mesmo sem acordo de controle.
     pub(super) fn open_cables(&self, devices: &[Device]) {
-        if self.lanes.is_empty() {
+        if !self.serves_phones() {
             return;
         }
         for device in devices.iter().filter(|device| !self.devices.contains(device)) {

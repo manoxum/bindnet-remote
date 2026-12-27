@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tokio::sync::Notify;
 
-use super::health::{CONTROL, Health, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
+use super::health::{COMPUTERS, CONTROL, Health, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
 use super::meter::{Meter, Rate};
 use super::queue::Queue;
 mod send;
@@ -48,6 +48,10 @@ impl Link {
         Link::with(SERVICES, medium, path, remote, dialed, false)
     }
 
+    pub fn for_computers(medium: Medium, path: String, remote: String, dialed: bool) -> Arc<Link> {
+        Link::with(COMPUTERS, medium, path, remote, dialed, false)
+    }
+
     /// O mesmo caminho de um canal TCP, por UDP.
     pub fn over_udp(tcp: &Link) -> Arc<Link> {
         Link::with(CONTROL, tcp.medium.clone(), format!("{}|udp", tcp.path), tcp.remote.clone(), tcp.dialed, true)
@@ -72,7 +76,7 @@ impl Link {
 
     /// Só leva serviços.
     pub fn services(&self) -> bool {
-        self.health.rhythm.dead == SERVICES.dead
+        self.health.rhythm.dead != CONTROL.dead
     }
 
     /// Tempo de ida e volta suavizado.

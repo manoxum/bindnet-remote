@@ -1,9 +1,11 @@
 //! Ligações a serviços (HTTPS: serviços, ficheiros, VPN) levadas por todos os canais até outro
 //! nó. Cada byte tem lugar e fica guardado até ser confirmado: se um canal cai, o que faltava
 //! segue por outro e a ligação continua, sem quem a usa dar por isso. Ver docs/SoT/remote-control.md.
+pub mod entrance;
 mod flows;
 mod hello;
 mod incoming;
+mod open;
 mod outgoing;
 mod pump;
 mod relay;
