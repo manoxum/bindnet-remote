@@ -1,36 +1,96 @@
+//! Uma rede de papel: um router com fila à frente de um percurso, ao pacote e sem relógio.
+use std::collections::VecDeque;
+use std::time::Duration;
+
 use super::*;
 
-#[derive(Clone)]
-struct Says(Arc<std::sync::atomic::AtomicU64>);
+const MTU: u64 = 1200;
 
-impl Controller for Says {
-    fn on_congestion_event(&mut self, _: Instant, _: Instant, _: bool, _: u64) {}
-    fn on_mtu_update(&mut self, _: u16) {}
-    fn window(&self) -> u64 {
-        self.0.load(std::sync::atomic::Ordering::Relaxed)
+struct Path {
+    mbps: f64,
+    /// Ida e volta com a rede vazia.
+    rtt: Duration,
+    /// Cada quantos pacotes se perde um.
+    drops: Option<u64>,
+    /// Demora a mais em cada confirmação, ao acaso até isto.
+    jitter: Duration,
+    /// Fila de outro aparelho, a partir deste instante.
+    other: Option<(Duration, Duration)>,
+}
+
+const FREE: Path = Path { mbps: 40.0, rtt: Duration::from_millis(20), drops: None, jitter: Duration::ZERO, other: None };
+
+struct Seen {
+    /// O que passou, em Mbit/s, e a fila que cada pacote encontrou no router, por ordem.
+    mbps: f64,
+    queues: Vec<Duration>,
+}
+
+impl Seen {
+    fn p95(&mut self) -> Duration {
+        self.queues.sort();
+        self.queues[self.queues.len() * 95 / 100]
     }
-    fn clone_box(&self) -> Box<dyn Controller> {
-        Box::new(self.clone())
+}
+
+/// Vinte segundos; conta-se só a segunda metade.
+fn drive(path: Path) -> Seen {
+    let (start, step) = (Instant::now(), Duration::from_micros(100));
+    let (mut light, mut flying, mut in_flight) = (Light::new(start, MTU as u16), VecDeque::<(Instant, Instant, bool)>::new(), 0);
+    let (mut free, mut usual, mut tokens) = (start, path.rtt, 10.0 * MTU as f64);
+    let (mut number, mut dice, mut passed, mut queues, mut last) = (0u64, 7u64, 0u64, vec![], start);
+    for tick in 0..200_000u32 {
+        let (now, half) = (start + step * tick, tick >= 100_000);
+        while flying.front().is_some_and(|(at, ..)| *at <= now) {
+            let (_, sent, lost) = flying.pop_front().unwrap();
+            in_flight -= MTU;
+            if lost {
+                light.on_congestion_event(now, sent, false, MTU);
+                continue;
+            }
+            usual = (usual * 7 + (now - sent)) / 8;
+            passed += if half { MTU } else { 0 };
+            light.acked(now, sent, MTU, usual);
+            light.ended(now, in_flight);
+        }
+        // O compasso da biblioteca: uma janela e um quarto por ida e volta.
+        tokens = (tokens + light.window() as f64 * 1.25 * step.as_secs_f64() / usual.as_secs_f64()).min(10.0 * MTU as f64);
+        while tokens >= MTU as f64 && in_flight + MTU < light.window() {
+            (number, tokens, in_flight) = (number + 1, tokens - MTU as f64, in_flight + MTU);
+            let other = path.other.filter(|(from, _)| now - start >= *from).map_or(Duration::ZERO, |(_, queue)| queue);
+            let queue = free.saturating_duration_since(now) + other;
+            if half {
+                queues.push(queue);
+            }
+            free = free.max(now) + Duration::from_secs_f64(MTU as f64 * 8.0 / 1e6 / path.mbps);
+            dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            last = last.max(free + other + path.rtt + path.jitter.mul_f64((dice >> 40) as f64 / (1u64 << 24) as f64));
+            flying.push_back((last, now, path.drops.is_some_and(|every| number.is_multiple_of(every))));
+        }
     }
-    fn initial_window(&self) -> u64 {
-        0
-    }
-    fn into_any(self: Box<Self>) -> Box<dyn Any> {
-        self
+    Seen { mbps: passed as f64 * 8.0 / 1e6 / 10.0, queues }
+}
+
+#[test]
+fn a_full_network_keeps_a_short_queue() {
+    for (mbps, ms) in [(6.0, 20), (40.0, 20), (40.0, 160), (100.0, 4)] {
+        let mut seen = drive(Path { mbps, rtt: Duration::from_millis(ms), ..FREE });
+        println!("{mbps} Mbit/s, {ms} ms: passam {:.1}, fila p95 {:?}", seen.mbps, seen.p95());
+        assert!(seen.mbps > mbps * 0.8, "{mbps} {ms}: só passam {}", seen.mbps);
+        assert!(seen.p95() < Duration::from_millis(8), "{mbps} {ms}: fila de {:?}", seen.p95());
     }
 }
 
 #[test]
-fn a_probe_halves_the_window_and_a_lasting_drop_is_obeyed() {
-    let (window, start) = (Arc::new(std::sync::atomic::AtomicU64::new(100_000)), Instant::now());
-    let mut eased = Eased { inner: Box::new(Says(window.clone())), usual: 0, window: 0, mtu: 1200, low: None };
-    let mut at = |ms, bytes| {
-        window.store(bytes, std::sync::atomic::Ordering::Relaxed);
-        eased.on_sent(start + Duration::from_millis(ms), 0, 0);
-        eased.window()
-    };
-    assert_eq!((at(0, 100_000), at(10, 4_800), at(200, 4_800), at(210, 90_000)), (100_000, 50_000, 50_000, 90_000));
-    assert_eq!((at(300, 4_800), at(900, 4_800)), (45_000, 4_800));
-    // Uma rede que só leva isto não fica com mais.
-    assert_eq!((at(910, 9_000), at(920, 4_800)), (9_000, 4_800));
+fn losses_and_jitter_do_not_choke_it() {
+    let lossy = drive(Path { drops: Some(20), ..FREE });
+    assert!(lossy.mbps > 25.0, "com 5 % de perdas: {}", lossy.mbps);
+    let shaky = drive(Path { jitter: Duration::from_millis(9), ..FREE });
+    assert!(shaky.mbps > 20.0, "com variação: {}", shaky.mbps);
+}
+
+#[test]
+fn a_queue_made_by_someone_else_does_not_starve_it() {
+    let seen = drive(Path { other: Some((Duration::from_secs(5), Duration::from_millis(60))), ..FREE });
+    assert!(seen.mbps > 20.0, "ficou com {}", seen.mbps);
 }
