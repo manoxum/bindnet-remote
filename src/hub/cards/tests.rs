@@ -40,7 +40,17 @@ async fn join(deck: &mut Deck, kind: &'static str) -> (Reader, Writer) {
     let (near, far) = duplex(64 << 10);
     let (dialed, accepted) = tokio::join!(conn::dial(Box::new(near), NETWORK, &secret), conn::accept(Box::new(far), |_| Some(theirs.clone())));
     let (reader, writer, ..) = accepted.unwrap();
-    let new = Connected { node: secret.id, reader, writer, medium: Medium { kind, name: kind.into() }, path: "p".into(), remote: "r".into(), dialed: false };
+    let new = Connected {
+        node: secret.id,
+        reader,
+        writer,
+        medium: Medium { kind, name: kind.into() },
+        path: "p".into(),
+        remote: "r".into(),
+        dialed: false,
+        ends: None,
+        flows: None,
+    };
     assert!(deck.join(new, &Greeting::default()).is_none(), "o canal é deste aparelho");
     dialed.unwrap()
 }
