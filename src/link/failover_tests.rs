@@ -4,7 +4,7 @@ use std::time::Duration;
 use tokio::time::advance;
 
 use super::{Link, Medium, Session, Set};
-use crate::wire::frames::MOTION;
+use crate::wire::frames::{AUDIO, MOTION};
 
 fn link(name: &str) -> Arc<Link> {
     let medium = Medium { kind: "network", name: name.into() };
@@ -45,4 +45,20 @@ async fn bluetooth_carries_files_only_as_a_last_resort() {
     assert!(routes.len() == 1 && routes[0].shared && Arc::ptr_eq(&routes[0].link, &cable));
     cable.close();
     assert!(Arc::ptr_eq(&set.spare(None)[0].link, &radio));
+}
+
+#[tokio::test(start_paused = true)]
+async fn services_give_way_to_sound_on_its_own() {
+    let set = Set::new(true);
+    let direct = Link::new(Medium { kind: "p2p", name: "Internet direta".into() }, "p2p".into(), "p".into(), true);
+    set.add(direct.clone());
+    assert_eq!(set.taken_or_playing(), None, "parado, os serviços podem usar tudo");
+    direct.send_media(AUDIO, vec![0; 100], 1 << 20);
+    // Sem imagem nem gestos, só os serviços reparam no som.
+    assert_eq!(set.taken(), None);
+    let taken = set.taken_or_playing();
+    let routes = set.spare(taken.as_deref());
+    assert!(routes.len() == 1 && routes[0].shared, "a mesma ligação, com folga para o som");
+    advance(Duration::from_secs(4)).await;
+    assert_eq!(set.taken_or_playing(), None, "calado o som, voltam a ter tudo");
 }

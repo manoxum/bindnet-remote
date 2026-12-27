@@ -13,6 +13,7 @@ use crate::wire::frames::TUNNEL_DATA;
 const TICK: Duration = Duration::from_millis(2);
 /// Só confirmações por chegar: basta para notar um canal caído.
 const WATCH: Duration = Duration::from_millis(50);
+/// Com ligações abertas e nada por enviar, quanto se demora no máximo a olhar para os canais.
 const IDLE: Duration = Duration::from_millis(500);
 /// Num canal vivo a confirmação pode ter vindo por outro que caiu.
 const RESEND: Duration = Duration::from_secs(6);

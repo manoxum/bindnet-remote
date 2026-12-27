@@ -32,7 +32,7 @@ src/input/       capturar e injetar rato e teclado; grelha de ecrãs
 src/screen/      imagem e som: codificar, enviar e mostrar
 src/clipboard/   área de transferência
 src/bulk/        ficheiros em blocos confirmados
-src/tunnel/      serviços do celular por todos os canais ao mesmo tempo
+src/tunnel/      serviços do celular e entre computadores, por cima dos canais
 src/phone/       celular controlado por adb
 apple/           nomes das bibliotecas do macOS, para ligar sem o SDK
 ```
