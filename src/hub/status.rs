@@ -24,9 +24,11 @@ impl Hub {
             problem: problems.into_iter().filter(|text| !text.is_empty()).cloned().collect::<Vec<_>>().join(" "),
             adb_devices: self.devices.clone(),
             screens: self.monitors.clone(),
-            nodes: self.peers.iter().map(|(id, peer)| (id.clone(), status_of(peer, target.as_ref() == Some(id)))).collect(),
+            nodes: self.peers.iter().map(|(id, peer)| (id.clone(), status_of(peer, target.as_ref() == Some(id), self.speaks_to(id)))).collect(),
             services: self.lanes.values().map(Lane::describe).collect(),
             cables: interfaces::cables(),
+            outputs: self.sound.outputs().to_vec(),
+            sound_on: self.sound.on(),
         };
         if always || status != self.told || self.told_at.elapsed() > AT_LEAST {
             tell(&Tell::Status(&status));
@@ -39,10 +41,18 @@ pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
     let rate = link.rate();
     // Décimas chegam: evita um aviso por cada microssegundo.
     let latency_ms = link.measured().map(|rtt| (rtt.as_secs_f64() * 10000.0).round() / 10.0);
-    LinkStatus { name: link.medium.name.clone(), kind: link.medium.kind, latency_ms, usage, sent_kbps: rate.sent, received_kbps: rate.received, best_kbps: rate.best }
+    LinkStatus {
+        name: link.medium.name.clone(),
+        kind: link.medium.kind,
+        latency_ms,
+        usage,
+        sent_kbps: rate.sent,
+        received_kbps: rate.received,
+        best_kbps: rate.best,
+    }
 }
 
-fn status_of(peer: &Peer, driving: bool) -> NodeStatus {
+fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
     let (control, bulk) = (peer.links.of(Session::Control), peer.links.bulk());
     let display = peer.links.of(Session::Display).filter(|_| peer.is_projecting());
     let mut links: Vec<LinkStatus> = peer
@@ -84,5 +94,7 @@ fn status_of(peer: &Peer, driving: bool) -> NodeStatus {
         problem: problem.into(),
         links,
         screens: peer.greeting.as_ref().map(|greeting| greeting.screens.clone()).unwrap_or_default(),
+        speaker: peer.can_speak(),
+        speaking,
     }
 }

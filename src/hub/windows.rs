@@ -20,7 +20,7 @@ impl Hub {
             return;
         };
         peer.offered = true;
-        peer.unsent = !peer.connected();
+        peer.unsent = !peer.connected() || peer.out_of_sight();
         if !peer.unsent {
             peer.links.send(SHOW_MONITOR, vec![]);
         }

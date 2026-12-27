@@ -1,4 +1,3 @@
-
 use super::{Event, Hub, Peer};
 use crate::link::{Link, Media, Rules};
 use crate::net::{Connected, interfaces};
@@ -78,7 +77,8 @@ impl Hub {
         peer.links.respect(Rules { control: Media::theirs(&greeting.control_media), display: Media::theirs(&greeting.display_media) });
         peer.greeting = Some(greeting);
         peer.find();
-        if std::mem::take(&mut peer.unsent) {
+        if peer.unsent && !peer.out_of_sight() {
+            peer.unsent = false;
             peer.links.send(SHOW_MONITOR, vec![]);
         }
         self.arrange();
@@ -107,5 +107,6 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         screens: if monitors.len() > 1 { monitors.to_vec() } else { vec![] },
         control_media: peer.node.rules().control.names(),
         display_media: peer.node.rules().display.names(),
+        speaker: peer.node.uses_mine(),
     }
 }

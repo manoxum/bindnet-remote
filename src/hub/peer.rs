@@ -15,6 +15,7 @@ use crate::link::{Session, Set};
 use crate::net::dialer::{self, Places};
 use crate::phone::Phone;
 use crate::screen::viewer;
+use crate::sound::Player;
 use crate::wire::messages::Greeting;
 
 /// Sem gestos durante este tempo, quem não anunciou a entrada deixou de controlar.
@@ -59,9 +60,13 @@ pub struct Peer {
     pub showing: Option<Task>,
     /// O que se lhe mostra é um monitor extra: enquanto for, a borda não o controla.
     pub monitor: bool,
+    /// Como monitor extra, pediu também o som.
+    pub hears: bool,
     /// Janela aberta aqui com o ecrã dele.
     pub window: Option<(u64, viewer::Screen)>,
     pub recording: Option<Task>,
+    /// Toca aqui o som dele.
+    pub player: Player,
     pub clipboard: String,
     pub asked_clipboard: Option<Instant>,
     pub greeted: Vec<u8>,
@@ -95,8 +100,10 @@ impl Peer {
             unsent: false,
             showing: None,
             monitor: false,
+            hears: false,
             window: None,
             recording: None,
+            player: Player::default(),
             clipboard: String::new(),
             asked_clipboard: None,
             greeted: vec![],
@@ -145,6 +152,16 @@ impl Peer {
         (width > 0 && height > 0).then(|| (width.into(), height.into()))
     }
 
+    /// Um celular ligado só para o som, com o app fora do ecrã: não tem onde mostrar nada.
+    pub fn out_of_sight(&self) -> bool {
+        self.node.mobile && self.greeting.as_ref().is_some_and(|greeting| greeting.width == 0)
+    }
+
+    /// Disse que toca o som deste computador.
+    pub fn can_speak(&self) -> bool {
+        self.greeting.as_ref().is_some_and(|greeting| greeting.speaker)
+    }
+
     pub fn is_my_monitor(&self) -> bool {
         self.monitor && self.showing.is_some()
     }
@@ -155,7 +172,7 @@ impl Peer {
 
     /// Um é agora monitor do outro. Sem ligação já não conta, mesmo com o monitor guardado.
     pub fn is_projecting(&self) -> bool {
-        let shows_his = self.node.display == "receive" || self.node.display == "both";
+        let shows_his = self.node.uses_mine();
         self.connected() && (self.monitor && self.showing.is_some() || shows_his && self.window.is_some())
     }
 

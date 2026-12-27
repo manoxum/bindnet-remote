@@ -9,6 +9,7 @@ mod permit;
 mod phones;
 mod pilot;
 mod screens;
+mod sound;
 mod start;
 mod status;
 #[cfg(test)]
@@ -62,6 +63,7 @@ pub struct Hub {
     /// O sistema já deixa que controlem este computador.
     ready: bool,
     bluetooth: String,
+    sound: sound::Sound,
     problems: Problems,
     told: Status,
     told_at: Instant,
@@ -87,6 +89,7 @@ impl Hub {
     pub fn configure(&mut self, config: Config) {
         self.name = config.name;
         self.cells = config.screens;
+        self.sound.choose(config.sound);
         let kept = |id: &str, key: &str| config.nodes.iter().any(|node| node.id == id && node.key == key);
         let gone: Vec<String> = self.peers.iter().filter(|(id, peer)| !kept(id, &peer.node.key)).map(|(id, _)| id.clone()).collect();
         for id in gone {
@@ -139,6 +142,7 @@ impl Hub {
     fn arrange(&mut self) {
         self.attach_phones();
         self.greet();
+        self.place_sound();
         self.wish_host();
         // Uma pergunta do sistema de cada vez: a de captar espera pela de ser controlado.
         let asking = self.wanted.borrow().is_some() && !self.ready && self.problems.host.is_empty();

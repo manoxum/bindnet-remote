@@ -28,6 +28,8 @@ pub const AUDIO: u8 = 44;
 pub const POINTER: u8 = 45;
 /// O computador principal pede ao outro nó que se torne um monitor extra dele.
 pub const SHOW_MONITOR: u8 = 46;
+/// Som para tocar no outro nó sem projetar nada (igual a AUDIO).
+pub const SPEAKER: u8 = 47;
 /// Ligações a serviços levadas pelos canais (ver tunnel/).
 pub const TUNNEL_DATA: u8 = 50;
 pub const TUNNEL_ACK: u8 = 51;

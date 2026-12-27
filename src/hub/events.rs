@@ -32,6 +32,8 @@ pub enum Event {
         screen: Screen,
     },
     Viewer(viewer::Event),
+    /// As saídas de som deste computador, lidas de novo.
+    Outputs(crate::sound::Found),
     /// Texto copiado neste computador, para um nó.
     Copied {
         node: String,
@@ -103,6 +105,10 @@ impl Hub {
                 self.arrange();
             }
             Event::Viewer(event) => self.window(event),
+            Event::Outputs(found) => {
+                self.sound.found(found);
+                self.tell(false);
+            }
             Event::Copied { node, text } => self.offer_clipboard(&node, text),
         }
     }

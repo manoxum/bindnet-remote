@@ -10,6 +10,7 @@ mod link;
 mod net;
 mod phone;
 mod screen;
+mod sound;
 mod tunnel;
 mod wire;
 
