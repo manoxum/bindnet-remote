@@ -86,13 +86,18 @@ async fn accept(stream: TcpStream, secrets: Secrets) -> Result<Connected> {
 /// frente. A marca põe os pacotes na fila de voz do Wi-Fi.
 pub fn tune(stream: &TcpStream) {
     let _ = stream.set_nodelay(true);
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
+        #[cfg(target_os = "linux")]
+        use libc::TCP_NOTSENT_LOWAT;
         use std::os::fd::AsRawFd;
+        // A libc ainda não a traz para o macOS (netinet/tcp.h).
+        #[cfg(target_os = "macos")]
+        const TCP_NOTSENT_LOWAT: libc::c_int = 0x201;
         let set = |level, name, value: libc::c_int| unsafe {
             libc::setsockopt(stream.as_raw_fd(), level, name, (&raw const value).cast(), size_of_val(&value) as _);
         };
-        set(libc::IPPROTO_TCP, libc::TCP_NOTSENT_LOWAT, 16 << 10);
+        set(libc::IPPROTO_TCP, TCP_NOTSENT_LOWAT, 16 << 10);
         set(libc::IPPROTO_IP, libc::IP_TOS, 0xB8);
     }
 }

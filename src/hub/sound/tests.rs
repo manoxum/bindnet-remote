@@ -24,6 +24,8 @@ fn remembers_the_output_used_before() {
     assert!(!sound.reaches("n1") && sound.reaches("n2"));
 }
 
+/// Só há placa «Bindnet» no Linux.
+#[cfg(target_os = "linux")]
 #[test]
 fn plays_here_only_while_nobody_else_can() {
     let output = |id: &str| Output { id: id.into(), name: id.into() };

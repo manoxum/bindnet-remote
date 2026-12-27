@@ -1,9 +1,20 @@
 //! O som deste computador nos outros nós e o deles aqui.
 mod aside;
 mod card;
+#[cfg(not(target_os = "macos"))]
+mod encode;
 pub mod group;
+#[cfg(any(target_os = "macos", test))]
+mod mac;
 pub mod outputs;
 mod player;
+#[cfg(not(target_os = "macos"))]
+mod rtp;
+#[cfg(not(target_os = "macos"))]
+mod system;
+
+/// Som à espera de sair: mais do que isto já se ouvia fora do tempo.
+const BACKLOG: usize = 256 << 10;
 
 pub use aside::aside;
 pub use card::{Card, hear, name_of};

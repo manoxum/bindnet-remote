@@ -1,0 +1,73 @@
+//! Os gestos que chegam para este computador, por ordem.
+use std::sync::Arc;
+
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+
+use super::{Act, Host, Input};
+
+/// Tira o próximo gesto, juntando os movimentos e o texto que já estejam à espera.
+pub async fn next_act(acts: &mut UnboundedReceiver<Act>, spare: &mut Option<Act>) -> Option<Act> {
+    let mut act = match spare.take() {
+        Some(act) => act,
+        None => acts.recv().await?,
+    };
+    while let Act::Motion(..) | Act::Point(..) | Act::Text(_) = act {
+        match (&mut act, acts.try_recv()) {
+            (Act::Motion(x, y), Ok(Act::Motion(dx, dy))) => (*x, *y) = (*x + dx, *y + dy),
+            (Act::Point(x, y), Ok(Act::Point(nx, ny))) => (*x, *y) = (nx, ny),
+            (Act::Text(text), Ok(Act::Text(more))) => text.push_str(&more),
+            (_, Ok(other)) => {
+                *spare = Some(other);
+                break;
+            }
+            _ => break,
+        }
+    }
+    Some(act)
+}
+
+/// Injeta neste computador, por ordem. Um gesto falhado não para os seguintes.
+pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, problems: UnboundedSender<Input>) {
+    let (mut spare, mut failing) = (None, false);
+    #[cfg(target_os = "macos")]
+    let _watching = tokio::spawn(host.clone().watch(problems.clone()));
+    #[cfg(not(target_os = "linux"))]
+    let mut repeat = super::repeat::Repeat::default();
+    loop {
+        #[cfg(target_os = "linux")]
+        let next = next_act(&mut acts, &mut spare).await;
+        // Os gestos à espera passam à frente das repetições.
+        #[cfg(not(target_os = "linux"))]
+        let next = tokio::select! {
+            biased;
+            act = next_act(&mut acts, &mut spare) => act.inspect(|act| repeat.see(act)),
+            act = repeat.next() => Some(act),
+        };
+        let Some(act) = next else { return };
+        let result = host.act(act).await;
+        if result.is_err() != failing {
+            failing = !failing;
+            let text = result.err().map(|problem| format!("Não é possível usar o rato e o teclado deste computador: {problem:#}"));
+            let _ = problems.send(Input::Problem(text.unwrap_or_default()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn late_motions_merge_but_clicks_stay_in_order() {
+        let (send, mut acts) = tokio::sync::mpsc::unbounded_channel();
+        for act in [Act::Motion(1.0, 1.0), Act::Motion(2.0, 0.0), Act::Button(272, true), Act::Motion(1.0, 0.0)] {
+            send.send(act).unwrap();
+        }
+        drop(send);
+        let (mut spare, mut seen) = (None, vec![]);
+        while let Some(act) = next_act(&mut acts, &mut spare).await {
+            seen.push(act);
+        }
+        assert_eq!(seen, [Act::Motion(3.0, 1.0), Act::Button(272, true), Act::Motion(1.0, 0.0)]);
+    }
+}

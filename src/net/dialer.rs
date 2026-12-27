@@ -97,6 +97,8 @@ async fn dial(address: SocketAddr, through: Through, secret: &Secret) -> Result<
         // Duas placas na mesma rede: sem isto o sistema usava sempre a mesma.
         #[cfg(target_os = "linux")]
         let _ = socket.bind_device(Some(_name.as_bytes()));
+        #[cfg(target_os = "macos")]
+        interfaces::use_only(&socket, _name, local.is_ipv4());
         if local.is_ipv4() {
             socket.bind(&SocketAddr::new(*local, 0).into())?;
         }

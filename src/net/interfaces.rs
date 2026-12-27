@@ -5,12 +5,29 @@ use if_addrs::{IfAddr, Interface};
 use crate::ipc::Cable;
 use crate::link::Medium;
 
+#[cfg(any(target_os = "macos", test))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::{medium_of, use_only};
+
 /// Redes de contentores, máquinas virtuais e túneis: nunca levam a outro nó por perto.
+#[cfg(not(target_os = "macos"))]
 const VIRTUAL: [&str; 11] = ["bn-", "docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "tun", "tap", "wg", "mob"];
+
+#[cfg(target_os = "macos")]
+fn virtual_name(name: &str) -> bool {
+    mac::is_virtual(name)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn virtual_name(name: &str) -> bool {
+    VIRTUAL.iter().any(|prefix| name.starts_with(prefix))
+}
 
 pub fn physical() -> Vec<Interface> {
     let all = if_addrs::get_if_addrs().unwrap_or_default();
-    all.into_iter().filter(|i| !i.is_loopback() && !VIRTUAL.iter().any(|prefix| i.name.starts_with(prefix))).collect()
+    all.into_iter().filter(|i| !i.is_loopback() && !virtual_name(&i.name)).collect()
 }
 
 fn link_local(ip: &IpAddr) -> bool {
@@ -89,7 +106,7 @@ pub fn medium_of(name: &str) -> Medium {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
 pub fn medium_of(name: &str) -> Medium {
     let lower = name.to_lowercase();
     let usb = ["usb", "thunderbolt", "rndis", "ncm"].iter().any(|word| lower.contains(word));

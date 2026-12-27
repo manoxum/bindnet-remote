@@ -49,6 +49,7 @@ impl Span {
 
 /// Onde o monitor extra deve ficar.
 #[derive(Default, Clone)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub struct Wanted {
     pub side: Option<Side>,
     /// (0, 0) = sem célula: vale o lado.
