@@ -34,7 +34,12 @@ pub async fn keep(secret: Secret, places: Arc<Mutex<Places>>, links: Arc<Set>, c
             (places.hosts.clone(), places.bluetooth.clone())
         };
         let mut attempts = tokio::task::JoinSet::new();
+        let media = links.agreed().either();
         for (address, through) in routes(&hosts) {
+            let kind = through.as_ref().map_or("network", |(name, _)| interfaces::medium_of(name).kind);
+            if !media.has(kind) {
+                continue;
+            }
             let known = through.as_ref().map(|(_, local)| path(&local.to_string(), &address.ip().to_string()));
             let used = links.links().iter().any(|link| known.as_ref().map_or(link.remote == address.ip().to_string(), |known| link.path == *known));
             if !used {
@@ -47,7 +52,7 @@ pub async fn keep(secret: Secret, places: Arc<Mutex<Places>>, links: Arc<Set>, c
             }
         }
         while radio.try_join_next().is_some() {}
-        if radio.is_empty() && !bluetooth.is_empty() && !links.links().iter().any(|link| link.medium.kind == "bluetooth") {
+        if radio.is_empty() && media.has("bluetooth") && !bluetooth.is_empty() && !links.links().iter().any(|link| link.medium.kind == "bluetooth") {
             let (secret, connected) = (secret.clone(), connected.clone());
             radio.spawn(async move {
                 if let Ok(link) = dial_bluetooth(bluetooth, &secret).await {

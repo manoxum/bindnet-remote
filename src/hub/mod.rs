@@ -5,6 +5,7 @@ mod guest;
 mod lanes;
 mod links;
 mod peer;
+mod permit;
 mod phones;
 mod pilot;
 mod screens;
@@ -46,6 +47,8 @@ pub struct Hub {
     acts: UnboundedSender<Act>,
     /// Que sessão do sistema deve estar aberta: `Some(com ecrã)`.
     wanted: watch::Sender<Option<bool>>,
+    /// Quando esteve cá pela última vez alguém que o pode usar.
+    guest_at: Option<Instant>,
     pilot: Pilot,
     viewer: Viewer,
     devices: Vec<Device>,
@@ -145,6 +148,7 @@ impl Hub {
 
     pub fn tick(&mut self) {
         self.greet();
+        self.wish_host();
         self.pilot.suspend(self.peers.values().any(Peer::is_controlling_me));
         self.tell(false);
     }

@@ -15,6 +15,11 @@ pub struct Greeting {
     /// Os monitores, quando são mais do que um: cada um pode ter a sua célula.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub screens: Vec<Monitor>,
+    /// Meios por onde aceita cada sessão; vazio = não o diz, aceita todos.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub control_media: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub display_media: Vec<String>,
 }
 
 /// Um monitor, físico ou virtual, em píxeis lógicos do ambiente de trabalho.

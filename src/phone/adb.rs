@@ -65,13 +65,19 @@ async fn follow(adb: &mut Child, devices: &UnboundedSender<Vec<Device>>) -> Resu
     }
 }
 
-/// Só os autorizados: «série  device usb:… model:T774H …».
+/// O adb também liga por Wi-Fi («192.168.1.5:5555», «adb-…._adb-tls-connect._tcp»). Isso é rede, não
+/// é cabo: tratado como tal, furava a regra de só aceitar USB e dava voltas a mais.
+fn is_cable(serial: &str) -> bool {
+    !serial.contains(':') && !serial.contains("._adb")
+}
+
+/// Só os autorizados e por cabo: «série  device usb:… model:T774H …».
 fn parse(list: &str) -> Vec<Device> {
     let line = |line: &str| {
         let mut words = line.split_whitespace();
         let (serial, state) = (words.next()?, words.next()?);
         let model = words.find_map(|word| word.strip_prefix("model:")).unwrap_or(serial).replace('_', " ");
-        (state == "device").then(|| Device { serial: serial.into(), model })
+        (state == "device" && is_cable(serial)).then(|| Device { serial: serial.into(), model })
     };
     list.lines().filter_map(line).collect()
 }
@@ -108,7 +114,7 @@ mod tests {
 
     #[test]
     fn reads_what_adb_says() {
-        let list = "a6f63b0                device usb:3-4 product:T774H model:T774H device:Richland transport_id:1\nx unauthorized usb:1\n";
+        let list = "a6f63b0                device usb:3-4 product:T774H model:T774H device:Richland transport_id:1\nx unauthorized usb:1\n192.168.1.5:5555 device product:T774H model:T774H\nadb-a6f63b0-x._adb-tls-connect._tcp device model:T774H\n";
         assert_eq!(parse(list), [Device { serial: "a6f63b0".into(), model: "T774H".into() }]);
         assert_eq!(parse_screen("Physical size: 1080x2400\nmCurrentRotation=ROTATION_90\n"), Some((1080, 2400, 1)));
         assert_eq!(parse_screen("Physical size: 1080x2400\nOverride size: 720x1600\nmCurrentRotation=0"), Some((720, 1600, 0)));

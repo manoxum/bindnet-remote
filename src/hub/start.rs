@@ -7,7 +7,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use super::{Event, Hub, Problems, System, events, links};
+use super::{Event, Hub, Problems, System, events, permit};
 use crate::input::{self, Grab, Host, Input};
 use crate::ipc::{Config, Status};
 use crate::net::listener::{self, Secrets};
@@ -25,7 +25,7 @@ impl Hub {
         // Os eventos do sistema não podem mudar de fio.
         tokio::task::spawn_local(input::capture(requests, events::forward(&events, Event::Input)));
         let (wanted, wishes) = watch::channel(None);
-        tokio::spawn(links::keep_host_open(host.clone(), wishes, events.clone()));
+        tokio::spawn(permit::keep_host_open(host.clone(), wishes, events.clone()));
         let viewer = Viewer::start(events::forward(&events, Event::Viewer), open_window).await?;
         let mut hub = Hub::assemble(&first, events, System { host, acts, grab, wanted }, viewer);
         hub.size = input::screen_size().await.unwrap_or_default();
@@ -46,6 +46,7 @@ impl Hub {
             host: system.host,
             acts: system.acts,
             wanted: system.wanted,
+            guest_at: None,
             pilot: Pilot::new(system.grab),
             viewer,
             devices: vec![],

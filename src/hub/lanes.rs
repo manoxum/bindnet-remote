@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use super::Hub;
 use super::peer::Task;
-use crate::ipc::TunnelNode;
-use crate::link::Link;
+use super::status::describe;
+use crate::ipc::{LinkStatus, TunnelNode};
+use crate::link::{Link, Media, Rules};
 use crate::net::{Connected, interfaces};
 use crate::phone::{Device, adb};
 use crate::tunnel::Tunnel;
@@ -21,6 +22,14 @@ pub struct Lane {
     _pump: Task,
 }
 
+impl Lane {
+    /// O nó e os canais que tem abertos.
+    pub(super) fn describe(&self) -> (String, Vec<LinkStatus>) {
+        let busy = |link: &Link| if (link.rate().sent, link.rate().received) == (0, 0) { "idle" } else { "services" };
+        (self.node.node.clone(), self.tunnel.links.links().iter().map(|link| describe(link, busy(link))).collect())
+    }
+}
+
 impl Drop for Lane {
     fn drop(&mut self) {
         self.tunnel.links.close();
@@ -34,6 +43,7 @@ impl Hub {
         for node in nodes.into_iter().filter(|node| node.secret().is_some()) {
             self.lanes.entry(node.id.clone()).or_insert_with(|| {
                 let tunnel = Tunnel::new(node.issuer, SERVICES);
+                tunnel.links.accept(Rules::only(Media::theirs(&node.media)));
                 Lane { _pump: Task::spawn(tunnel.clone().pump()), tunnel, node }
             });
         }

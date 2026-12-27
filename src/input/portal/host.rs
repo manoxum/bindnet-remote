@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use ashpd::desktop::remote_desktop::{Axis, KeyState};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 use super::Extension;
 use super::capture::explain;
@@ -19,7 +19,8 @@ use crate::input::{Act, Source, keys};
 /// quem a possa usar.
 pub struct Host {
     pub(super) dir: PathBuf,
-    now: Mutex<Option<(bool, Arc<Desktop>)>>,
+    /// Nunca se espera pelo sistema com isto preso: a imagem e o rato dependem dele.
+    now: watch::Sender<Option<(bool, Arc<Desktop>)>>,
     pub(super) monitors: Mutex<HashMap<String, Arc<Extension>>>,
 }
 
@@ -28,10 +29,12 @@ fn state(down: bool) -> KeyState {
 }
 
 const PASTED: Duration = Duration::from_millis(150);
+/// O portal pode não responder a um fecho; ninguém fica à espera disso.
+const CLOSING: Duration = Duration::from_secs(10);
 
 impl Host {
     pub fn new(dir: PathBuf) -> Host {
-        Host { dir, now: Mutex::new(None), monitors: Mutex::default() }
+        Host { dir, now: watch::channel(None).0, monitors: Mutex::default() }
     }
 
     /// A pessoa já autorizou antes: abrir não volta a perguntar.
@@ -40,30 +43,34 @@ impl Host {
     }
 
     pub async fn open(&self, screen: bool) -> Result<()> {
-        let mut now = self.now.lock().await;
-        if now.as_ref().is_some_and(|(with_screen, _)| *with_screen == screen) {
+        if self.now.borrow().as_ref().is_some_and(|(with_screen, _)| *with_screen == screen) {
             return Ok(());
         }
-        *now = None;
+        self.close();
         let desktop = Desktop::open(&self.dir, screen).await.map_err(|problem| anyhow::anyhow!(explain(&problem)))?;
-        *now = Some((screen, Arc::new(desktop)));
+        self.now.send_replace(Some((screen, Arc::new(desktop))));
         Ok(())
     }
 
-    pub async fn close(&self) {
-        if let Some((_, desktop)) = self.now.lock().await.take() {
-            let _ = desktop.session.close().await;
+    pub fn close(&self) {
+        if let Some((_, desktop)) = self.now.send_replace(None) {
+            tokio::spawn(async move { tokio::time::timeout(CLOSING, desktop.session.close()).await.is_ok() });
         }
     }
 
-    async fn desktop(&self) -> Result<Arc<Desktop>> {
-        let now = self.now.lock().await;
-        Ok(now.as_ref().context("a permissão do sistema ainda não foi dada")?.1.clone())
+    fn desktop(&self) -> Result<Arc<Desktop>> {
+        Ok(self.now.borrow().as_ref().context("a permissão do sistema ainda não foi dada")?.1.clone())
+    }
+
+    /// Fica à espera de a sessão abrir, o que pode depender de uma resposta da pessoa.
+    pub async fn opened(&self) {
+        let _ = self.now.subscribe().wait_for(Option::is_some).await;
     }
 
     /// O ecrã partilhado, que o PipeWire entrega pela ligação `keep`.
     pub async fn screen(&self) -> Result<Source> {
-        let desktop = self.desktop().await?;
+        self.opened().await;
+        let desktop = self.desktop()?;
         let shared = desktop.shared.context("a partilha do ecrã não foi autorizada")?;
         // Num ecrã parado o PipeWire cala-se: repete-se a última imagem para quem chega.
         let element = format!("pipewiresrc fd=3 path={} do-timestamp=true keepalive-time=500", shared.node);
@@ -71,7 +78,7 @@ impl Host {
     }
 
     pub async fn act(&self, act: Act) -> Result<()> {
-        let desktop = self.desktop().await?;
+        let desktop = self.desktop()?;
         let (portal, session) = (&desktop.portal, &desktop.session);
         match act {
             Act::Motion(dx, dy) => portal.notify_pointer_motion(session, dx.into(), dy.into(), Default::default()).await?,
@@ -137,4 +144,20 @@ fn keysym(symbol: char) -> Option<i32> {
         _ if symbol.is_control() => return None,
         _ => 0x0100_0000 | symbol as i32,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Com a pergunta do sistema por responder, os gestos perdem-se em vez de ficarem em fila, e
+    /// a imagem espera sem prender mais nada.
+    #[tokio::test(start_paused = true)]
+    async fn an_unanswered_question_blocks_nobody() {
+        let host = Host::new("/nonexistent".into());
+        let wait = Duration::from_secs(1);
+        assert!(tokio::time::timeout(wait, host.screen()).await.is_err());
+        assert!(tokio::time::timeout(wait, host.act(Act::Motion(1.0, 1.0))).await.is_ok_and(|done| done.is_err()));
+        host.close();
+    }
 }

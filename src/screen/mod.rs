@@ -4,11 +4,13 @@ mod nal;
 mod pipeline;
 mod quality;
 mod recorder;
+mod sound;
 mod stream;
 pub mod viewer;
 
 #[cfg(target_os = "linux")]
 pub use pipeline::launch;
+pub use sound::Card;
 pub use stream::{show_phone, stream};
 
 use pipeline::share;
@@ -20,7 +22,6 @@ use tokio::sync::mpsc::UnboundedSender;
 pub enum Media {
     Info { width: u32, height: u32 },
     Video { key: bool, micros: u64, data: Vec<u8> },
-    Audio { micros: u64, data: Vec<u8> },
     Problem(String),
 }
 

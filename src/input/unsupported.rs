@@ -20,7 +20,7 @@ impl Host {
     pub async fn open(&self, _: bool) -> Result<()> {
         bail!(MISSING)
     }
-    pub async fn close(&self) {}
+    pub fn close(&self) {}
     pub async fn extension(&self, _: &str, _: crate::input::span::Wanted) -> anyhow::Result<std::sync::Arc<crate::input::Extension>> {
         crate::input::Extension::open(std::path::Path::new("")).await.map(std::sync::Arc::new)
     }

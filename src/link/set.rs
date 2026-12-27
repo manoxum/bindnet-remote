@@ -1,15 +1,12 @@
-use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use tokio::time::Instant;
 
 use super::Link;
+use super::media::{Rules, Session};
 use super::route::{self, Route};
-use crate::wire::frames::{self, BUTTON, ENTER, HELD, KEY, LEAVE, MOTION, POINTER, SCROLL, TEXT};
-
-/// Depois da última tecla ou movimento, o canal continua reservado este tempo.
-const BUSY: Duration = Duration::from_millis(1500);
+use super::state::State;
+use crate::wire::frames::{self, BUTTON, ENTER, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL, TEXT};
 
 /// Os canais até um nó e para que serve cada um.
 pub struct Set {
@@ -17,59 +14,41 @@ pub struct Set {
     state: Mutex<State>,
 }
 
-#[derive(Default)]
-struct State {
-    links: Vec<Arc<Link>>,
-    control: Option<Arc<Link>>,
-    held: BTreeSet<u16>,
-    last_use: Option<Instant>,
-    watching: bool,
-}
-
-impl State {
-    /// Canais vivos: primeiro os que respondem, do mais rápido para o mais lento.
-    fn sorted(&self) -> Vec<Arc<Link>> {
-        let mut alive: Vec<_> = self.links.iter().filter(|link| link.alive()).cloned().collect();
-        alive.sort_by_key(|link| (link.stale(), link.rtt()));
-        alive
-    }
-
-    /// Mantém o canal do controle, exceto se caiu, se ficou calado havendo outro, ou se
-    /// outro ganha com folga e não há nada premido (entre dois canais perdia-se a ordem das teclas).
-    fn choose(&mut self) -> Option<Arc<Link>> {
-        let best = self.sorted().into_iter().next();
-        if let (Some(current), Some(best)) = (&self.control, &best)
-            && current.alive()
-            && !(current.stale() && !best.stale())
-            && (!self.held.is_empty() || !clearly_faster(best.rtt(), current.rtt()))
-        {
-            return self.control.clone();
-        }
-        self.control = best;
-        if let Some(link) = &self.control {
-            link.send(HELD, frames::codes(self.held.iter().copied()));
-        }
-        self.control.clone()
-    }
-
-    fn busy(&self) -> bool {
-        self.watching || self.last_use.is_some_and(|at| at.elapsed() < BUSY)
-    }
-}
-
-fn clearly_faster(a: Duration, b: Duration) -> bool {
-    a + Duration::from_millis(1) <= b && a * 10 < b * 7
-}
-
 impl Set {
     pub fn new(issuer: bool) -> Arc<Set> {
         Arc::new(Set { issuer, state: Mutex::default() })
     }
 
-    /// Junta um canal. No mesmo caminho fica só um: os dois lados escolhem o que foi ligado
+    /// O que se aceita aqui; o que está aberto por outro meio fecha já.
+    pub fn accept(&self, mine: Rules) {
+        let mut state = self.state.lock().unwrap();
+        state.mine = mine;
+        state.links.iter().filter(|link| !mine.either().has(link.medium.kind)).for_each(|link| link.close());
+    }
+
+    /// O que o outro nó disse aceitar.
+    pub fn respect(&self, theirs: Rules) {
+        self.state.lock().unwrap().theirs = theirs;
+    }
+
+    /// Meios que os dois aceitam.
+    pub fn agreed(&self) -> Rules {
+        self.state.lock().unwrap().agreed()
+    }
+
+    /// Uma mensagem que chegou por este meio pode valer?
+    pub fn admits(&self, kind: u8, data: &[u8], medium: &str) -> bool {
+        let mine = self.state.lock().unwrap().mine;
+        Session::of(kind, data).map_or(mine.either(), |session| mine.of(session)).has(medium)
+    }
+
+    /// Junta um canal, se o meio dele se aceita aqui. No mesmo caminho fica só um: os dois lados escolhem o que foi ligado
     /// por quem emitiu o emparelhamento, para não fecharem ambos.
     pub fn add(&self, link: Arc<Link>) -> bool {
         let mut state = self.state.lock().unwrap();
+        if !state.mine.either().has(link.medium.kind) {
+            return false;
+        }
         state.links.retain(|other| other.alive());
         if let Some(at) = state.links.iter().position(|other| other.path == link.path) {
             let preferred = |link: &Link| link.dialed == self.issuer;
@@ -82,6 +61,7 @@ impl Set {
         true
     }
 
+    /// Os canais que servem a alguma das sessões, o melhor primeiro.
     pub fn links(&self) -> Vec<Arc<Link>> {
         self.state.lock().unwrap().sorted()
     }
@@ -90,10 +70,16 @@ impl Set {
         self.state.lock().unwrap().links.drain(..).for_each(|link| link.close());
     }
 
-    /// Envia pelo canal do controle; `false` se não há nenhum.
+    /// Envia pelo canal da sessão a que a mensagem pertence; `false` se não há nenhum.
     pub fn send(&self, kind: u8, data: Vec<u8>) -> bool {
         let mut state = self.state.lock().unwrap();
-        let Some(link) = state.choose() else { return false };
+        let link = match Session::of(kind, &data) {
+            Some(session) => state.choose(session),
+            // A apresentação passa sempre: é ela que diz ao outro o que se aceita.
+            None if kind == HELLO => state.alive().into_iter().next(),
+            None => state.choose(Session::Control).or_else(|| state.choose(Session::Display)),
+        };
+        let Some(link) = link else { return false };
         match kind {
             KEY | BUTTON => {
                 match frames::read_code(&data) {
@@ -121,8 +107,9 @@ impl Set {
         self.state.lock().unwrap().watching = on;
     }
 
-    pub fn control(&self) -> Option<Arc<Link>> {
-        self.state.lock().unwrap().choose()
+    /// Canal desta sessão agora.
+    pub fn of(&self, session: Session) -> Option<Arc<Link>> {
+        self.state.lock().unwrap().choose(session)
     }
 
     /// Por onde podem ir blocos de ficheiro, todos ao mesmo tempo, o melhor primeiro. Com o
@@ -135,7 +122,8 @@ impl Set {
     /// Meio que o controle ou a imagem está a usar agora.
     pub fn taken(&self) -> Option<String> {
         let mut state = self.state.lock().unwrap();
-        state.busy().then(|| state.choose()).flatten().map(|link| link.medium.name.clone())
+        let session = if state.watching { Session::Display } else { Session::Control };
+        state.busy().then(|| state.choose(session).or_else(|| state.choose(Session::Control))).flatten().map(|link| link.medium.name.clone())
     }
 
     /// Canais para dados pesados, a deixar livre o meio `taken`.

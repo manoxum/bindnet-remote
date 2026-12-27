@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::advance;
 
-use super::{Link, Medium, Set};
+use super::{Link, Medium, Session, Set};
 use crate::wire::frames::MOTION;
 
 fn link(name: &str) -> Arc<Link> {
@@ -16,7 +16,7 @@ async fn a_quiet_link_loses_its_turn_and_files_leave_the_control_medium() {
     let set = Set::new(true);
     let (cable, radio) = (link("cabo"), link("radio"));
     assert!(set.add(cable.clone()) && set.add(radio.clone()));
-    let control = set.control().unwrap();
+    let control = set.of(Session::Control).unwrap();
     let other = if Arc::ptr_eq(&control, &cable) { radio } else { cable };
     // Parado, os ficheiros usam os dois ao mesmo tempo.
     assert_eq!(set.bulk().len(), 2);
@@ -28,7 +28,7 @@ async fn a_quiet_link_loses_its_turn_and_files_leave_the_control_medium() {
     other.ask();
     advance(Duration::from_millis(600)).await;
     other.touch();
-    assert!(Arc::ptr_eq(&set.control().unwrap(), &other), "o canal calado perde a vez");
+    assert!(Arc::ptr_eq(&set.of(Session::Control).unwrap(), &other), "o canal calado perde a vez");
     assert!(control.alive(), "mas não se fecha logo");
 }
 

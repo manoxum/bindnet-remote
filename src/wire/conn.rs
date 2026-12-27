@@ -1,16 +1,15 @@
-//! Aperto de mão com chave partilhada e X25519 efémero; depois, AES-256-GCM por moldura.
+//! Aperto de mão com chave partilhada e X25519 efémero; depois seguem molduras cifradas (ver sealed.rs).
 use std::time::Duration;
 
-use aes_gcm::aead::{AeadInPlace, KeyInit};
-use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use anyhow::{Context, Result, bail, ensure};
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadHalf, WriteHalf};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::time::timeout;
-use x25519_dalek::{EphemeralSecret, PublicKey};
+use x25519_dalek::{PublicKey, StaticSecret};
 
-use super::frames::MAX_FRAME;
+use super::sealed;
+pub use super::sealed::{Reader, Writer};
 
 pub trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
@@ -25,7 +24,6 @@ const MAGIC: &[u8] = b"BNRC";
 const VERSION: u8 = 1;
 const SIGNED: usize = 4 + 3 + 16 + 32;
 const REQUEST: usize = SIGNED + 32;
-const TAG: usize = 16;
 const PATIENCE: Duration = Duration::from_secs(8);
 
 /// O que os dois lados sabem de um acordo de controle.
@@ -37,19 +35,6 @@ pub struct Secret {
     pub issuer: bool,
 }
 
-pub struct Reader {
-    raw: BufReader<ReadHalf<Raw>>,
-    cipher: Aes256Gcm,
-    count: u64,
-}
-
-pub struct Writer {
-    raw: WriteHalf<Raw>,
-    cipher: Aes256Gcm,
-    count: u64,
-    buffer: Vec<u8>,
-}
-
 fn mac(key: &[u8; 32], label: &str, parts: &[&[u8]]) -> Hmac<Sha256> {
     let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("HMAC aceita qualquer tamanho");
     mac.update(label.as_bytes());
@@ -57,30 +42,11 @@ fn mac(key: &[u8; 32], label: &str, parts: &[&[u8]]) -> Hmac<Sha256> {
     mac
 }
 
-fn ephemeral() -> Result<EphemeralSecret> {
-    // O sistema dá a aleatoriedade; sem ela não há ligação.
-    struct System;
-    impl aes_gcm::aead::rand_core::RngCore for System {
-        fn next_u32(&mut self) -> u32 {
-            let mut bytes = [0; 4];
-            self.fill_bytes(&mut bytes);
-            u32::from_ne_bytes(bytes)
-        }
-        fn next_u64(&mut self) -> u64 {
-            let mut bytes = [0; 8];
-            self.fill_bytes(&mut bytes);
-            u64::from_ne_bytes(bytes)
-        }
-        fn fill_bytes(&mut self, dest: &mut [u8]) {
-            getrandom::fill(dest).expect("o sistema não dá números aleatórios");
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), aes_gcm::aead::rand_core::Error> {
-            self.fill_bytes(dest);
-            Ok(())
-        }
-    }
-    impl aes_gcm::aead::rand_core::CryptoRng for System {}
-    Ok(EphemeralSecret::random_from_rng(System))
+/// Uma chave por ligação. O sistema dá a aleatoriedade; sem ela não há ligação.
+fn ephemeral() -> Result<StaticSecret> {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).ok().context("o sistema não dá números aleatórios")?;
+    Ok(StaticSecret::from(bytes))
 }
 
 pub async fn dial(raw: Raw, medium: u8, secret: &Secret) -> Result<(Reader, Writer)> {
@@ -125,7 +91,7 @@ async fn accept_now(mut raw: Raw, find: impl Fn(&[u8; 16]) -> Option<Secret>) ->
     Ok((reader, writer, id, request[5]))
 }
 
-fn derive(raw: Raw, private: EphemeralSecret, public: [u8; 32], key: &[u8; 32], request: &[u8], response: &[u8], dialed: bool) -> Result<(Reader, Writer)> {
+fn derive(raw: Raw, private: StaticSecret, public: [u8; 32], key: &[u8; 32], request: &[u8], response: &[u8], dialed: bool) -> Result<(Reader, Writer)> {
     let shared = private.diffie_hellman(&PublicKey::from(public));
     ensure!(shared.was_contributory(), "chave pública inválida");
     let transcript = Sha256::new().chain_update(request).chain_update(response).finalize();
@@ -134,59 +100,9 @@ fn derive(raw: Raw, private: EphemeralSecret, public: [u8; 32], key: &[u8; 32], 
         .expand_multi_info(&[b"bindnet-control-v1", &transcript], &mut keys)
         .ok()
         .context("derivação da chave")?;
-    let (mine, theirs) = if dialed {
-        keys.split_at(32)
-    } else {
-        let (a, b) = keys.split_at(32);
-        (b, a)
-    };
-    let cipher = |key: &[u8]| Aes256Gcm::new_from_slice(key).expect("a chave tem 32 bytes");
-    let (sender, receiver) = (cipher(mine), cipher(theirs));
-    let (read, write) = tokio::io::split(raw);
-    Ok((
-        Reader { raw: BufReader::with_capacity(64 << 10, read), cipher: receiver, count: 0 },
-        Writer { raw: write, cipher: sender, count: 0, buffer: Vec::new() },
-    ))
-}
-
-fn nonce(count: &mut u64) -> [u8; 12] {
-    let mut value = [0; 12];
-    value[4..].copy_from_slice(&count.to_be_bytes());
-    *count += 1;
-    value
-}
-
-impl Reader {
-    /// Moldura seguinte: tipo e conteúdo.
-    pub async fn read(&mut self) -> Result<(u8, Vec<u8>)> {
-        let size = self.raw.read_u32().await? as usize;
-        ensure!((1 + TAG..=MAX_FRAME).contains(&size), "moldura inválida");
-        let mut frame = vec![0; size];
-        self.raw.read_exact(&mut frame).await?;
-        let tag = Tag::clone_from_slice(&frame[size - TAG..]);
-        frame.truncate(size - TAG);
-        let nonce = nonce(&mut self.count);
-        self.cipher.decrypt_in_place_detached(Nonce::from_slice(&nonce), b"", &mut frame, &tag).ok().context("moldura alterada ou fora de ordem")?;
-        let kind = frame.remove(0);
-        Ok((kind, frame))
-    }
-}
-
-impl Writer {
-    pub async fn write(&mut self, kind: u8, data: &[u8]) -> Result<()> {
-        let size = 1 + data.len() + TAG;
-        ensure!(size <= MAX_FRAME, "moldura demasiado grande");
-        self.buffer.clear();
-        self.buffer.extend((size as u32).to_be_bytes());
-        self.buffer.push(kind);
-        self.buffer.extend(data);
-        let nonce = nonce(&mut self.count);
-        let tag = self.cipher.encrypt_in_place_detached(Nonce::from_slice(&nonce), b"", &mut self.buffer[4..]).ok().context("cifra")?;
-        self.buffer.extend(tag);
-        self.raw.write_all(&self.buffer).await?;
-        self.raw.flush().await?;
-        Ok(())
-    }
+    let (first, second) = (keys[..32].try_into().unwrap(), keys[32..].try_into().unwrap());
+    let (mine, theirs) = if dialed { (first, second) } else { (second, first) };
+    Ok(sealed::open(raw, mine, theirs))
 }
 
 #[cfg(test)]

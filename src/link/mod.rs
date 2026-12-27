@@ -5,12 +5,18 @@ mod channel;
 #[cfg(test)]
 mod failover_tests;
 mod health;
+pub mod media;
+#[cfg(test)]
+mod media_tests;
+mod meter;
 mod queue;
 #[cfg(test)]
 pub mod road;
 mod route;
 mod set;
+mod state;
 
 pub use channel::{Link, Medium};
+pub use media::{Media, Rules, Session};
 pub use route::Route;
 pub use set::Set;

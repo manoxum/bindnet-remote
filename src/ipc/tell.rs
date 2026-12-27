@@ -38,6 +38,16 @@ pub struct Status {
     /// Monitores deste computador.
     pub screens: Vec<Monitor>,
     pub nodes: std::collections::BTreeMap<String, NodeStatus>,
+    /// Canais abertos para os serviços, por nó: não dependem de haver acordo de controle.
+    pub services: std::collections::BTreeMap<String, Vec<LinkStatus>>,
+    /// Redes que passam por um cabo USB: o painel não as distingue das outras.
+    pub cables: Vec<Cable>,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+pub struct Cable {
+    pub net: String,
+    pub kind: &'static str,
 }
 
 #[derive(Default, PartialEq, Serialize)]
@@ -63,6 +73,10 @@ pub struct LinkStatus {
     pub latency_ms: Option<f64>,
     #[serde(rename = "use")]
     pub usage: &'static str,
+    /// O que passa agora em cada sentido e o máximo já visto, em kbit/s.
+    pub sent_kbps: u64,
+    pub received_kbps: u64,
+    pub best_kbps: u64,
 }
 
 pub fn tell(message: &Tell) {

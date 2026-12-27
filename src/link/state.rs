@@ -1,0 +1,90 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::time::Instant;
+
+use super::Link;
+use super::media::{Rules, Session};
+use crate::wire::frames::{self, HELD};
+
+/// Depois da última tecla ou movimento, o canal continua reservado este tempo.
+const BUSY: Duration = Duration::from_millis(1500);
+
+pub struct State {
+    pub links: Vec<Arc<Link>>,
+    /// O que se aceita aqui e o que o outro nó disse aceitar.
+    pub mine: Rules,
+    pub theirs: Rules,
+    control: Option<Arc<Link>>,
+    display: Option<Arc<Link>>,
+    pub held: BTreeSet<u16>,
+    pub last_use: Option<Instant>,
+    pub watching: bool,
+}
+
+impl Default for State {
+    fn default() -> State {
+        State { links: vec![], mine: Rules::ALL, theirs: Rules::ALL, control: None, display: None, held: BTreeSet::new(), last_use: None, watching: false }
+    }
+}
+
+impl State {
+    pub fn agreed(&self) -> Rules {
+        self.mine.both(self.theirs)
+    }
+
+    /// Canais vivos: primeiro os que respondem, do mais rápido para o mais lento.
+    pub fn alive(&self) -> Vec<Arc<Link>> {
+        let mut alive: Vec<_> = self.links.iter().filter(|link| link.alive()).cloned().collect();
+        alive.sort_by_key(|link| (link.stale(), link.rtt()));
+        alive
+    }
+
+    /// Os canais vivos que servem a alguma das sessões.
+    pub fn sorted(&self) -> Vec<Arc<Link>> {
+        let media = self.agreed().either();
+        self.alive().into_iter().filter(|link| media.has(link.medium.kind)).collect()
+    }
+
+    /// Mantém o canal do controle, exceto se caiu, se ficou calado havendo outro, ou se
+    /// outro ganha com folga e não há nada premido (entre dois canais perdia-se a ordem das teclas).
+    fn control(&mut self) -> Option<Arc<Link>> {
+        let media = self.agreed().control;
+        let best = self.alive().into_iter().find(|link| media.has(link.medium.kind));
+        if self.control.as_ref().is_some_and(|current| media.has(current.medium.kind)) && stays(&self.control, &best, !self.held.is_empty()) {
+            return self.control.clone();
+        }
+        self.control = best;
+        if let Some(link) = &self.control {
+            link.send(HELD, frames::codes(self.held.iter().copied()));
+        }
+        self.control.clone()
+    }
+
+    /// Com os mesmos meios, o monitor extra segue o canal do controle.
+    pub fn choose(&mut self, session: Session) -> Option<Arc<Link>> {
+        let agreed = self.agreed();
+        if session == Session::Control || agreed.control == agreed.display {
+            return self.control();
+        }
+        let best = self.alive().into_iter().find(|link| agreed.display.has(link.medium.kind));
+        if !(self.display.as_ref().is_some_and(|current| agreed.display.has(current.medium.kind)) && stays(&self.display, &best, false)) {
+            self.display = best;
+        }
+        self.display.clone()
+    }
+
+    pub fn busy(&self) -> bool {
+        self.watching || self.last_use.is_some_and(|at| at.elapsed() < BUSY)
+    }
+}
+
+fn stays(current: &Option<Arc<Link>>, best: &Option<Arc<Link>>, held: bool) -> bool {
+    let (Some(current), Some(best)) = (current, best) else { return false };
+    current.alive() && !(current.stale() && !best.stale()) && (held || !clearly_faster(best.rtt(), current.rtt()))
+}
+
+fn clearly_faster(a: Duration, b: Duration) -> bool {
+    a + Duration::from_millis(1) <= b && a * 10 < b * 7
+}

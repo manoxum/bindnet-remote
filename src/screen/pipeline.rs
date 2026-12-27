@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use tokio::process::Child;
@@ -10,6 +11,10 @@ use crate::phone::adb::command;
 use crate::wire::messages::ViewRequest;
 
 const MISSING: &str = "Para mostrar este ecrã instale o GStreamer (no Ubuntu: gstreamer1.0-tools, gstreamer1.0-pipewire e gstreamer1.0-plugins-ugly)";
+
+/// Abrir a sessão do sistema já autorizada demora menos do que isto.
+const PATIENCE: Duration = Duration::from_secs(2);
+const ASKING: &str = "O computador ainda não deu a permissão. Se lá aparecer um pedido para partilhar o ecrã, aceite-o.";
 
 /// Codificadores por ordem de preferência, sempre sem imagens guardadas à espera.
 const ENCODERS: [(&str, &str); 4] = [
@@ -34,20 +39,26 @@ async fn encoder(rate: u32, fps: u32) -> Result<String> {
 
 /// Mostra este computador até o futuro ser largado, a `rate` kbit/s no máximo.
 pub async fn share(host: Arc<Host>, request: ViewRequest, rate: u32, output: Output, extension: Option<&Arc<Extension>>) {
-    let result = tokio::select! {
-        result = video(&host, request, rate, &output, extension) => result,
-        result = sound(request.audio, &output) => result,
-    };
-    if let Err(problem) = result {
+    if let Err(problem) = video(&host, request, rate, &output, extension).await {
         let _ = output.send(Media::Problem(format!("{problem:#}")));
     }
+}
+
+/// Diz a quem espera porque é que ainda não há imagem.
+async fn waiting(output: &Output) {
+    tokio::time::sleep(PATIENCE).await;
+    let _ = output.send(Media::Problem(ASKING.into()));
+    std::future::pending().await
 }
 
 async fn video(host: &Host, request: ViewRequest, rate: u32, output: &Output, extension: Option<&Arc<Extension>>) -> Result<()> {
     let (fps, width) = (request.fps.clamp(5, 60), request.width.clamp(320, 3840));
     let source = match extension {
         Some(extension) => extension.source(request.monitor().0, request.monitor().1).await?,
-        None => host.screen().await?,
+        None => tokio::select! {
+            source = host.screen() => source?,
+            _ = waiting(output) => return Ok(()),
+        },
     };
     let height = width as f64 * source.height / source.width;
     let (width, height) = if f64::from(width) > source.width { (source.width, source.height) } else { (width.into(), height) };
@@ -67,32 +78,6 @@ async fn video(host: &Host, request: ViewRequest, rate: u32, output: &Output, ex
                 output.send(Media::Info { width: size("width", width), height: size("height", height) })?;
             }
             Parcel::Unit(unit) => output.send(Media::Video { key: unit.key, micros: unit.micros, data: unit.data })?,
-        }
-    }
-}
-
-#[cfg(windows)]
-const SOUND: &str = "wasapi2src loopback=true low-latency=true";
-#[cfg(not(windows))]
-const SOUND: &str = "pulsesrc device=@DEFAULT_MONITOR@ buffer-time=20000 latency-time=10000";
-
-/// Sem som, a imagem continua.
-async fn sound(wanted: bool, output: &Output) -> Result<()> {
-    if wanted {
-        let line = format!(
-            "{SOUND} ! queue leaky=downstream max-size-time=60000000 ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! opusenc bitrate=96000 frame-size=10 audio-type=restricted-lowdelay ! gdppay ! fdsink fd=1"
-        );
-        let _ = listen(&line, output).await;
-    }
-    std::future::pending().await
-}
-
-async fn listen(line: &str, output: &Output) -> Result<()> {
-    let mut child = launch(line, None)?;
-    let mut out = child.stdout.take().context("sem saída")?;
-    loop {
-        if let Parcel::Unit(unit) = gdp::read(&mut out).await? {
-            output.send(Media::Audio { micros: unit.micros, data: unit.data })?;
         }
     }
 }

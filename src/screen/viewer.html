@@ -49,7 +49,7 @@ let extend = false;
 const ask = () => {
   const width = Math.min(1920, Math.round(screen.width * devicePixelRatio));
   send(VIEW, new TextEncoder().encode(JSON.stringify({
-    width, height: Math.round(width * screen.height / screen.width), fps: 60, audio: !!audio && !extend, extend })));
+    width, height: Math.round(width * screen.height / screen.width), fps: 60, audio: !!audio, extend })));
 };
 
 // Imagem: só a mais recente é desenhada.
@@ -131,7 +131,8 @@ $('control').onclick = () => {
 // Como monitor extra só se vê: o rato e o teclado são os do outro computador.
 $('extend').onclick = () => {
   extend = !extend; release(); controlling = !extend;
-  $('control').disabled = extend; $('sound').disabled = extend;
+  $('control').disabled = extend;
+  $('sound').title = extend ? 'Este ecrã passa a ser também uma saída de som do outro computador' : '';
   $('control').setAttribute('aria-pressed', controlling); canvas.classList.toggle('look', !controlling);
   $('extend').setAttribute('aria-pressed', extend);
   note(extend ? 'A criar o monitor extra… autorize no outro computador, se ele perguntar.' : ''); ask(); canvas.focus();

@@ -6,7 +6,7 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 
-use super::{Connected, PORT, interfaces, path};
+use super::{Connected, PORT, gateway, interfaces, path};
 use crate::wire::conn::{self, Secret};
 
 /// Acordos válidos agora: quem não estiver aqui não entra.
@@ -53,6 +53,9 @@ async fn accept(stream: TcpStream, secrets: Secrets) -> Result<Connected> {
     tune(&stream);
     let (local, remote) = (stream.local_addr()?.ip().to_canonical(), stream.peer_addr()?.ip().to_canonical());
     let find = |id: &[u8; 16]| secrets.lock().unwrap().iter().find(|secret| secret.id == *id).cloned();
+    if interfaces::is_virtual(&local) && gateway::announced(&stream).await {
+        return gateway::join(stream, find).await;
+    }
     let (reader, writer, node, _) = conn::accept(Box::new(stream), find).await?;
     let (local_text, remote) = (local.to_string(), remote.to_string());
     Ok(Connected { node, reader, writer, medium: interfaces::medium_for(&local), path: path(&local_text, &remote), remote, dialed: false })

@@ -2,6 +2,7 @@
 #[cfg(target_os = "linux")]
 pub mod bluetooth;
 pub mod dialer;
+mod gateway;
 pub mod interfaces;
 pub mod listener;
 

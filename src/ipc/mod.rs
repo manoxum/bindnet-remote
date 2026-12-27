@@ -6,8 +6,9 @@ mod tell;
 
 use serde::Deserialize;
 
-pub use tell::{LinkStatus, NodeStatus, Status, Tell, tell};
+pub use tell::{Cable, LinkStatus, NodeStatus, Status, Tell, tell};
 
+use crate::link::{Media, Rules};
 use crate::wire::conn::Secret;
 
 #[derive(Deserialize)]
@@ -53,6 +54,8 @@ pub struct TunnelNode {
     pub name: String,
     /// O nó a que pertence, em `nodes` se tiver acordo de controle ou de ecrã.
     pub node: String,
+    /// Meios por onde se aceita quem usa os serviços; vazio = todos.
+    pub media: Vec<String>,
 }
 
 impl TunnelNode {
@@ -112,6 +115,9 @@ pub struct Node {
     pub monitor_y: i64,
     pub monitor_w: i64,
     pub monitor_h: i64,
+    /// Meios por onde se aceita cada sessão; vazio = o valor por defeito.
+    pub control_media: Vec<String>,
+    pub display_media: Vec<String>,
 }
 
 impl Node {
@@ -126,6 +132,10 @@ impl Node {
     /// Há uma sessão que o deixa mostrar uma extensão deste ecrã.
     pub fn shows_mine(&self) -> bool {
         self.display == "send" || self.display == "both"
+    }
+
+    pub fn rules(&self) -> Rules {
+        Rules { control: Media::mine(&self.control_media), display: Media::mine(&self.display_media) }
     }
 
     pub fn secret(&self) -> Option<Secret> {

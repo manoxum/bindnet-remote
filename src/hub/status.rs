@@ -2,8 +2,11 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use super::lanes::Lane;
 use super::{Hub, Peer};
 use crate::ipc::{LinkStatus, NodeStatus, Status, Tell, tell};
+use crate::link::{Link, Session};
+use crate::net::interfaces;
 
 /// O painel dá o agente por fechado sem notícias em 30 s.
 const AT_LEAST: Duration = Duration::from_secs(10);
@@ -22,6 +25,8 @@ impl Hub {
             adb_devices: self.devices.clone(),
             screens: self.monitors.clone(),
             nodes: self.peers.iter().map(|(id, peer)| (id.clone(), status_of(peer, target.as_ref() == Some(id)))).collect(),
+            services: self.lanes.values().map(Lane::describe).collect(),
+            cables: interfaces::cables(),
         };
         if always || status != self.told || self.told_at.elapsed() > AT_LEAST {
             tell(&Tell::Status(&status));
@@ -30,32 +35,45 @@ impl Hub {
     }
 }
 
+pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
+    let rate = link.rate();
+    // Décimas chegam: evita um aviso por cada microssegundo.
+    let latency_ms = link.measured().map(|rtt| (rtt.as_secs_f64() * 10000.0).round() / 10.0);
+    LinkStatus { name: link.medium.name.clone(), kind: link.medium.kind, latency_ms, usage, sent_kbps: rate.sent, received_kbps: rate.received, best_kbps: rate.best }
+}
+
 fn status_of(peer: &Peer, driving: bool) -> NodeStatus {
-    let (control, bulk) = (peer.links.control(), peer.links.bulk());
+    let (control, bulk) = (peer.links.of(Session::Control), peer.links.bulk());
+    let display = peer.links.of(Session::Display).filter(|_| peer.is_projecting());
     let mut links: Vec<LinkStatus> = peer
         .links
         .links()
         .iter()
         .map(|link| {
-            let used_by = |other: &std::sync::Arc<crate::link::Link>| std::sync::Arc::ptr_eq(link, other);
-            // Décimas chegam: evita um aviso por cada microssegundo.
-            let latency_ms = link.measured().map(|rtt| (rtt.as_secs_f64() * 10000.0).round() / 10.0);
-            let usage = if control.as_ref().is_some_and(used_by) {
+            let used_by = |other: &std::sync::Arc<Link>| std::sync::Arc::ptr_eq(link, other);
+            let usage = if control.as_ref().is_some_and(used_by) || display.as_ref().is_some_and(used_by) {
                 "control"
             } else if !peer.sending.is_empty() && bulk.iter().any(|route| used_by(&route.link)) {
                 "files"
             } else {
                 "idle"
             };
-            LinkStatus { name: link.medium.name.clone(), kind: link.medium.kind, latency_ms, usage }
+            describe(link, usage)
         })
         .collect();
     let size = peer.reachable();
     if peer.phone.is_some() && size.is_some() {
-        links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", latency_ms: Some(0.0), usage: "control" });
+        links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", latency_ms: None, usage: "control", sent_kbps: 0, received_kbps: 0, best_kbps: 0 });
     }
     let (width, height) = size.unwrap_or_default();
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);
+    let problem = if refused {
+        "O outro computador ainda não deu a permissão do sistema para ser controlado."
+    } else if peer.greeting.is_some() && peer.links.links().is_empty() {
+        "Ligados, mas sem um meio de ligação que os dois aceitem para estas sessões."
+    } else {
+        ""
+    };
     NodeStatus {
         connected: peer.connected() || size.is_some(),
         controlling: driving || peer.window.is_some(),
@@ -63,7 +81,7 @@ fn status_of(peer: &Peer, driving: bool) -> NodeStatus {
         projecting: peer.is_projecting(),
         width: width as u32,
         height: height as u32,
-        problem: if refused { "O outro computador ainda não deu a permissão do sistema para ser controlado.".into() } else { String::new() },
+        problem: problem.into(),
         links,
         screens: peer.greeting.as_ref().map(|greeting| greeting.screens.clone()).unwrap_or_default(),
     }

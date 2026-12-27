@@ -1,11 +1,6 @@
-use std::sync::Arc;
-
-use tokio::sync::mpsc::UnboundedSender;
-use tokio::sync::watch;
 
 use super::{Event, Hub, Peer};
-use crate::input::Host;
-use crate::link::Link;
+use crate::link::{Link, Media, Rules};
 use crate::net::{Connected, interfaces};
 use crate::wire::frames::{ACK, ANSWER, CHUNK, END, HELLO, LEAVE, OFFER, SHOW_MONITOR};
 use crate::wire::messages::Monitor;
@@ -23,11 +18,13 @@ impl Hub {
         let greeting = greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready);
         link.send(HELLO, encode(&greeting));
         let (node, events) = (peer.node.id.clone(), self.events.clone());
-        let (sender, receiver, of) = (peer.sender.clone(), peer.receiver.clone(), link.clone());
+        let (sender, receiver, of, links) = (peer.sender.clone(), peer.receiver.clone(), link.clone(), peer.links.clone());
         tokio::spawn(async move {
             let name = node.clone();
             // Os ficheiros não passam pela fila dos gestos.
             let receive = |kind, data: Vec<u8>| match kind {
+                // O outro nó usou um meio que esta sessão não aceita aqui.
+                _ if !links.admits(kind, &data, of.medium.kind) => {}
                 ANSWER | ACK => sender.receive(kind, &data),
                 OFFER | CHUNK => receiver.receive(&of, kind, &data),
                 END => {
@@ -59,6 +56,7 @@ impl Hub {
         peer.offered = false;
         peer.greeted.clear();
         peer.links.watch(false);
+        peer.links.respect(Rules::ALL);
         if peer.phone.is_none() {
             peer.window = None;
         }
@@ -66,7 +64,7 @@ impl Hub {
 
     /// Conta aos outros o que mudou neste computador.
     pub fn greet(&mut self) {
-        for peer in self.peers.values_mut().filter(|peer| peer.connected()) {
+        for peer in self.peers.values_mut().filter(|peer| peer.greeting.is_some()) {
             let hello = encode(&greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready));
             if hello != peer.greeted {
                 peer.links.send(HELLO, hello.clone());
@@ -76,27 +74,14 @@ impl Hub {
     }
 
     pub fn greeted(&mut self, node: &str, data: &[u8]) {
-        let (Some(peer), Ok(greeting)) = (self.peers.get_mut(node), serde_json::from_slice(data)) else { return };
+        let (Some(peer), Ok(greeting)) = (self.peers.get_mut(node), serde_json::from_slice::<Greeting>(data)) else { return };
+        peer.links.respect(Rules { control: Media::theirs(&greeting.control_media), display: Media::theirs(&greeting.display_media) });
         peer.greeting = Some(greeting);
         peer.find();
         if std::mem::take(&mut peer.unsent) {
             peer.links.send(SHOW_MONITOR, vec![]);
         }
         self.arrange();
-    }
-
-    /// Abre a sessão do sistema só quando há quem a possa usar; da primeira vez abre logo
-    /// que há acordo, para a pergunta aparecer a quem acabou de aceitar.
-    pub fn wish_host(&mut self) {
-        let mut guests = self.peers.values().filter(|peer| peer.node.controls_me()).peekable();
-        let any = guests.peek().is_some();
-        let (mut screen, mut connected) = (false, false);
-        for peer in guests {
-            screen |= peer.node.screen;
-            connected |= peer.connected();
-        }
-        let wish = (any && (connected || !self.host.allowed(screen))).then_some(screen);
-        self.wanted.send_if_modified(|now| std::mem::replace(now, wish) != wish);
     }
 
     /// Larga o que o nó tem premido aqui.
@@ -120,25 +105,7 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         addresses: interfaces::addresses(),
         bluetooth: bluetooth.into(),
         screens: if monitors.len() > 1 { monitors.to_vec() } else { vec![] },
-    }
-}
-
-/// Uma recusa só volta a ser perguntada quando o que é preciso mudar.
-pub async fn keep_host_open(host: Arc<Host>, mut wishes: watch::Receiver<Option<bool>>, events: UnboundedSender<Event>) {
-    loop {
-        let wish = *wishes.borrow_and_update();
-        let (ready, problem) = match wish {
-            None => {
-                host.close().await;
-                (false, String::new())
-            }
-            Some(screen) => match host.open(screen).await {
-                Ok(()) => (true, String::new()),
-                Err(problem) => (false, format!("Este computador não pode ser controlado: {problem:#}")),
-            },
-        };
-        if events.send(Event::Host { ready, problem }).is_err() || wishes.changed().await.is_err() {
-            return;
-        }
+        control_media: peer.node.rules().control.names(),
+        display_media: peer.node.rules().display.names(),
     }
 }

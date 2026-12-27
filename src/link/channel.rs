@@ -6,6 +6,7 @@ use tokio::sync::Notify;
 use tokio::time::timeout;
 
 use super::health::{CONTROL, Health, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
+use super::meter::{Meter, Rate};
 use super::queue::Queue;
 use crate::wire::conn::{Reader, Writer};
 use crate::wire::frames::{PING, PONG};
@@ -28,6 +29,7 @@ pub struct Link {
     pub dialed: bool,
     queue: Queue,
     health: Health,
+    meter: Meter,
     closed: AtomicBool,
     closing: Notify,
 }
@@ -50,6 +52,7 @@ impl Link {
             dialed,
             queue: Queue::default(),
             health: Health::new(rhythm),
+            meter: Meter::new(),
             closed: AtomicBool::new(false),
             closing: Notify::new(),
         })
@@ -60,6 +63,7 @@ impl Link {
         let read = async {
             while let Ok(Ok((kind, data))) = timeout(self.health.rhythm.dead, reader.read()).await {
                 self.health.answered();
+                self.meter.received(data.len());
                 match kind {
                     PING => self.queue.control(PONG, data),
                     PONG => self.health.measure(&data),
@@ -82,6 +86,7 @@ impl Link {
             if !matches!(timeout(self.health.rhythm.dead, writer.write(kind, &data)).await, Ok(Ok(()))) {
                 return;
             }
+            self.meter.sent(data.len());
         }
     }
 
@@ -110,6 +115,11 @@ impl Link {
     /// `None` até à primeira medição.
     pub fn measured(&self) -> Option<Duration> {
         self.health.rtt()
+    }
+
+    /// O que está a passar agora.
+    pub fn rate(&self) -> Rate {
+        self.meter.rate()
     }
 
     /// Tempo de ida e volta com o canal livre.

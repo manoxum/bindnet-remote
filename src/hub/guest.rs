@@ -32,7 +32,8 @@ impl Hub {
                 peer.entered |= kind == ENTER;
                 peer.held.read(kind, &data).into_iter().for_each(|act| drop(self.acts.send(act)));
             }
-            CLIPBOARD_REQUEST if peer.node.controls_me() => self.copy_to(node),
+            // Com a área de transferência desligada para este nó, ele também não a lê.
+            CLIPBOARD_REQUEST if peer.node.controls_me() && peer.node.clipboard => self.copy_to(node),
             CLIPBOARD => self.paste(node, data),
             VIEW => self.share_with(node, &data),
             SHOW_MONITOR => self.show_monitor(node),
@@ -82,7 +83,8 @@ impl Hub {
         let cell = (peer.node.monitor_x, peer.node.monitor_y);
         let size = (peer.node.monitor_w, peer.node.monitor_h);
         let wanted = Wanted { side: Side::from_name(&peer.node.monitor_side), cell, size, saved: self.cells.clone() };
-        peer.showing = Some(super::peer::Task::spawn(screen::stream(self.host.clone(), node.to_string(), request, wanted, peer.links.clone())));
+        let viewer = screen::Card { id: node.to_string(), name: peer.node.name.clone() };
+        peer.showing = Some(super::peer::Task::spawn(screen::stream(self.host.clone(), viewer, request, wanted, peer.links.clone())));
         // A borda deixa de levar o rato a um nó que passou a ser monitor.
         self.arrange();
     }
@@ -111,7 +113,7 @@ impl Hub {
         let Some(peer) = self.peers.get_mut(node) else { return };
         let asked = peer.asked_clipboard.take().is_some_and(|at| at.elapsed() < ASKED);
         let Ok(text) = String::from_utf8(data) else { return };
-        if (peer.node.controls_me() || asked) && text.len() <= MAX_CLIPBOARD && text != peer.clipboard {
+        if peer.node.clipboard && (peer.node.controls_me() || asked) && text.len() <= MAX_CLIPBOARD && text != peer.clipboard {
             peer.clipboard.clone_from(&text);
             tokio::spawn(async move { clipboard::write(&text).await });
         }

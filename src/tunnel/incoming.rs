@@ -10,7 +10,14 @@ pub struct Incoming {
     parts: BTreeMap<u64, Segment>,
     read: u64,
     told: u64,
+    /// Memória dos segmentos guardados: sobrepostos, não podem crescer sem limite.
+    held: u64,
     pub finished: bool,
+}
+
+/// O que um segmento guardado ocupa, contando com ele próprio.
+fn cost(segment: &Segment) -> u64 {
+    segment.data.len() as u64 + 64
 }
 
 impl Incoming {
@@ -21,11 +28,20 @@ impl Incoming {
         }
         let known = self.parts.get(&segment.offset).is_some_and(|part| part.end() >= segment.end());
         if segment.end() > self.expected && !known {
-            self.parts.insert(segment.offset, segment);
+            let size = cost(&segment);
+            // O que falta para avançar entra sempre: recusá-lo parava a ligação de vez.
+            if segment.offset > self.expected && self.held + size > 2 * WINDOW {
+                return None;
+            }
+            self.held += size;
+            if let Some(old) = self.parts.insert(segment.offset, segment) {
+                self.held -= cost(&old);
+            }
         }
         let mut ready = vec![];
         while let Some(entry) = self.parts.first_entry().filter(|entry| *entry.key() <= self.expected) {
             let mut part = entry.remove();
+            self.held -= cost(&part);
             if part.end() <= self.expected {
                 continue;
             }
@@ -48,5 +64,36 @@ impl Incoming {
     pub fn ack(&mut self, echo: u64) -> Ack {
         self.told = self.read + WINDOW;
         Ack { echo, upto: self.expected, limit: self.told }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_segments_do_not_grow_forever() {
+        let mut incoming = Incoming::default();
+        for offset in 1..200 {
+            incoming.accept(Segment { offset, flags: 0, data: vec![7; 1 << 20] });
+        }
+        assert!(incoming.held <= 2 * WINDOW && incoming.parts.len() < 5);
+
+        // Muitos pedaços vazios também ocupam memória.
+        let mut incoming = Incoming::default();
+        for offset in 1..100_000 {
+            incoming.accept(Segment { offset, flags: FIN, data: vec![] });
+        }
+        assert!(incoming.held <= 2 * WINDOW);
+
+        // Mesmo cheio, avança com o que faltava.
+        assert!(incoming.accept(Segment { offset: 0, flags: 0, data: vec![1; 8] }).is_some_and(|ready| !ready.is_empty()));
+
+        // Uma janela inteira ao contrário cabe, e no fim nada fica guardado.
+        let mut incoming = Incoming::default();
+        let size = 16 << 10;
+        let pieces = WINDOW / size;
+        let ready: usize = (0..pieces).rev().map(|piece| incoming.accept(Segment { offset: piece * size, flags: 0, data: vec![1; size as usize] }).unwrap().iter().map(Vec::len).sum::<usize>()).sum();
+        assert_eq!((ready as u64, incoming.held), (WINDOW, 0));
     }
 }

@@ -11,7 +11,7 @@ use super::{Event, files};
 use crate::bulk::{Receiver, Sender};
 use crate::input::held::Held;
 use crate::ipc::Node;
-use crate::link::Set;
+use crate::link::{Session, Set};
 use crate::net::dialer::{self, Places};
 use crate::phone::Phone;
 use crate::screen::viewer;
@@ -73,6 +73,7 @@ impl Peer {
     pub fn new(node: Node, dir: &Path, events: &UnboundedSender<Event>) -> Option<Peer> {
         let secret = node.secret()?;
         let links = Set::new(node.issuer);
+        links.accept(node.rules());
         let places = Arc::new(Mutex::new(Places { hosts: node.hosts.clone(), bluetooth: String::new() }));
         let events = events.clone();
         let connected = move |link| drop(events.send(Event::Connected(Box::new(link))));
@@ -112,6 +113,7 @@ impl Peer {
                 self.showing = None;
             }
         }
+        self.links.accept(node.rules());
         self.node = node;
         self.find();
     }
@@ -136,8 +138,8 @@ impl Peer {
             return None;
         }
         let (width, height) = match (self.node.mobile, &self.greeting) {
-            (true, _) => self.phone_screen?,
-            (false, Some(greeting)) if greeting.accepts && self.connected() => (greeting.width, greeting.height),
+            (true, _) => self.phone_screen.filter(|_| self.links.agreed().control.has("usb"))?,
+            (false, Some(greeting)) if greeting.accepts && self.links.of(Session::Control).is_some() => (greeting.width, greeting.height),
             _ => return None,
         };
         (width > 0 && height > 0).then(|| (width.into(), height.into()))

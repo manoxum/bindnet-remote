@@ -2,6 +2,7 @@ use std::net::IpAddr;
 
 use if_addrs::{IfAddr, Interface};
 
+use crate::ipc::Cable;
 use crate::link::Medium;
 
 /// Redes de contentores, máquinas virtuais e túneis: nunca levam a outro nó por perto.
@@ -20,6 +21,22 @@ fn link_local(ip: &IpAddr) -> bool {
 pub fn addresses() -> Vec<String> {
     let direct = |i: &Interface| medium_of(&i.name).kind == "usb";
     physical().iter().filter(|i| i.ip().is_ipv4() || (link_local(&i.ip()) && direct(i))).map(|i| i.ip().to_string()).collect()
+}
+
+/// Redes por cabo USB, como `endereço/prefixo`.
+pub fn cables() -> Vec<Cable> {
+    let found = physical().into_iter().filter(|i| medium_of(&i.name).kind == "usb");
+    found
+        .filter_map(|i| match i.addr {
+            IfAddr::V4(own) => Some(Cable { net: format!("{}/{}", own.ip, u32::from(own.netmask).count_ones()), kind: "usb" }),
+            IfAddr::V6(_) => None,
+        })
+        .collect()
+}
+
+/// O endereço é de uma placa virtual deste computador: do outro lado está um contentor daqui.
+pub fn is_virtual(local: &IpAddr) -> bool {
+    !local.is_loopback() && !physical().iter().any(|i| i.ip() == *local)
 }
 
 fn contains(interface: &Interface, target: &IpAddr) -> bool {

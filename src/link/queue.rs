@@ -3,11 +3,14 @@ use std::sync::Mutex;
 
 use tokio::sync::Notify;
 
-use crate::wire::frames::{self, MOTION, POINTER};
+use crate::wire::frames::{self, AUDIO, MOTION, POINTER};
+
+/// Cem milissegundos de som.
+const MAX_SOUND: usize = 20;
 
 pub type Frame = (u8, Vec<u8>);
 
-/// O que espera para sair: primeiro o controle, depois imagem e som, por fim ficheiros.
+/// O que espera para sair: primeiro o controle, depois o som, a imagem e por fim ficheiros.
 /// Movimentos por enviar juntam-se num só, por isso um canal ocupado nunca acumula atraso.
 #[derive(Default)]
 pub struct Queue {
@@ -18,6 +21,8 @@ pub struct Queue {
 #[derive(Default)]
 struct Waiting {
     control: VecDeque<Frame>,
+    /// Pequeno e regular: atrás de uma imagem grande ouvia-se aos soluços.
+    sound: VecDeque<Frame>,
     media: VecDeque<Frame>,
     media_bytes: usize,
     bulk: VecDeque<Frame>,
@@ -41,6 +46,15 @@ impl Queue {
     /// Recusa quando já há mais de `limit` bytes à espera; uma moldura sozinha passa sempre.
     pub fn media(&self, kind: u8, data: Vec<u8>, limit: usize) -> bool {
         let mut waiting = self.waiting.lock().unwrap();
+        if kind == AUDIO {
+            // Sem escoar, o som antigo já não interessa.
+            if waiting.sound.len() >= MAX_SOUND {
+                waiting.sound.pop_front();
+            }
+            waiting.sound.push_back((kind, data));
+            self.ready.notify_one();
+            return true;
+        }
         if waiting.media_bytes > 0 && waiting.media_bytes + data.len() > limit {
             return false;
         }
@@ -58,6 +72,9 @@ impl Queue {
     fn take(&self) -> Option<Frame> {
         let mut waiting = self.waiting.lock().unwrap();
         if let Some(frame) = waiting.control.pop_front() {
+            return Some(frame);
+        }
+        if let Some(frame) = waiting.sound.pop_front() {
             return Some(frame);
         }
         if let Some(frame) = waiting.media.pop_front() {
@@ -88,16 +105,17 @@ mod tests {
         queue.bulk(CHUNK, vec![1]);
         assert!(queue.media(VIDEO, vec![0; 100], 50));
         assert!(!queue.media(VIDEO, vec![0; 100], 50));
+        assert!(queue.media(AUDIO, vec![0; 100], 50));
         queue.control(MOTION, frames::motion(1.0, 2.0));
         queue.control(MOTION, frames::motion(3.0, 4.0));
         queue.control(BUTTON, frames::code(272, true));
         queue.control(MOTION, frames::motion(5.0, 6.0));
         assert_eq!(queue.next().await, (MOTION, frames::motion(4.0, 6.0)));
         let mut order = vec![];
-        for _ in 0..4 {
+        for _ in 0..5 {
             order.push(queue.next().await.0);
         }
         // O clique fica entre os dois movimentos.
-        assert_eq!(order, [BUTTON, MOTION, VIDEO, CHUNK]);
+        assert_eq!(order, [BUTTON, MOTION, AUDIO, VIDEO, CHUNK]);
     }
 }
