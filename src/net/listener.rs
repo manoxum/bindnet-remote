@@ -1,11 +1,14 @@
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
+use tokio::time::timeout;
 
+use super::origins::Origins;
 use super::{Connected, PORT, gateway, interfaces, path};
 use crate::wire::conn::{self, Secret};
 
@@ -14,6 +17,10 @@ pub type Secrets = Arc<Mutex<Vec<Secret>>>;
 
 /// Apertos de mão a decorrer ao mesmo tempo; o resto espera.
 const HANDSHAKES: usize = 16;
+/// Ligações aceites que ainda não chegaram ao aperto de mão; acima disto são largadas.
+const WAITING: usize = 256;
+/// Quanto se espera pelos primeiros bytes de quem ligou: o prazo do aperto de mão.
+const FIRST_BYTES: Duration = Duration::from_secs(8);
 
 pub fn bind() -> Result<TcpListener> {
     // Um só socket para IPv4 e IPv6; sem IPv6 no sistema fica só o primeiro.
@@ -35,18 +42,29 @@ pub fn bind() -> Result<TcpListener> {
 }
 
 pub async fn serve(listener: TcpListener, secrets: Secrets, connected: impl Fn(Connected) + Clone + Send + 'static) {
-    let room = Arc::new(Semaphore::new(HANDSHAKES));
+    let (room, waiting, origins) = (Arc::new(Semaphore::new(HANDSHAKES)), Arc::new(Semaphore::new(WAITING)), Origins::default());
     loop {
-        let permit = room.clone().acquire_owned().await;
-        let Ok((stream, _)) = listener.accept().await else { continue };
-        let (secrets, connected) = (secrets.clone(), connected.clone());
+        let Ok((stream, from)) = listener.accept().await else { continue };
+        let Ok(seat) = waiting.clone().try_acquire_owned() else { continue };
+        let (secrets, connected, room, origins) = (secrets.clone(), connected.clone(), room.clone(), origins.clone());
         tokio::spawn(async move {
+            // Cada origem espera na sua fila, e só quem já falou ocupa um aperto de mão:
+            // ligações caladas não tiram o lugar a outro nó.
+            let Some(_place) = origins.enter(from.ip()).await else { return };
+            if !spoke(&stream).await {
+                return;
+            }
+            let _permit = room.acquire_owned().await;
+            drop(seat);
             if let Ok(link) = accept(stream, secrets).await {
                 connected(link);
             }
-            drop(permit);
         });
     }
+}
+
+async fn spoke(stream: &TcpStream) -> bool {
+    matches!(timeout(FIRST_BYTES, stream.peek(&mut [0])).await, Ok(Ok(1)))
 }
 
 async fn accept(stream: TcpStream, secrets: Secrets) -> Result<Connected> {
@@ -75,3 +93,6 @@ pub fn tune(stream: &TcpStream) {
         set(libc::IPPROTO_IP, libc::IP_TOS, 0xB8);
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests;
