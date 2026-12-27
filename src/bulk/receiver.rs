@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
+use super::pace::MIN;
 use crate::link::{Link, Set};
 use crate::wire::frames::{self, ACK, ANSWER, CHUNK, END};
 use crate::wire::messages::{FileNotice, encode};
@@ -66,7 +67,10 @@ impl Receiver {
     fn chunk(&self, now: &mut Option<(u32, Incoming)>, from: &Link, frame: &[u8]) {
         let (Some((id, offset, data)), Some((current, file))) = (frames::read_chunk(frame), now.as_mut()) else { return };
         let size = data.len() as u64;
-        if id != *current || size == 0 || offset.checked_add(size).is_none_or(|end| end > file.size) {
+        let Some(end) = offset.checked_add(size).filter(|end| *end <= file.size) else { return };
+        // Quem envia nunca parte abaixo de MIN, salvo no fim do ficheiro: blocos de um byte
+        // só serviam para encher a memória com as posições já recebidas.
+        if id != *current || size == 0 || (size < MIN as u64 && end != file.size) {
             return;
         }
         // Um bloco repetido (a confirmação perdeu-se com o canal) só se confirma outra vez.
@@ -85,5 +89,40 @@ impl Receiver {
             }
         }
         from.send(ACK, frames::chunk(id, offset, &[]));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::link::Medium;
+    use crate::wire::frames::OFFER;
+
+    struct Nowhere;
+
+    impl Target for Nowhere {
+        fn write_at(&mut self, _: &[u8], _: u64) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn finish(self: Box<Self>) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Blocos de um byte a meio do ficheiro não se guardam nem ocupam memória.
+    #[tokio::test]
+    async fn tiny_chunks_are_refused_before_the_end() {
+        const SIZE: u64 = 1 << 20;
+        let receiver = Receiver::new(Set::new(false), Box::new(|_, _| Ok(Box::new(Nowhere) as Box<dyn Target>)));
+        let link = Link::new(Medium { kind: "network", name: "t".into() }, "t".into(), "t".into(), false);
+        let held = || receiver.now.lock().unwrap().as_ref().map(|(_, file)| file.received.len());
+        receiver.receive(&link, OFFER, &encode(&FileNotice { id: 1, name: "f".into(), size: SIZE, ..FileNotice::default() }));
+        for offset in 0..10_000 {
+            receiver.receive(&link, CHUNK, &frames::chunk(1, offset, &[0]));
+        }
+        assert_eq!(held(), Some(0));
+        receiver.receive(&link, CHUNK, &frames::chunk(1, 0, &[0; MIN]));
+        receiver.receive(&link, CHUNK, &frames::chunk(1, SIZE - 1, &[0]));
+        assert_eq!(held(), Some(2), "o bloco inteiro e o resto do fim do ficheiro contam");
     }
 }
