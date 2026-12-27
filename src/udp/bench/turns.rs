@@ -12,6 +12,7 @@ use crate::link::{Link, Session, Set};
 use crate::udp::Inbox;
 use crate::wire::frames::{self, AUDIO, CHUNK, KEY, LEAVE, MOTION, VIDEO};
 
+mod cost;
 mod direct;
 mod loopback;
 

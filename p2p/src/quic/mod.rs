@@ -4,3 +4,8 @@ pub mod keys;
 pub mod rhythm;
 pub mod stream;
 pub mod transport;
+
+#[cfg(test)]
+mod cost;
+#[cfg(test)]
+mod guarantees;

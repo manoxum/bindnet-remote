@@ -11,7 +11,7 @@ use crate::quic::rhythm::{Measured, Steady};
 
 /// Imagens (ou ficheiros) a chegar ao mesmo tempo, e quanto se guarda de cada.
 const STREAMS: u32 = 4;
-const STREAM_WINDOW: u32 = 4 << 20;
+const STREAM_WINDOW: u32 = 2 << 20;
 /// Quanto se pode guardar uma confirmação: quanto mais cedo chega, mais cedo se repete o perdido.
 const CONFIRM: Duration = Duration::from_millis(5);
 /// Sem notícias este tempo, a ligação acabou.
