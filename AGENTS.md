@@ -39,6 +39,11 @@ da pessoa desmonta-lhe o portal de documentos.
   derivadas de cada acordo. Chaves, texto copiado e teclas **nunca** vão para logs.
 - O sentido do acordo respeita-se do lado que recebe: um nó «só para projetar» ou sem
   controle não mexe em nada aqui, mande o que mandar.
+- **Internet direta:** o que não vem de um endereço do outro nó deita-se fora antes da biblioteca QUIC, e
+  nunca se escreve QUIC nem criptografia aqui. Tudo o que toca na biblioteca corre no fio dela
+  (`bindnet_p2p::home`): uma falha lá não pode terminar o agente. Endereços e certificados
+  nunca vão para logs nem para o estado.
+- Um gateway que só apresenta (só `p2p` aceite) não leva mais nada do que HELLO, PING, PONG e ROUTES.
 - O túnel de serviços só chega a `127.0.0.1:443`. Não o generalize a outros destinos.
 - Tamanhos e campos que chegam da rede validam-se antes de reservar memória ou agir.
 - A página do ecrã é servida em `127.0.0.1`, com endereço de uso único.
@@ -119,7 +124,7 @@ o `core/` do `bindnet-android`. Uma mudança em `src/ipc` pede o `internal/remot
 ## Validar
 
 ```sh
-cargo fmt --check && cargo clippy --all-targets && cargo test
+cargo fmt --all --check && cargo clippy --workspace --all-targets && cargo test --workspace
 ```
 
 Sem Rust, `docker build .` confirma pelo menos que compila para os três alvos, mas não corre

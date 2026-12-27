@@ -35,7 +35,11 @@ fn quantiles(mut list: Vec<f64>) -> String {
 #[tokio::test]
 #[ignore = "bancada manual: imprime tempos"]
 async fn loopback() {
-    for (variant, knows) in [("tcp", false), ("udp", true)] {
+    for (variant, knows) in [("tcp", false), ("udp", true), ("udp+fio", true)] {
+        // Como no programa: a biblioteca QUIC num fio só dela.
+        if variant.ends_with("fio") {
+            bindnet_p2p::home::start();
+        }
         let [(viewer, seen, _), (computer, felt, _)] = pair(knows).await;
         until(|| [&viewer, &computer].iter().all(|links| links.of(Session::Control).is_some_and(|link| link.udp == knows))).await;
         sleep(Duration::from_millis(500)).await;

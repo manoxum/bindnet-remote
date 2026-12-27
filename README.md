@@ -25,6 +25,9 @@ src/ipc/         conversa com o bindnet-desktop, uma linha JSON por mensagem
 src/wire/        formato da ligação: molduras, aperto de mão e cifra
 src/link/        canais até outro nó: prioridades, medição e escolha
 src/net/         redes em comum, Bluetooth e USB
+src/udp/         imagem, som e controle por UDP, ao lado de um canal TCP
+src/direct/      internet direta: quando tentar e com quem
+p2p/             biblioteca da internet direta (STUN, NAT, QUIC), também para o app Android
 src/input/       capturar e injetar rato e teclado; grelha de ecrãs
 src/screen/      imagem e som: codificar, enviar e mostrar
 src/clipboard/   área de transferência
@@ -40,7 +43,7 @@ src/phone/       celular controlado por adb
 - **Windows**: `SendInput` e ganchos de baixo nível. Compila, mas ainda não foi
   experimentado num Windows real.
 - **macOS**: não há agente.
-- **Celular**: com o app Android, ou por `adb` quando é ele o controlado.
+- **Celular**: com o app Android. É controlado por `adb` se houver cabo, e pelo app se não houver.
 
 ## Compilar e validar
 
@@ -56,6 +59,8 @@ Sem Rust instalado, o Docker gera os executáveis de Linux (amd64 e arm64) e de 
 docker build --output <pasta de saída> .
 ```
 
+A biblioteca `libbindnet_p2p.so` do app faz-se com `p2p/android/build.sh` (ver o início do ficheiro).
+
 No repositório principal, `make remote-agent` faz o mesmo e deixa-os onde o
 `bindnet-desktop` os vai buscar. Os testes não tocam no rato nem na área de transferência.
 
@@ -68,6 +73,10 @@ Não tem ficheiro de configuração nem variáveis próprias: tudo chega pela en
 - Entre computadores, a imagem e o controle passam depois para UDP, numa porta escolhida pelo
   sistema para cada canal e presa ao outro nó. Uma firewall que aceite respostas não precisa de regra; se
   não deixar passar UDP, fica tudo em TCP.
+- Internet direta (`p2p`): os dois nós trocam endereços por um gateway, que não leva mais nada, e ligam-se
+  por UDP e QUIC. Um servidor STUN (`stun` na configuração; vazio = desligado) diz a cada um como a
+  internet o vê, e fica a saber o endereço público dele. Entre dois NAT simétricos, ou onde não haja UDP,
+  não abre: continua-se pelo gateway, se o acordo o aceitar.
 - Bluetooth: canais RFCOMM 22 (controle) e 23 (serviços).
 - Só aceita quem prove um acordo ou emparelhamento válido; tudo o resto segue cifrado.
 
