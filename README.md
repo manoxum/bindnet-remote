@@ -91,7 +91,24 @@ Não tem ficheiro de configuração nem variáveis próprias: tudo chega pela en
   internet o vê, e fica a saber o endereço público dele. Entre dois NAT simétricos, ou onde não haja UDP,
   não abre: continua-se pelo gateway, se o acordo o aceitar.
 - Bluetooth: canais RFCOMM 22 (controle) e 23 (serviços).
+- Cabo USB: o app chega por `adb reverse` a uma porta de `127.0.0.1` escolhida pelo sistema, que só o cabo
+  conhece; na porta 8533 uma ligação do próprio computador é recusada. Uma rede por USB só conta como cabo
+  se for Thunderbolt ou se o aparelho também atender o adb. Um adaptador de rede USB é rede.
+- O meio decide-se deste lado, pela placa por onde a ligação chegou, e compara-se com o que o outro nó
+  assinou: dizer cabo e chegar pela rede é recusado.
+- O agente nunca cria redes nem muda rotas, DNS ou o NetworkManager.
 - Só aceita quem prove um acordo ou emparelhamento válido; tudo o resto segue cifrado.
+
+## Aperto de mão e latência
+
+- Versão 2 (`src/wire`): as chaves mudam a cada hora, 64 GiB ou 2^32 molduras, sem parar o canal. Cada nó diz no
+  `HELLO` que a conhece; depois de a falarem uma vez, a versão 1 fica recusada nesse acordo (guarda-se em
+  `handshakes.json`, na pasta privada). Um nó antigo continua a ligar-se com a 1.
+- Quem liga só ganha um canal depois da primeira moldura válida: um pedido antigo repetido não abre nada.
+- O canal do controle é o de menor percentil 95 nas últimas 32 medidas; o estado leva mediana, p95 e amostras.
+- Com outro meio por perto a responder, o Bluetooth fica de reserva quase sem falar, porque partilha a antena
+  com o Wi-Fi. Volta a medir-se 150 ms depois de o outro se calar.
+- `cargo test --release renewal_costs_nothing -- --ignored --nocapture` compara o custo por moldura das duas versões.
 
 ## Relação com os outros serviços
 

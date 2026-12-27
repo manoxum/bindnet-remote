@@ -12,6 +12,11 @@ impl Queue {
         }
     }
 
+    /// Um gesto ou som que já esteja à espera.
+    pub fn urgent_now(&self) -> Option<Frame> {
+        self.take_urgent(false)
+    }
+
     pub(super) fn take_urgent(&self, full: bool) -> Option<Frame> {
         let mut waiting = self.waiting.lock().unwrap();
         let gesture = if full { None } else { waiting.control.pop_front() };

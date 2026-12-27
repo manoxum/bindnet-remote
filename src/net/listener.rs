@@ -2,14 +2,15 @@ use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
 use super::origins::Origins;
-use super::{Connected, PORT, gateway, interfaces, path};
+use super::{Connected, PORT, claim, gateway, interfaces, path};
+use crate::link::Medium;
 use crate::tunnel::entrance::{self, Doors};
 use crate::udp;
 use crate::wire::conn::{self, Secret};
@@ -43,7 +44,16 @@ pub fn bind() -> Result<TcpListener> {
         .with_context(|| format!("a porta {PORT} já está em uso"))
 }
 
-pub async fn serve(listener: TcpListener, secrets: Secrets, doors: Doors, connected: impl Fn(Connected) + Clone + Send + 'static) {
+/// Que porta é esta.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Entry {
+    /// A dos outros nós, em todas as placas.
+    Network,
+    /// A que o `adb reverse` de um cabo USB liga ao app (ver `cable`).
+    Cable,
+}
+
+pub async fn serve(listener: TcpListener, entry: Entry, secrets: Secrets, doors: Doors, connected: impl Fn(Connected) + Clone + Send + 'static) {
     let (room, waiting, origins) = (Arc::new(Semaphore::new(HANDSHAKES)), Arc::new(Semaphore::new(WAITING)), Origins::default());
     loop {
         let Ok((stream, from)) = listener.accept().await else { continue };
@@ -58,7 +68,7 @@ pub async fn serve(listener: TcpListener, secrets: Secrets, doors: Doors, connec
             }
             let _permit = room.acquire_owned().await;
             drop(seat);
-            if let Ok(Some(link)) = accept(stream, secrets, doors).await {
+            if let Ok(Some(link)) = accept(stream, entry, secrets, doors).await {
                 connected(link);
             }
         });
@@ -70,22 +80,37 @@ async fn spoke(stream: &TcpStream) -> bool {
 }
 
 /// `None` se foi o painel a pedir uma ligação, que já ficou entregue.
-async fn accept(stream: TcpStream, secrets: Secrets, doors: Doors) -> Result<Option<Connected>> {
+async fn accept(stream: TcpStream, entry: Entry, secrets: Secrets, doors: Doors) -> Result<Option<Connected>> {
     tune(&stream);
     let (local, remote) = (stream.local_addr()?.ip().to_canonical(), stream.peer_addr()?.ip().to_canonical());
     let ends = Some((udp::plain(stream.local_addr()?), udp::plain(stream.peer_addr()?)));
     let find = |id: &[u8; 16]| secrets.lock().unwrap().iter().find(|secret| secret.id == *id).cloned();
-    if interfaces::is_virtual(&local) && gateway::announced(&stream).await {
-        if entrance::wanted(&stream).await {
-            entrance::attend(stream, &doors).await?;
-            return Ok(None);
+    let seen = if entry == Entry::Cable {
+        cable::medium()
+    } else {
+        let all = interfaces::read().await;
+        if interfaces::is_virtual(&all, &local) && gateway::announced(&stream).await {
+            if entrance::wanted(&stream).await {
+                entrance::attend(stream, &doors).await?;
+                return Ok(None);
+            }
+            return gateway::join(stream, find).await.map(Some);
         }
-        return gateway::join(stream, find).await.map(Some);
-    }
-    let (reader, writer, node, _) = conn::accept(Box::new(stream), find).await?;
-    let (local_text, remote, medium) = (local.to_string(), remote.to_string(), interfaces::medium_for(&local));
-    let ends = ends.filter(|_| medium.kind == "network");
-    Ok(Some(Connected { node, reader, writer, medium, path: path(&local_text, &remote), remote, dialed: false, ends, flows: None }))
+        // Ninguém emparelhado está neste computador: quem chega assim foi trazido por outro programa.
+        ensure!(!local.is_loopback(), "ligação do próprio computador");
+        interfaces::medium_between(&all, &local, &remote)
+    };
+    let (reader, writer, node, said) = conn::accept(Box::new(stream), find).await?;
+    let medium = claim::settle(said, seen)?;
+    let reader = conn::confirmed(reader).await?;
+    let ends = ends.filter(|_| carries_udp(&medium, entry));
+    let (local, remote) = (local.to_string(), remote.to_string());
+    Ok(Some(Connected { node, reader, writer, medium, path: path(&local, &remote), remote, dialed: false, ends, flows: None }))
+}
+
+/// Qualquer rede leva UDP, também a que passa por um cabo USB; o túnel do adb não.
+pub fn carries_udp(medium: &Medium, entry: Entry) -> bool {
+    entry == Entry::Network && matches!(medium.kind, "network" | "usb")
 }
 
 /// Pouco no núcleo: o que ainda não saiu espera na nossa fila, onde as teclas passam à
@@ -105,8 +130,11 @@ pub fn tune(stream: &TcpStream) {
         };
         set(libc::IPPROTO_TCP, TCP_NOTSENT_LOWAT, 16 << 10);
         set(libc::IPPROTO_IP, libc::IP_TOS, 0xB8);
+        // Num socket IPv4 falha e não faz diferença; em IPv6 a de cima não conta.
+        set(libc::IPPROTO_IPV6, libc::IPV6_TCLASS, 0xB8);
     }
 }
 
+pub mod cable;
 #[cfg(all(test, target_os = "linux"))]
 mod tests;

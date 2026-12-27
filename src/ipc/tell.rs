@@ -99,13 +99,23 @@ pub struct SessionUse {
     pub medium: &'static str,
 }
 
-#[derive(PartialEq, Serialize)]
+#[derive(Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkStatus {
     pub name: String,
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latency_ms: Option<f64>,
+    /// Das últimas medidas, no máximo 32: metade demorou até p50 e quase todas até p95.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latency_p50_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latency_p95_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latency_samples: Option<usize>,
+    /// O caminho passa pelo hotspot de um dos dois nós; numa outra rede não se diz nada.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hotspot: bool,
     #[serde(rename = "use")]
     pub usage: &'static str,
     /// O que passa agora em cada sentido e o máximo já visto, em kbit/s.
@@ -118,5 +128,19 @@ pub fn tell(message: &Tell) {
     use std::io::Write;
     if let Ok(line) = serde_json::to_string(message) {
         let _ = writeln!(std::io::stdout().lock(), "{line}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Um painel antigo lê o mesmo de sempre; o que é novo só aparece quando se sabe.
+    #[test]
+    fn what_is_new_is_optional() {
+        let old = LinkStatus { name: "Wi-Fi".into(), kind: "network", usage: "idle", ..LinkStatus::default() };
+        assert_eq!(serde_json::to_string(&old).unwrap(), r#"{"name":"Wi-Fi","kind":"network","use":"idle","sentKbps":0,"receivedKbps":0,"bestKbps":0}"#);
+        let new = LinkStatus { latency_p50_ms: Some(0.95), latency_p95_ms: Some(2.64), latency_samples: Some(32), hotspot: true, ..old };
+        assert!(serde_json::to_string(&new).unwrap().contains(r#""latencyP50Ms":0.95,"latencyP95Ms":2.64,"latencySamples":32,"hotspot":true"#));
     }
 }

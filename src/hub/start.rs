@@ -10,14 +10,18 @@ use tokio::time::Instant;
 use super::{Event, Hub, Problems, System, events, permit};
 use crate::input::{self, Grab, Host, Input};
 use crate::ipc::{Config, Status};
-use crate::net::listener::{self, Secrets};
+use crate::net::interfaces;
+use crate::net::listener::{self, Entry, Secrets, cable};
 use crate::screen::viewer::{Viewer, open_window};
+use crate::wire::pacts;
 
 use super::pilot::Pilot;
 
 impl Hub {
     /// Liga o centro ao rato, ao teclado e às redes deste computador.
     pub async fn start(first: Config, events: UnboundedSender<Event>) -> anyhow::Result<Hub> {
+        pacts::load(&first.dir);
+        tokio::spawn(interfaces::watch());
         let host = Arc::new(Host::new(first.dir.clone()));
         let (acts, waiting) = unbounded_channel();
         tokio::spawn(input::inject(host.clone(), waiting, events::forward(&events, host_event)));
@@ -67,12 +71,24 @@ impl Hub {
         }
     }
 
+    /// Só estes acordos abrem canais.
+    pub(super) fn trust(&self, config: &Config) {
+        let (nodes, tunnels) = (config.nodes.iter().filter_map(|node| node.secret()), config.tunnels.iter().filter_map(|tunnel| tunnel.secret()));
+        let secrets: Vec<_> = nodes.chain(tunnels).collect();
+        pacts::keep(&secrets);
+        *self.secrets.lock().unwrap() = secrets;
+    }
+
     async fn listen(&mut self) {
         let events = self.events.clone();
         let connected = move |link| drop(events.send(Event::Connected(Box::new(link))));
         match listener::bind() {
-            Ok(socket) => drop(tokio::spawn(listener::serve(socket, self.secrets.clone(), self.doors.clone(), connected.clone()))),
+            Ok(socket) => drop(tokio::spawn(listener::serve(socket, Entry::Network, self.secrets.clone(), self.doors.clone(), connected.clone()))),
             Err(problem) => self.problems.network = format!("Os outros nós não conseguem ligar-se a este: {problem:#}"),
+        }
+        match cable::bind().await {
+            Ok(socket) => drop(tokio::spawn(listener::serve(socket, Entry::Cable, self.secrets.clone(), self.doors.clone(), connected.clone()))),
+            Err(problem) => eprintln!("o app do celular não vai chegar aqui pelo cabo USB: {problem:#}"),
         }
         #[cfg(target_os = "linux")]
         {

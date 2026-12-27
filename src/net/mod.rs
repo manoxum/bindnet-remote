@@ -1,6 +1,7 @@
 //! Por onde se chega a outro nó: todas as redes em comum, Bluetooth e o cabo USB do celular.
 #[cfg(target_os = "linux")]
 pub mod bluetooth;
+mod claim;
 pub mod dialer;
 mod gateway;
 pub mod interfaces;

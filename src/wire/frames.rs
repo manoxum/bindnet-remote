@@ -5,6 +5,10 @@ pub use super::side::{Side, enter, read_enter};
 pub const HELLO: u8 = 1;
 pub const PING: u8 = 2;
 pub const PONG: u8 = 3;
+/// A seguir vem outra chave (só na versão 2 do aperto de mão; nunca sai de `sealed`).
+pub const RENEW: u8 = 4;
+/// Parte de uma moldura grande (ver link/channel/pieces.rs); só a quem disse saber juntá-las.
+pub const PIECE: u8 = 5;
 pub const ENTER: u8 = 10;
 pub const LEAVE: u8 = 11;
 pub const MOTION: u8 = 12;

@@ -1,40 +1,27 @@
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::time::{Instant, sleep};
 
-/// De quanto em quanto se mede um canal parado, e quando se dá por caído.
-pub struct Rhythm {
-    rest: Duration,
-    pub dead: Duration,
-}
+mod rhythm;
+mod window;
 
-pub const CONTROL: Rhythm = Rhythm { rest: Duration::from_secs(1), dead: Duration::from_secs(5) };
-pub const SERVICES: Rhythm = Rhythm { rest: Duration::from_secs(10), dead: Duration::from_secs(25) };
-/// Serviços entre computadores: há o gateway para onde passar, e um pedido à espera de resposta
-/// não envia nada que mostre a queda.
-pub const COMPUTERS: Rhythm = Rhythm { rest: Duration::from_secs(2), dead: Duration::from_secs(10) };
-/// Em uso, uma queda nota-se depressa.
-const PING_BUSY: Duration = Duration::from_millis(200);
-const BUSY: Duration = Duration::from_secs(3);
-/// Um ping sem resposta há este tempo: o canal perde a vez para um que responda; só se
-/// fecha muito depois, para um soluço não obrigar a ligar de novo.
-pub const STALE_AFTER: Duration = Duration::from_millis(500);
-/// Ainda não se troca de canal, mas também não se culpa a qualidade da imagem.
-pub const SILENT_AFTER: Duration = Duration::from_millis(150);
-/// Até à primeira medição, um canal não é preferido.
-pub const UNKNOWN: Duration = Duration::from_secs(1);
+use rhythm::{BUSY, PARKED, PING_BUSY, YOUNG};
+pub use rhythm::{COMPUTERS, CONTROL, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
+pub use window::Spread;
+use window::Window;
 
 #[derive(Default)]
 struct Timing {
     rtt: Option<Duration>,
     base: Duration,
+    window: Window,
 }
 
 /// As medidas de um canal e há quanto tempo não responde.
 pub struct Health {
-    pub rhythm: Rhythm,
+    rhythm: Rhythm,
     timing: Mutex<Timing>,
     started: Instant,
     /// O ping mais antigo desde a última moldura recebida, em microssegundos (0 = nenhum).
@@ -43,11 +30,44 @@ pub struct Health {
     used: AtomicU64,
     /// Última vez que se enviou som, em microssegundos.
     played: AtomicU64,
+    /// Os dois lados sabem deixá-lo de reserva sem medidas.
+    parks: AtomicBool,
+    parked: AtomicBool,
 }
 
 impl Health {
     pub fn new(rhythm: Rhythm) -> Health {
-        Health { rhythm, timing: Mutex::default(), started: Instant::now(), asked: AtomicU64::new(0), used: AtomicU64::new(0), played: AtomicU64::new(0) }
+        let never = || AtomicU64::new(0);
+        let (parks, parked) = (AtomicBool::new(false), AtomicBool::new(false));
+        Health { rhythm, timing: Mutex::default(), started: Instant::now(), asked: never(), used: never(), played: never(), parks, parked }
+    }
+
+    /// Tempo sem notícias ao fim do qual se dá por caído.
+    pub fn dead(&self) -> Duration {
+        if self.parks.load(Ordering::Relaxed) { PARKED.dead } else { self.rhythm.dead }
+    }
+
+    /// Só leva serviços.
+    pub fn services(&self) -> bool {
+        self.rhythm.dead != CONTROL.dead
+    }
+
+    pub fn may_park(&self) {
+        self.parks.store(true, Ordering::Relaxed);
+    }
+
+    /// Fica de reserva, ou volta ao ativo; `true` se voltou agora.
+    pub fn park(&self, on: bool) -> bool {
+        let on = on && self.parks.load(Ordering::Relaxed);
+        self.parked.swap(on, Ordering::Relaxed) && !on
+    }
+
+    fn pause(&self) -> Duration {
+        if self.parked.load(Ordering::Relaxed) {
+            return PARKED.rest;
+        }
+        let young = !self.services() && self.spread().is_some_and(|spread| spread.samples < YOUNG);
+        if young || self.in_use() { PING_BUSY } else { self.rhythm.rest }
     }
 
     fn now(&self) -> u64 {
@@ -75,7 +95,7 @@ impl Health {
     /// Espera até à próxima medida; se o canal passar a ser usado a meio, aperta logo.
     pub async fn rest(&self) {
         let asked = Instant::now();
-        while asked.elapsed() < if self.in_use() { PING_BUSY } else { self.rhythm.rest } {
+        while asked.elapsed() < self.pause() {
             sleep(PING_BUSY).await;
         }
     }
@@ -105,6 +125,7 @@ impl Health {
         let Ok(sent) = data.try_into().map(u64::from_be_bytes) else { return };
         let Some(sample) = self.started.elapsed().checked_sub(Duration::from_micros(sent)) else { return };
         let mut timing = self.timing.lock().unwrap();
+        timing.window.add(sample);
         match timing.rtt {
             None => (timing.rtt, timing.base) = (Some(sample), sample),
             Some(rtt) => {
@@ -117,6 +138,10 @@ impl Health {
 
     pub fn rtt(&self) -> Option<Duration> {
         self.timing.lock().unwrap().rtt
+    }
+
+    pub fn spread(&self) -> Option<Spread> {
+        self.timing.lock().unwrap().window.spread()
     }
 
     pub fn base(&self) -> Duration {

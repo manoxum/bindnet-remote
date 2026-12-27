@@ -66,7 +66,11 @@ impl Hub {
             tokio::select! {
                 biased;
                 event = events.recv() => match event {
-                    Some(event) => self.handle(event),
+                    Some(event) => {
+                        let before = self.in_use();
+                        self.handle(event);
+                        self.tell_changes(before);
+                    }
                     None => return,
                 },
                 _ = ticks.tick() => self.tick(),

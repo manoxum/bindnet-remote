@@ -13,8 +13,8 @@ use crate::link::{Link, Media, Rules};
 use crate::net::{Connected, interfaces};
 use crate::udp::{self, Inbox, Upgrade};
 use crate::wire::frames::{HELLO, LEAVE, ROUTES, SHOW_MONITOR, UDP_ANSWER, UDP_OFFER};
-use crate::wire::messages::Monitor;
-use crate::wire::messages::{Greeting, encode};
+use crate::wire::messages::{Abilities, Greeting, Monitor, encode};
+use crate::wire::pacts::Pact;
 
 impl Hub {
     /// Um canal novo, já autenticado.
@@ -25,6 +25,7 @@ impl Hub {
         if !peer.links.add(link.clone()) {
             return;
         }
+        link.through_hotspot(link.medium.kind == "network" && interfaces::hotspot(&link.path, &link.remote));
         let greeting = greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready);
         link.send(HELLO, encode(&greeting));
         let inbox = Arc::new(Arrivals {
@@ -36,6 +37,7 @@ impl Hub {
         });
         let upgrade = new.ends.map(|ends| Upgrade::start(link.clone(), ends, peer.links.clone(), inbox.clone()));
         let (links, secret) = (peer.links.clone(), peer.node.secret());
+        let pact = secret.as_ref().map(Pact::of);
         let meeting = secret.and_then(|secret| self.introduce(&link, &links, secret));
         if let Some(session) = new.flows {
             let (link, inbox) = (link.clone(), inbox.clone());
@@ -47,6 +49,9 @@ impl Hub {
         let work = async move {
             let guard = guard;
             let receive = |kind, data: Vec<u8>| {
+                if let (HELLO, Some(pact)) = (kind, &pact) {
+                    link.introduced(&data, pact);
+                }
                 if let (HELLO | UDP_OFFER | UDP_ANSWER, Some(upgrade)) = (kind, &upgrade) {
                     upgrade.receive(kind, &data);
                 }
@@ -140,5 +145,6 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         udp: true,
         shares_screen: false,
         watching: None,
+        can: Abilities::MINE,
     }
 }

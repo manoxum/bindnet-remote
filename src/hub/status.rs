@@ -12,7 +12,28 @@ use crate::net::interfaces;
 /// O painel dá o agente por fechado sem notícias em 30 s.
 const AT_LEAST: Duration = Duration::from_secs(10);
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct InUse {
+    peers: u64,
+    driving: bool,
+}
+
 impl Hub {
+    /// O que está em uso agora, resumido: quem controla, vê ou ouve quem.
+    pub(super) fn in_use(&self) -> InUse {
+        let bits = |peer: &Peer| [peer.is_controlling_me(), peer.showing.is_some(), peer.window.is_some(), peer.usage.hearing()].map(u64::from);
+        let peers = self.peers.values().fold(1, |all: u64, peer| bits(peer).into_iter().fold(all, |all, bit| all.rotate_left(1) ^ bit));
+        InUse { peers, driving: self.pilot.driving() }
+    }
+
+    /// Conta logo que uma sessão começa ou acaba, sem esperar pela volta do segundo: as pastas
+    /// partilhadas afastam-se do controle com isto. Enquanto nada muda não se conta nada.
+    pub(super) fn tell_changes(&mut self, before: InUse) {
+        if self.in_use() != before {
+            self.tell(false);
+        }
+    }
+
     /// Conta o estado ao painel se mudou, ou de vez em quando.
     pub fn tell(&mut self, always: bool) {
         let target = self.pilot.target();
@@ -43,8 +64,23 @@ pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
     let rate = link.rate();
     // Décimas chegam: evita um aviso por cada microssegundo.
     let latency_ms = link.measured().map(|rtt| (rtt.as_secs_f64() * 10000.0).round() / 10.0);
+    // Centésimas: por cabo, um milissegundo já é o dobro do que se quer.
+    let hundredths = |time: Duration| (time.as_secs_f64() * 100_000.0).round() / 100.0;
+    let spread = link.spread();
     let name = if link.udp { format!("{} por UDP", link.medium.name) } else { link.medium.name.clone() };
-    LinkStatus { name, kind: link.medium.kind, latency_ms, usage, sent_kbps: rate.sent, received_kbps: rate.received, best_kbps: rate.best }
+    LinkStatus {
+        name,
+        kind: link.medium.kind,
+        latency_ms,
+        latency_p50_ms: spread.map(|spread| hundredths(spread.p50)),
+        latency_p95_ms: spread.map(|spread| hundredths(spread.p95)),
+        latency_samples: spread.map(|spread| spread.samples),
+        hotspot: link.is_hotspot(),
+        usage,
+        sent_kbps: rate.sent,
+        received_kbps: rate.received,
+        best_kbps: rate.best,
+    }
 }
 
 fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
@@ -69,7 +105,7 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
     let direct = direct_of(peer);
     let size = peer.reachable();
     if peer.by_adb().is_some() && size.is_some() {
-        links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", latency_ms: None, usage: "control", sent_kbps: 0, received_kbps: 0, best_kbps: 0 });
+        links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", usage: "control", ..LinkStatus::default() });
     }
     let (width, height) = size.unwrap_or_default();
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);

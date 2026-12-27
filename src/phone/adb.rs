@@ -8,7 +8,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::sleep;
 
-use crate::net::PORT;
+use crate::net::{PORT, listener::cable};
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Device {
@@ -84,8 +84,9 @@ fn parse(list: &str) -> Vec<Device> {
 
 /// O app do celular passa a chegar a este computador pelo cabo.
 pub async fn open_way_back(serial: &str) {
-    let port = format!("tcp:{PORT}");
-    let _ = output(serial, &["reverse", &port, &port]).await;
+    // Só esta porta prova o cabo; substitui a que uma versão antiga lá tenha deixado.
+    let Some(here) = cable::port() else { return };
+    let _ = output(serial, &["reverse", &format!("tcp:{PORT}"), &format!("tcp:{here}")]).await;
 }
 
 /// Tamanho do ecrã ao alto e quantos quartos de volta está rodado.

@@ -2,5 +2,6 @@
 pub mod conn;
 pub mod frames;
 pub mod messages;
+pub mod pacts;
 mod sealed;
 mod side;

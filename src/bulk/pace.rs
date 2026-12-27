@@ -7,6 +7,9 @@ pub(super) const MIN: usize = 4 << 10;
 const CHUNK: usize = 64 << 10;
 /// Num canal partilhado com o controle, um bloco não pode atrasar mais do que isto.
 const SHARED_DELAY: Duration = Duration::from_millis(8);
+/// Por perto mede-se em décimas: oito milissegundos eram várias vezes o que o canal demora.
+const NEAR_DELAY: Duration = Duration::from_millis(4);
+const CABLE_DELAY: Duration = Duration::from_millis(1);
 /// Num canal livre, o que está em trânsito sai depressa se o controle voltar.
 const FREE_DELAY: Duration = Duration::from_millis(40);
 const MAX_WINDOW: usize = 4 << 20;
@@ -24,11 +27,23 @@ pub struct Pace {
     settled: bool,
     /// Só se encolhe uma vez por janela.
     shrunk: Option<Instant>,
+    /// O atraso que se admite com o controle no mesmo canal.
+    patience: Duration,
 }
 
 impl Pace {
     pub fn new() -> Pace {
-        Pace { window: 2 * CHUNK, shared: MIN, resume: None, settled: false, shrunk: None }
+        Pace { window: 2 * CHUNK, shared: MIN, resume: None, settled: false, shrunk: None, patience: SHARED_DELAY }
+    }
+
+    /// Para um canal deste meio.
+    pub fn on(kind: &str) -> Pace {
+        let patience = match kind {
+            "usb" => CABLE_DELAY,
+            "network" => NEAR_DELAY,
+            _ => SHARED_DELAY,
+        };
+        Pace { patience, ..Pace::new() }
     }
 
     /// Tamanho do próximo bloco; `None` é para esperar.
@@ -44,9 +59,9 @@ impl Pace {
         let took = sent.elapsed();
         let delay = took.saturating_sub(base);
         if shared {
-            if delay > SHARED_DELAY {
+            if delay > self.patience {
                 self.shared = (self.shared / 2).max(MIN);
-            } else if delay < SHARED_DELAY / 2 && size >= self.shared {
+            } else if delay < self.patience / 2 && size >= self.shared {
                 self.shared = (self.shared + MIN).min(MAX_SHARED);
             }
             // O bloco ocupa o canal durante `delay`; o resto de `took` já foi tempo livre.
@@ -64,5 +79,31 @@ impl Pace {
         } else {
             self.window = (self.window + size).min(MAX_WINDOW);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::time::advance;
+
+    use super::*;
+
+    /// O bloco cresce até ao atraso que o meio admite, num canal de 30 MB/s.
+    #[tokio::test(start_paused = true)]
+    async fn a_shared_cable_takes_smaller_blocks() {
+        let mut sizes = vec![];
+        for kind in ["usb", "network", "p2p"] {
+            let mut pace = Pace::on(kind);
+            for _ in 0..200 {
+                let size = pace.next(true, 0).unwrap();
+                let sent = Instant::now();
+                advance(Duration::from_secs_f64(size as f64 / 30e6)).await;
+                pace.acked(true, size, sent, Duration::ZERO);
+                assert!(sent.elapsed() <= pace.patience, "{kind}: {size}");
+                advance(Duration::from_millis(20)).await;
+            }
+            sizes.push(pace.shared);
+        }
+        assert!(sizes[0] < sizes[1] && sizes[1] < sizes[2] && sizes[0] > MIN, "{sizes:?}");
     }
 }

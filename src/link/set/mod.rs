@@ -5,9 +5,13 @@ use tokio::time::Instant;
 use super::Link;
 use super::direct::introduces;
 use super::media::{Rules, Session};
-use super::route::{self, Route};
-use super::state::State;
 use crate::wire::frames::{self, BUTTON, ENTER, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL, TEXT};
+
+mod choice;
+mod heavy;
+mod state;
+
+use state::State;
 
 /// Os canais até um nó e para que serve cada um.
 pub struct Set {
@@ -109,6 +113,11 @@ impl Set {
         true
     }
 
+    /// Uma vez por segundo: decide se o Bluetooth fica de reserva.
+    pub fn tend(&self) {
+        self.state.lock().unwrap().park();
+    }
+
     /// Chegou controle do outro lado.
     pub fn used(&self) {
         self.state.lock().unwrap().last_use = Some(Instant::now());
@@ -122,29 +131,5 @@ impl Set {
     /// Canal desta sessão agora.
     pub fn of(&self, session: Session) -> Option<Arc<Link>> {
         self.state.lock().unwrap().choose(session)
-    }
-
-    /// Por onde podem ir blocos de ficheiro, todos ao mesmo tempo, o melhor primeiro. Com o
-    /// controle em uso, fica-lhe o seu meio; só sem outro é que os ficheiros o partilham.
-    pub fn bulk(&self) -> Vec<Route> {
-        let taken = self.taken();
-        self.spare(taken.as_deref())
-    }
-
-    /// Meio que o controle ou a imagem está a usar agora.
-    pub fn taken(&self) -> Option<String> {
-        let mut state = self.state.lock().unwrap();
-        let session = if state.watching { Session::Display } else { Session::Control };
-        state.busy().then(|| state.choose(session).or_else(|| state.choose(Session::Control))).flatten().map(|link| link.medium.name.clone())
-    }
-
-    /// O mesmo para os serviços, que também dão a vez ao som sem imagem nem gestos.
-    pub fn taken_or_playing(&self) -> Option<String> {
-        self.taken().or_else(|| self.links().into_iter().find(|link| link.playing()).map(|link| link.medium.name.clone()))
-    }
-
-    /// Canais para dados pesados, a deixar livre o meio `taken`.
-    pub fn spare(&self, taken: Option<&str>) -> Vec<Route> {
-        route::spare(self.links(), taken)
     }
 }

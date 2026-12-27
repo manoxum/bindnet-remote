@@ -1,3 +1,4 @@
+//! As placas deste computador e o que cada uma é.
 use std::net::IpAddr;
 
 use if_addrs::{IfAddr, Interface};
@@ -10,6 +11,12 @@ use crate::link::Medium;
 mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::{medium_of, use_only};
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{hotspot, medium_of};
+mod known;
+pub use known::{known, read, watch};
 
 /// Redes de contentores, máquinas virtuais e túneis: nunca levam a outro nó por perto.
 #[cfg(not(target_os = "macos"))]
@@ -26,8 +33,11 @@ fn virtual_name(name: &str) -> bool {
 }
 
 pub fn physical() -> Vec<Interface> {
-    let all = if_addrs::get_if_addrs().unwrap_or_default();
-    all.into_iter().filter(|i| !i.is_loopback() && !virtual_name(&i.name)).collect()
+    known().iter().filter(|i| is_physical(i)).cloned().collect()
+}
+
+fn is_physical(interface: &Interface) -> bool {
+    !interface.is_loopback() && !virtual_name(&interface.name)
 }
 
 fn link_local(ip: &IpAddr) -> bool {
@@ -42,8 +52,7 @@ pub fn addresses() -> Vec<String> {
 
 /// Endereços deste computador nas redes dos contentores e afins.
 pub fn bridges() -> Vec<String> {
-    let all = if_addrs::get_if_addrs().unwrap_or_default();
-    all.into_iter().filter(|i| virtual_name(&i.name) && !link_local(&i.ip())).map(|i| i.ip().to_string()).collect()
+    known().iter().filter(|i| virtual_name(&i.name) && !link_local(&i.ip())).map(|i| i.ip().to_string()).collect()
 }
 
 /// Redes por cabo USB, como `endereço/prefixo`.
@@ -58,8 +67,8 @@ pub fn cables() -> Vec<Cable> {
 }
 
 /// O endereço é de uma placa virtual deste computador: do outro lado está um contentor daqui.
-pub fn is_virtual(local: &IpAddr) -> bool {
-    !local.is_loopback() && !physical().iter().any(|i| i.ip() == *local)
+pub fn is_virtual(all: &[Interface], local: &IpAddr) -> bool {
+    !local.is_loopback() && !all.iter().any(|i| is_physical(i) && i.ip() == *local)
 }
 
 fn contains(interface: &Interface, target: &IpAddr) -> bool {
@@ -79,7 +88,7 @@ pub fn towards(target: &IpAddr) -> Vec<Interface> {
 }
 
 pub fn is_own(target: &IpAddr) -> bool {
-    target.is_loopback() || if_addrs::get_if_addrs().unwrap_or_default().iter().any(|i| i.ip() == *target)
+    target.is_loopback() || known().iter().any(|i| i.ip() == *target)
 }
 
 /// Nome da placa que tem este endereço.
@@ -88,33 +97,25 @@ pub fn name_of(local: &IpAddr) -> Option<String> {
     physical().into_iter().find(|i| i.ip() == *local).map(|i| i.name)
 }
 
-/// Meio físico da placa que tem este endereço.
-pub fn medium_for(local: &IpAddr) -> Medium {
-    if local.is_loopback() {
-        // Só o `adb reverse` chega por aqui.
-        return Medium { kind: "usb", name: "USB (adb)".into() };
-    }
-    let found = if_addrs::get_if_addrs().unwrap_or_default().into_iter().find(|i| i.ip() == *local);
-    found.map_or(Medium { kind: "network", name: "Rede".into() }, |i| medium_of(&i.name))
+/// Meio por onde se está ligado: decide-o a placa deste lado, nunca o que o outro diz. Só é cabo
+/// direto com o outro na mesma rede da placa: para lá de um router já não se sabe o que há.
+/// O próprio computador (127.0.0.1) não é meio nenhum: do cabo por adb trata `listener::cable`.
+pub fn medium_between(all: &[Interface], local: &IpAddr, remote: &IpAddr) -> Medium {
+    let Some(own) = all.iter().find(|i| i.ip() == *local) else { return Medium { kind: "network", name: "Rede".into() } };
+    let medium = medium_of(&own.name);
+    let direct = medium.kind != "usb" || contains(own, remote);
+    if direct { medium } else { Medium { kind: "network", ..medium } }
 }
 
-#[cfg(target_os = "linux")]
-pub fn medium_of(name: &str) -> Medium {
-    let device = format!("/sys/class/net/{name}");
-    let driver = std::fs::read_link(format!("{device}/device/driver")).unwrap_or_default();
-    let driver = driver.file_name().unwrap_or_default().to_string_lossy();
-    if std::path::Path::new(&format!("{device}/wireless")).exists() {
-        Medium { kind: "network", name: format!("Wi-Fi ({name})") }
-    } else if name.starts_with("thunderbolt") || ["rndis_host", "cdc_ncm", "cdc_ether", "ipheth", "thunderbolt-net"].contains(&&*driver) {
-        Medium { kind: "usb", name: format!("USB ({name})") }
-    } else {
-        Medium { kind: "network", name: format!("Cabo ({name})") }
-    }
+#[cfg(not(target_os = "linux"))]
+pub fn hotspot(_: &str, _: &str) -> bool {
+    false
 }
 
+/// Só o que não deixa dúvidas: um adaptador de rede USB também traz «USB» no nome, e é rede.
 #[cfg(windows)]
 pub fn medium_of(name: &str) -> Medium {
     let lower = name.to_lowercase();
-    let usb = ["usb", "thunderbolt", "rndis", "ncm"].iter().any(|word| lower.contains(word));
-    Medium { kind: if usb { "usb" } else { "network" }, name: name.into() }
+    let direct = !lower.contains("ethernet") && ["thunderbolt", "rndis", "remote ndis"].iter().any(|word| lower.contains(word));
+    Medium { kind: if direct { "usb" } else { "network" }, name: name.into() }
 }

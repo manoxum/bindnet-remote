@@ -116,3 +116,24 @@ async fn cost_of_telling() {
     }
     eprintln!("por gesto na janela: {gesture:?}; por estado contado: {:?}", started.elapsed() / (turns / 10));
 }
+
+/// As pastas partilhadas esperam por este aviso para se afastarem do controle.
+#[tokio::test(start_paused = true)]
+async fn a_session_is_told_the_moment_it_starts_and_ends() {
+    let (_a, b) = pair(("send", "receive")).await;
+    let told = async |events: &UnboundedSender<Event>| {
+        let (send, receive) = tokio::sync::oneshot::channel();
+        let look = move |hub: &mut Hub| drop(send.send((hub.told.nodes[ID].controlled, hub.told_at)));
+        events.send(Event::Look(Box::new(look))).ok().unwrap();
+        receive.await.unwrap()
+    };
+    let gesture = |kind, data| b.events.send(Event::Frame { node: ID.into(), kind, data }).ok().unwrap();
+    assert!(!told(&b.events).await.0);
+    gesture(KEY, vec![0, 30, 1]);
+    let (controlled, at) = told(&b.events).await;
+    assert!(controlled);
+    gesture(KEY, vec![0, 30, 0]);
+    assert_eq!(told(&b.events).await.1, at, "a meio não se repete");
+    gesture(crate::wire::frames::LEAVE, vec![]);
+    assert!(!told(&b.events).await.0);
+}

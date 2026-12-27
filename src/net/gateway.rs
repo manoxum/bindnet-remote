@@ -7,7 +7,7 @@ use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
 use tokio::time::{sleep, timeout};
 
-use super::Connected;
+use super::{Connected, claim};
 use crate::link::Medium;
 use crate::wire::conn::{self, NETWORK, Secret};
 
@@ -34,7 +34,7 @@ pub async fn join(mut stream: TcpStream, find: impl Fn(&[u8; 16]) -> Option<Secr
         node,
         reader,
         writer,
-        medium,
+        medium: medium.clone(),
         path: "gateway".into(),
         remote: "gateway".into(),
         dialed,
@@ -44,8 +44,9 @@ pub async fn join(mut stream: TcpStream, find: impl Fn(&[u8; 16]) -> Option<Secr
     match head[4] {
         // O outro nó veio até aqui.
         0 => {
-            let (reader, writer, node, _) = conn::accept(Box::new(stream), find).await?;
-            Ok(connected(node, reader, writer, false))
+            let (reader, writer, node, said) = conn::accept(Box::new(stream), find).await?;
+            claim::settle(said, medium.clone())?;
+            Ok(connected(node, conn::confirmed(reader).await?, writer, false))
         }
         // O painel foi até ao outro nó: fala este agente primeiro.
         1 => {
@@ -85,10 +86,15 @@ mod tests {
         there.write_all(b"BNGW\x00").await.unwrap();
         assert!(announced(&mine).await && announced(&theirs).await);
         tokio::spawn(async move { tokio::io::copy_bidirectional(&mut here, &mut there).await });
-        let (a, b) = tokio::join!(join(mine, |_| Some(secret(true))), join(theirs, |_| Some(secret(false))));
-        let (mut a, mut b) = (a.unwrap(), b.unwrap());
+        // Quem ligou apresenta-se logo: é isso que confirma o canal do outro lado.
+        let first = async {
+            let mut a = join(mine, |_| Some(secret(true))).await.unwrap();
+            a.writer.write(5, b"ola").await.unwrap();
+            a
+        };
+        let (a, b) = tokio::join!(first, join(theirs, |_| Some(secret(false))));
+        let mut b = b.unwrap();
         assert!(a.dialed && !b.dialed && a.medium.kind == "gateway" && a.path == b.path);
-        a.writer.write(5, b"ola").await.unwrap();
         assert_eq!(b.reader.read().await.unwrap(), (5, b"ola".to_vec()));
     }
 

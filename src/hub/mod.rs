@@ -104,8 +104,7 @@ impl Hub {
             self.lose(&id);
             self.peers.remove(&id);
         }
-        *self.secrets.lock().unwrap() =
-            config.nodes.iter().filter_map(|node| node.secret()).chain(config.tunnels.iter().filter_map(|tunnel| tunnel.secret())).collect();
+        self.trust(&config);
         self.keep_lanes(config.tunnels);
         let (mut to_show, mut to_project) = (vec![], vec![]);
         for node in config.nodes {
@@ -159,6 +158,7 @@ impl Hub {
     }
 
     pub fn tick(&mut self) {
+        self.tend();
         self.greet();
         self.wish_host();
         self.pilot.suspend(self.peers.values().any(Peer::is_controlling_me));

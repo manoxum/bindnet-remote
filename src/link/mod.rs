@@ -15,7 +15,6 @@ mod queue;
 pub mod road;
 mod route;
 mod set;
-mod state;
 
 pub use channel::{Link, Medium};
 pub use direct::Progress;

@@ -16,7 +16,8 @@ use crate::phone::{Device, adb};
 use crate::tunnel::entrance::Door;
 use crate::tunnel::{Target, Tunnel};
 use crate::wire::frames::{HELLO, ROUTES};
-use crate::wire::messages::{Greeting, encode};
+use crate::wire::messages::{Abilities, Greeting, encode};
+use crate::wire::pacts::Pact;
 
 /// O nginx do Bindnet, que confere o token de cada pedido como em qualquer rede. Só se lá
 /// chega com o nome do canal dos emparelhados (o DirectDomain do backend): com outro nome,
@@ -80,6 +81,8 @@ impl Hub {
         eprintln!("serviços: {} ligou-se por {}", lane.node.name, link.medium.name);
         link.send(HELLO, encode(&self.introduction()));
         let tunnel = lane.tunnel.clone();
+        link.through_hotspot(link.medium.kind == "network" && interfaces::hotspot(&link.path, &link.remote));
+        let pact = lane.node.secret().as_ref().map(Pact::of);
         let meeting = lane.node.secret().and_then(|secret| self.introduce(&link, &tunnel.links, secret));
         let direct = link.medium.kind == MEDIUM;
         let guard = Guard::new(link.clone(), || {});
@@ -88,6 +91,12 @@ impl Hub {
             let receive = |kind, data: Vec<u8>| match (kind, &meeting) {
                 _ if !tunnel.links.admits(kind, &data, link.medium.kind) => {}
                 (ROUTES, Some(meeting)) => meeting.receive(&data),
+                (HELLO, _) => {
+                    if let Some(pact) = &pact {
+                        link.introduced(&data, pact);
+                    }
+                    tunnel.receive(&link, kind, data);
+                }
                 _ => tunnel.receive(&link, kind, data),
             };
             link.run(new.reader, new.writer, receive).await;
@@ -99,6 +108,12 @@ impl Hub {
             drop(tokio::spawn(work))
         }
         None
+    }
+
+    /// Uma vez por segundo: o Bluetooth de quem já tem outro meio fica de reserva.
+    pub(super) fn tend(&self) {
+        self.peers.values().for_each(|peer| peer.links.tend());
+        self.lanes.values().for_each(|lane| lane.tunnel.links.tend());
     }
 
     /// O controle do mesmo nó tem prioridade sobre os serviços.
@@ -114,6 +129,7 @@ impl Hub {
             os: std::env::consts::OS.into(),
             addresses: interfaces::addresses(),
             bluetooth: self.bluetooth.clone(),
+            can: Abilities::MINE,
             ..Greeting::default()
         }
     }

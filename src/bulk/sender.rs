@@ -164,7 +164,7 @@ impl Sender {
         for route in routes {
             let in_flight = job.flying.values().filter(|flight| Arc::ptr_eq(&flight.link, &route.link)).map(|flight| flight.size).sum();
             let at = job.paces.iter().position(|(link, _)| Arc::ptr_eq(link, &route.link)).unwrap_or_else(|| {
-                job.paces.push((route.link.clone(), Pace::new()));
+                job.paces.push((route.link.clone(), Pace::on(route.link.medium.kind)));
                 job.paces.len() - 1
             });
             let Some(wanted) = job.paces[at].1.next(route.shared, in_flight) else { continue };
