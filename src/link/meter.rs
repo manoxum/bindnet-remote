@@ -43,6 +43,10 @@ impl Meter {
         self.received.fetch_add(bytes as u64, Ordering::Relaxed);
     }
 
+    pub fn passed(&self) -> u64 {
+        self.sent.load(Ordering::Relaxed)
+    }
+
     pub fn rate(&self) -> Rate {
         let mut last = self.last.lock().unwrap();
         let elapsed = last.at.elapsed();

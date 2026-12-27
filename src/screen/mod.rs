@@ -1,6 +1,7 @@
 //! Ver e ouvir o outro nó: quem mostra codifica, quem vê abre uma janela do navegador.
 mod gdp;
 mod nal;
+mod pace;
 mod pipeline;
 mod quality;
 mod recorder;

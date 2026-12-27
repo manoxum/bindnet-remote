@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use tokio::sync::Notify;
@@ -30,6 +30,7 @@ pub struct Link {
     queue: Queue,
     health: Health,
     meter: Meter,
+    fits: AtomicU32,
     closed: AtomicBool,
     closing: Notify,
 }
@@ -53,6 +54,7 @@ impl Link {
             queue: Queue::default(),
             health: Health::new(rhythm),
             meter: Meter::new(),
+            fits: AtomicU32::new(0),
             closed: AtomicBool::new(false),
             closing: Notify::new(),
         })
@@ -83,10 +85,9 @@ impl Link {
     async fn write(&self, mut writer: Writer) {
         loop {
             let (kind, data) = self.queue.next().await;
-            if !matches!(timeout(self.health.rhythm.dead, writer.write(kind, &data)).await, Ok(Ok(()))) {
+            if !matches!(timeout(self.health.rhythm.dead, writer.write_with(kind, &data, |bytes| self.meter.sent(bytes))).await, Ok(Ok(()))) {
                 return;
             }
-            self.meter.sent(data.len());
         }
     }
 
@@ -146,6 +147,25 @@ impl Link {
     pub fn send_media(&self, kind: u8, data: Vec<u8>, limit: usize) -> bool {
         self.health.used();
         self.queue.media(kind, data, limit)
+    }
+
+    /// Espera por espaço para mais uma imagem.
+    pub async fn room(&self) {
+        self.queue.room().await;
+    }
+
+    /// Bytes que já saíram por aqui.
+    pub fn passed(&self) -> u64 {
+        self.meter.passed()
+    }
+
+    /// O que se mediu que este canal leva, em kbit/s; 0 se nunca ficou cheio.
+    pub fn fits(&self) -> u32 {
+        self.fits.load(Ordering::Relaxed)
+    }
+
+    pub fn fitted(&self, kbps: u32) {
+        self.fits.store(kbps, Ordering::Relaxed);
     }
 
     pub fn send_bulk(&self, kind: u8, data: Vec<u8>) {
