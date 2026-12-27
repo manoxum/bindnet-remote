@@ -70,6 +70,19 @@ pub struct NodeStatus {
     /// Pode tocar o som deste computador, e se o está a tocar.
     pub speaker: bool,
     pub speaking: bool,
+    /// O que está em uso agora, para o histórico do painel; nunca o conteúdo.
+    pub sessions: Vec<SessionUse>,
+}
+
+/// Uma sessão em uso, vista deste computador.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SessionUse {
+    /// `control` ou `display` (monitor extra).
+    pub kind: &'static str,
+    /// `out`: controlo ou vejo o outro, ou ele é monitor meu; `in`: o contrário.
+    pub direction: &'static str,
+    pub uses: Vec<&'static str>,
+    pub medium: &'static str,
 }
 
 #[derive(PartialEq, Serialize)]

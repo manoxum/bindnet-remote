@@ -52,6 +52,7 @@ impl Hub {
                 }
                 peer.links.watch(true);
                 peer.window = Some((window, screen));
+                peer.usage.opened();
             }
             Event::Closed { node, window } => {
                 let Some(peer) = self.peers.get_mut(&node).filter(|peer| peer.window.as_ref().is_some_and(|(id, _)| *id == window)) else { return };
@@ -69,6 +70,7 @@ impl Hub {
     fn window_frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
         // O pedido de imagem passa sempre: quem mostra é que decide.
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.window.is_some() && (kind == VIEW || peer.node.is_mine_to_control())) else { return };
+        peer.usage.window(kind, &data);
         match (kind, &peer.phone) {
             (POINTER | BUTTON | KEY | SCROLL | LEAVE, _) => peer.drive(kind, data),
             (VIEW, None) => drop(peer.links.send(VIEW, data)),

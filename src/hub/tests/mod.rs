@@ -24,6 +24,7 @@ pub(super) struct Computer {
 mod chain;
 mod control;
 mod monitor;
+mod usage;
 
 pub(super) const ID: &str = "00112233-4455-6677-8899-aabbccddeeff";
 

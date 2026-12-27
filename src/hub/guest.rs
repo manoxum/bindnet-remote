@@ -77,6 +77,7 @@ impl Hub {
             return;
         }
         peer.links.watch(true);
+        peer.usage.heard = request.audio;
         // Largar a anterior primeiro: cada pedido começa por uma imagem inteira.
         peer.showing = None;
         peer.monitor = request.extend;

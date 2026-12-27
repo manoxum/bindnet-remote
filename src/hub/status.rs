@@ -3,7 +3,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::lanes::Lane;
-use super::{Hub, Peer};
+use super::{Hub, Peer, usage};
 use crate::ipc::{LinkStatus, NodeStatus, Status, Tell, tell};
 use crate::link::{Link, Session};
 use crate::net::interfaces;
@@ -93,6 +93,7 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
         height: height as u32,
         problem: problem.into(),
         links,
+        sessions: usage::sessions(peer, driving),
         screens: peer.greeting.as_ref().map(|greeting| greeting.screens.clone()).unwrap_or_default(),
         speaker: peer.can_speak(),
         speaking,
