@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::time::sleep;
 
 use super::pace::Pace;
@@ -11,11 +10,13 @@ use crate::input::Host;
 use crate::input::span::Wanted;
 use crate::link::{Link, Session, Set};
 use crate::sound::hear;
-use crate::wire::frames::{self, AUDIO, VIDEO, VIEW_INFO};
+use crate::wire::frames::{AUDIO, VIEW_INFO};
 use crate::wire::messages::ViewRequest;
+use change::Showing;
 use phone::info;
 pub use phone::show_phone;
 
+mod change;
 mod phone;
 
 /// Tempo para a fila escoar antes de recomeçar.
@@ -48,11 +49,11 @@ pub async fn stream(host: Arc<Host>, viewer: String, request: ViewRequest, wante
     }
 }
 
-/// Se a rede não acompanha, recomeça por uma imagem completa, com menos qualidade se voltar a
-/// falhar, em vez de acumular atraso.
+/// Se a rede não acompanha, passa a menos qualidade em vez de acumular atraso; e volta a subir quando
+/// cabe. A imagem de antes continua até a nova estar pronta.
 pub(crate) async fn show<Capture: Future<Output = ()>>(links: &Arc<Set>, session: Session, capture: impl Fn(u32, Output, Arc<Pace>) -> Capture) {
     let mut quality = Quality::default();
-    let mut fresh = true;
+    let (mut fresh, mut ready) = (true, None);
     loop {
         let link = links.of(session);
         if let Some(link) = &link {
@@ -61,30 +62,44 @@ pub(crate) async fn show<Capture: Future<Output = ()>>(links: &Arc<Set>, session
                 quality.begin(link.fits(), link.measured(), link.medium.kind != "network");
             }
         }
-        let (output, media) = unbounded_channel();
-        let (rate, pace) = (quality.rate(), Pace::new(links.clone(), session));
+        let rate = quality.rate();
+        let mut now = match ready.take().filter(|next: &Showing<Capture>| next.rate == rate) {
+            Some(next) => next,
+            None => Showing::open(links, session, rate, &capture),
+        };
+        let pace = now.pace.clone();
         let end = tokio::select! {
-            end = send(media, links, session, link.clone(), &pace, backlog(rate)) => end,
-            _ = capture(rate, output, pace.clone()) => return,
+            end = now.send(links, session, &link) => end,
             kbps = pace.overrun(rate) => {
                 if let Some(link) = links.of(session) {
                     link.fitted(kbps);
                 }
                 quality.fit(kbps);
-                continue;
+                None
             }
             _ = sleep(quality.steady), if quality.step > 0 => {
                 if let Some(link) = links.of(session) {
                     link.fitted(0);
                 }
                 quality.climb();
-                continue;
+                None
             }
+        };
+        let end = match end {
+            Some(end) => end,
+            None => match now.replaced(links, session, &link, quality.rate(), &capture).await {
+                Ok(next) => {
+                    ready = Some(next);
+                    continue;
+                }
+                Err(end) => end,
+            },
         };
         match end {
             End::Finished => return,
             End::Moved => {}
             End::Slow => {
+                drop(now);
                 sleep(DRAIN).await;
                 if !lost(links, session, link).await {
                     quality.fail();
@@ -120,23 +135,4 @@ async fn lost(links: &Set, session: Session, link: Option<Arc<Link>>) -> bool {
         sleep(Duration::from_millis(20)).await;
     }
     true
-}
-
-async fn send(mut media: UnboundedReceiver<Media>, links: &Set, session: Session, link: Option<Arc<Link>>, pace: &Pace, backlog: usize) -> End {
-    while let Some(media) = media.recv().await {
-        pace.queued();
-        let Some(now) = links.of(session) else { continue };
-        if !link.as_ref().is_some_and(|link| Arc::ptr_eq(link, &now)) {
-            return End::Moved;
-        }
-        match media {
-            Media::Video { key, micros, data } => {
-                if !now.send_media(VIDEO, frames::video(key, micros, &data), backlog) {
-                    return End::Slow;
-                }
-            }
-            media => drop(links.send(VIEW_INFO, info(media))),
-        }
-    }
-    End::Finished
 }
