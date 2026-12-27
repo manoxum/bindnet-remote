@@ -1,4 +1,3 @@
-use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::Notify;
@@ -18,14 +17,14 @@ pub struct Tunnel {
     pub control: Mutex<Option<Arc<Set>>>,
     issuer: bool,
     /// Único sítio a que o outro lado chega.
-    target: SocketAddr,
+    target: relay::Target,
     pub(super) state: Mutex<State>,
     pub(super) wake: Notify,
 }
 
 impl Tunnel {
-    pub fn new(issuer: bool, target: SocketAddr) -> Arc<Tunnel> {
-        let state = Mutex::new(State::new(issuer));
+    pub fn new(issuer: bool, target: impl Into<relay::Target>) -> Arc<Tunnel> {
+        let (state, target) = (Mutex::new(State::new(issuer)), target.into());
         Arc::new(Tunnel { links: Set::new(issuer), control: Mutex::default(), issuer, target, state, wake: Notify::new() })
     }
 

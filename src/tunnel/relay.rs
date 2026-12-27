@@ -8,14 +8,49 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
 use super::flows::Tunnel;
+use super::hello;
 
 const CONNECT: Duration = Duration::from_secs(5);
 const READ: usize = 16 << 10;
 
+/// Aonde o outro lado chega e, se for TLS com nome obrigatório, com que nome tem de abrir.
+#[derive(Clone, Copy)]
+pub struct Target {
+    pub address: SocketAddr,
+    pub tls_name: Option<&'static str>,
+}
+
+impl From<SocketAddr> for Target {
+    fn from(address: SocketAddr) -> Target {
+        Target { address, tls_name: None }
+    }
+}
+
+/// Junta o princípio da ligação até se ver com que nome abre. Uma vez por ligação.
+async fn opening(arriving: &mut UnboundedReceiver<Vec<u8>>, name: &str) -> Option<Vec<u8>> {
+    let mut first = Vec::new();
+    loop {
+        first.extend(arriving.recv().await?);
+        if let Some(named) = hello::opens_as(&first, name) {
+            return named.then_some(first);
+        }
+    }
+}
+
 /// Atende uma ligação que o outro lado abriu.
-pub async fn serve(tunnel: Arc<Tunnel>, id: u32, target: SocketAddr, arriving: UnboundedReceiver<Vec<u8>>) {
-    match timeout(CONNECT, TcpStream::connect(target)).await {
-        Ok(Ok(stream)) => carry(tunnel, id, stream, arriving).await,
+pub async fn serve(tunnel: Arc<Tunnel>, id: u32, target: Target, mut arriving: UnboundedReceiver<Vec<u8>>) {
+    let first = match target.tls_name {
+        Some(name) => match timeout(CONNECT, opening(&mut arriving, name)).await {
+            Ok(Some(first)) => first,
+            _ => return tunnel.reset(id),
+        },
+        None => Vec::new(),
+    };
+    match timeout(CONNECT, TcpStream::connect(target.address)).await {
+        Ok(Ok(mut stream)) if stream.write_all(&first).await.is_ok() => {
+            tunnel.consumed(id, first.len());
+            carry(tunnel, id, stream, arriving).await
+        }
         _ => tunnel.reset(id),
     }
 }

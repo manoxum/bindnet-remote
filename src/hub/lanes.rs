@@ -9,12 +9,14 @@ use crate::ipc::{LinkStatus, TunnelNode};
 use crate::link::{Link, Media, Rules};
 use crate::net::{Connected, interfaces};
 use crate::phone::{Device, adb};
-use crate::tunnel::Tunnel;
+use crate::tunnel::{Target, Tunnel};
 use crate::wire::frames::HELLO;
 use crate::wire::messages::{Greeting, encode};
 
-/// O nginx do Bindnet, que confere o token de cada pedido como em qualquer rede.
-const SERVICES: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 443);
+/// O nginx do Bindnet, que confere o token de cada pedido como em qualquer rede. Só se lá
+/// chega com o nome do canal dos emparelhados (o DirectDomain do backend): com outro nome,
+/// o pedido passaria por ser deste computador.
+const SERVICES: Target = Target { address: SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 443), tls_name: Some("mesh-direct.bindnet.internal") };
 
 pub struct Lane {
     node: TunnelNode,
