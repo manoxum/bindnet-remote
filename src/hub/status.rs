@@ -81,7 +81,7 @@ pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
         sent_kbps: rate.sent,
         received_kbps: rate.received,
         best_kbps: rate.best,
-        carries: link.carries(),
+        carries: Some(link.carries()),
     }
 }
 
@@ -105,7 +105,7 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
     let direct = usage::direct_of(peer);
     let size = peer.reachable();
     if peer.by_adb().is_some() && size.is_some() {
-        links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", usage: "control", carries: peer.usage.cable.recent(), ..LinkStatus::default() });
+        links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", usage: "control", carries: Some(peer.usage.cable.recent()), ..LinkStatus::default() });
     }
     let (width, height) = size.unwrap_or_default();
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);

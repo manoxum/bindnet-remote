@@ -130,7 +130,8 @@ pub struct LinkStatus {
     pub received_kbps: u64,
     pub best_kbps: u64,
     /// Tipos de conteúdo que passaram nos últimos segundos; vazio = em espera.
-    pub carries: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub carries: Option<Vec<&'static str>>,
 }
 
 pub fn tell(message: &Tell) {
