@@ -8,6 +8,16 @@ Este ficheiro chega para trabalhar aqui sem mais nada aberto. Leia também o
 nos documentos SoT do [repositório principal](https://github.com/manoxum/bindnet); se mudar comportamento, o
 documento correspondente tem de mudar também.
 
+## Os dois maiores desafios
+
+Vêm antes de qualquer função nova e nunca se dão por concluídos
+([regra completa](https://github.com/manoxum/bindnet/blob/main/AGENTS.md)):
+
+1. **Latência e qualidade**: este é o caminho da imagem, do som, do rato e do teclado: aqui conta cada microssegundo, nos dois sentidos. Meça com `link/bench.rs` antes e depois.
+2. **Segurança**: injeta teclas e mostra o ecrã de uma pessoa. O acordo confirma-se ao abrir o canal e cada sessão só faz o que ele diz.
+
+Quem mexer no caminho da imagem, do som ou do controle mede **antes e depois**; se piorar, não se entrega.
+
 ## Nunca sem confirmação do utilizador
 
 - **Correr o agente na sessão da pessoa** com acordos ligados: captura e injeta de verdade, e

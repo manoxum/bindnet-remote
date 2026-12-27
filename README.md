@@ -8,6 +8,14 @@ Corre na sessão gráfica da pessoa, com os direitos dela, e liga-se **diretamen
 nó. Não se abre à mão: é o programa [bindnet-desktop](https://github.com/manoxum/bindnet-desktop) que o traz dentro, o
 lança e lhe entrega os acordos que valem.
 
+## Os dois maiores desafios
+
+Vêm antes de qualquer função nova e nunca se dão por concluídos
+([regra completa](https://github.com/manoxum/bindnet/blob/main/AGENTS.md)):
+
+1. **Latência e qualidade**: este é o caminho da imagem, do som, do rato e do teclado: aqui conta cada microssegundo, nos dois sentidos. Meça com `link/bench.rs` antes e depois.
+2. **Segurança**: injeta teclas e mostra o ecrã de uma pessoa. O acordo confirma-se ao abrir o canal e cada sessão só faz o que ele diz.
+
 ## Estrutura
 
 ```
