@@ -17,13 +17,18 @@ const IN_LINE: usize = 16;
 const WAIT: Duration = Duration::from_secs(8);
 
 #[derive(Clone, Default)]
-pub struct Origins(Arc<Mutex<HashMap<u128, Arc<Semaphore>>>>);
+pub struct Origins(Arc<Mutex<HashMap<u128, Line>>>);
+
+/// A fila de uma origem e quantos lá estão, com vez ou à espera.
+struct Line {
+    turns: Arc<Semaphore>,
+    inside: usize,
+}
 
 /// Um lugar ocupado; larga-se sozinho.
 pub struct Place {
     origins: Origins,
     origin: u128,
-    line: Option<Arc<Semaphore>>,
     turn: Option<OwnedSemaphorePermit>,
 }
 
@@ -40,31 +45,30 @@ impl Origins {
     /// não chegou a tempo.
     pub async fn enter(&self, address: IpAddr) -> Option<Place> {
         let origin = origin(address);
-        let mut place = {
+        let turns = {
             let mut lines = self.0.lock().unwrap();
-            let line = lines.entry(origin).or_insert_with(|| Arc::new(Semaphore::new(PER_ORIGIN))).clone();
-            // O mapa guarda uma referência; as outras são de quem está na fila.
-            let crowded = Arc::strong_count(&line) > IN_LINE + 1;
-            let place = Place { origins: self.clone(), origin, line: Some(line), turn: None };
-            if crowded {
-                drop(lines);
+            let line = lines.entry(origin).or_insert_with(|| Line { turns: Arc::new(Semaphore::new(PER_ORIGIN)), inside: 0 });
+            if line.inside >= IN_LINE {
                 return None;
             }
-            place
+            line.inside += 1;
+            line.turns.clone()
         };
-        let line = place.line.clone()?;
-        place.turn = Some(timeout(WAIT, line.acquire_owned()).await.ok()?.ok()?);
+        let mut place = Place { origins: self.clone(), origin, turn: None };
+        place.turn = Some(timeout(WAIT, turns.acquire_owned()).await.ok()?.ok()?);
         Some(place)
     }
 }
 
 impl Drop for Place {
     fn drop(&mut self) {
-        // Tudo com o mapa fechado: a contagem de quem ainda está na fila não muda a meio.
         let mut lines = self.origins.0.lock().unwrap();
         self.turn = None;
-        if self.line.take().is_some_and(|line| Arc::strong_count(&line) == 2) {
-            lines.remove(&self.origin);
+        if let Some(line) = lines.get_mut(&self.origin) {
+            line.inside -= 1;
+            if line.inside == 0 {
+                lines.remove(&self.origin);
+            }
         }
     }
 }
@@ -87,33 +91,27 @@ mod tests {
         let noisy: IpAddr = "192.168.1.9".parse().unwrap();
         let mut held = enter_all(&origins, "192.168.1.9", PER_ORIGIN).await;
         assert!(origins.enter("192.168.1.10".parse().unwrap()).await.is_some());
+        let arrive = || {
+            let origins = origins.clone();
+            tokio::spawn(async move { origins.enter(noisy).await })
+        };
         // A seguinte espera; entra quando uma das primeiras acaba.
-        let (waiting, next) = (
-            origins.clone(),
-            tokio::spawn({
-                let origins = origins.clone();
-                async move { origins.enter(noisy).await.is_some() }
-            }),
-        );
+        let next = arrive();
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(!next.is_finished());
         held.pop();
-        assert!(next.await.unwrap());
-        // Sem vez dentro do prazo, desiste; e a fila tem fim.
-        assert!(waiting.enter(noisy).await.is_none());
-        let line: Vec<_> = (0..IN_LINE)
-            .map(|_| {
-                tokio::spawn({
-                    let origins = origins.clone();
-                    async move { origins.enter(noisy).await.is_some() }
-                })
-            })
-            .collect();
-        tokio::task::yield_now().await;
+        held.push(next.await.unwrap().unwrap());
+        // Sem vez dentro do prazo, desiste.
         assert!(origins.enter(noisy).await.is_none());
+        // A fila tem fim: quem passa dele sai logo, sem esperar.
+        let line: Vec<_> = (PER_ORIGIN..IN_LINE).map(|_| arrive()).collect();
+        tokio::task::yield_now().await;
+        let before = tokio::time::Instant::now();
+        assert!(origins.enter(noisy).await.is_none());
+        assert_eq!(before.elapsed(), Duration::ZERO);
         drop(held);
         for waiter in line {
-            waiter.await.unwrap();
+            assert!(waiter.await.unwrap().is_some());
         }
         assert!(origins.0.lock().unwrap().is_empty());
     }
