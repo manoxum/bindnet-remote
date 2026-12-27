@@ -11,6 +11,7 @@ use tokio::sync::mpsc::Sender;
 use tokio::task::JoinSet;
 use tokio::time::sleep;
 
+use super::drip::Drip;
 use crate::link::{Frame, Link, is_whole};
 use crate::wire::frames::{MAX_FRAME, VIDEO};
 
@@ -38,6 +39,17 @@ async fn pour(link: &Link, connection: &Connection, stream: &mut SendStream, byt
     true
 }
 
+/// Uma imagem que não é completa, aos poucos se for preciso.
+async fn drip(link: &Link, connection: &Connection, stream: &mut SendStream, bytes: &[u8], drip: &mut Drip) -> bool {
+    for piece in bytes.chunks(drip.piece()) {
+        if !pour(link, connection, stream, piece).await {
+            return false;
+        }
+        drip.turn(piece.len()).await;
+    }
+    true
+}
+
 async fn start(connection: &Connection, purpose: u8) -> Option<SendStream> {
     let mut stream = connection.open_uni().await.ok()?;
     let _ = stream.set_priority(if purpose == PICTURES { 1 } else { 0 });
@@ -45,9 +57,10 @@ async fn start(connection: &Connection, purpose: u8) -> Option<SendStream> {
     Some(stream)
 }
 
-/// Envia as imagens e, sem elas, os ficheiros, até a ligação cair.
-pub async fn send(link: &Link, connection: &Connection) {
-    let (mut picture, mut heavy) = (None, None);
+/// Envia as imagens e, sem elas, os ficheiros, até a ligação cair. `gestures`: a ligação que não pode
+/// ficar à espera delas.
+pub async fn send(link: &Link, connection: &Connection, gestures: &Connection) {
+    let (mut picture, mut heavy, mut pace) = (None, None, Drip::new());
     loop {
         let frame = link.queue.heavy().await;
         let (kind, data) = &frame;
@@ -69,10 +82,15 @@ pub async fn send(link: &Link, connection: &Connection) {
             picture = start(connection, PICTURES).await;
         }
         let Some(stream) = &mut picture else { continue };
+        pace.picture(data.len(), gestures.rtt());
+        let whole = is_whole(&frame);
         let done = tokio::select! {
             biased;
             _ = link.queue.superseded() => None,
-            done = async { pour(link, connection, stream, &head).await && pour(link, connection, stream, data).await } => Some(done),
+            done = async {
+                pour(link, connection, stream, &head).await
+                    && if whole { pour(link, connection, stream, data).await } else { drip(link, connection, stream, data, &mut pace).await }
+            } => Some(done),
         };
         match done {
             Some(true) => {}

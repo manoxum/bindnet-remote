@@ -2,6 +2,7 @@
 //! perdido não atrasa o que vem atrás. Sem resposta por UDP, tudo continua pelo TCP.
 #[cfg(test)]
 mod bench;
+mod drip;
 mod gestures;
 mod offer;
 mod pictures;

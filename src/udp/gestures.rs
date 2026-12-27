@@ -10,8 +10,10 @@ use crate::link::Frame;
 const WINDOW: usize = 1000;
 /// Cabeçalho de cada gesto: tamanho (u16) e tipo (u8).
 const HEAD: usize = 3;
-/// Repete-se cedo e cada vez mais devagar: um clique sozinho não tem outro atrás que o leve.
+/// Repete-se cedo e cada vez mais devagar: um clique sozinho não tem outro atrás que o leve. Uma ida
+/// e volta e meia chega para saber que se perdeu; longe, não se espera por isso.
 const AGAIN: Duration = Duration::from_millis(10);
+const SOONEST: Duration = Duration::from_millis(2);
 const SLOWEST: Duration = Duration::from_millis(160);
 
 /// Gestos por ordem e sem falhas, sem esperar por uma ida e volta: cada pacote leva todos os
@@ -50,8 +52,8 @@ impl Gestures {
         self.again
     }
 
-    /// O pacote a enviar agora, se for preciso algum.
-    pub fn compose(&mut self) -> Option<Vec<u8>> {
+    /// O pacote a enviar agora, se for preciso algum. `rtt`: quanto demora uma confirmação.
+    pub fn compose(&mut self, rtt: Duration) -> Option<Vec<u8>> {
         let late = self.again.is_some_and(|at| at <= Instant::now());
         if !self.due && !late {
             return None;
@@ -60,7 +62,7 @@ impl Gestures {
             self.repeats += 1;
         }
         self.due = false;
-        self.again = (!self.pending.is_empty()).then(|| Instant::now() + (AGAIN * (1 << self.repeats.min(4))).min(SLOWEST));
+        self.again = (!self.pending.is_empty()).then(|| Instant::now() + ((rtt * 3 / 2).clamp(SOONEST, AGAIN) * (1 << self.repeats.min(4))).min(SLOWEST));
         let mut packet = Vec::with_capacity(16 + self.bytes);
         packet.extend(self.expected.to_be_bytes());
         packet.extend(self.first.to_be_bytes());
@@ -107,41 +109,4 @@ impl Gestures {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::wire::frames::{BUTTON, KEY};
-
-    #[tokio::test(start_paused = true)]
-    async fn the_next_packet_brings_what_was_lost_and_nothing_arrives_twice() {
-        let (mut here, mut there) = (Gestures::default(), Gestures::default());
-        here.push(KEY, vec![0, 30, 1]);
-        drop(here.compose().unwrap());
-        here.push(BUTTON, vec![1, 16, 1]);
-        let packet = here.compose().unwrap();
-        assert_eq!(there.read(&packet).unwrap(), [(KEY, vec![0, 30, 1]), (BUTTON, vec![1, 16, 1])]);
-        assert_eq!(there.read(&packet).unwrap(), []);
-        // Sem nada atrás, repete-se sozinho até haver confirmação.
-        assert!(here.compose().is_none());
-        tokio::time::advance(AGAIN).await;
-        assert_eq!(here.compose().unwrap().len(), packet.len());
-        assert_eq!(here.read(&there.compose().unwrap()).unwrap(), []);
-        assert!(here.again().is_none() && here.pending.is_empty() && here.bytes == 0);
-        assert!(here.compose().is_none() && there.compose().is_none(), "a conversa acaba");
-    }
-
-    #[test]
-    fn broken_packets_change_nothing() {
-        let (mut here, mut there) = (Gestures::default(), Gestures::default());
-        here.push(KEY, vec![0, 30, 1]);
-        let good = here.compose().unwrap();
-        for cut in 0..good.len() {
-            assert!(cut == 16 || there.read(&good[..cut]).is_none(), "{cut}");
-        }
-        for (at, value) in [(0, 1), (8, 1), (15, 1), (16, 255), (17, 4)] {
-            let mut bad = good.clone();
-            bad[at] = value;
-            assert!(there.read(&bad).is_none(), "{at}");
-        }
-        assert_eq!(there.read(&good).unwrap().len(), 1);
-    }
-}
+mod tests;

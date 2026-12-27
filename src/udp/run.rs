@@ -31,13 +31,15 @@ const LOSSY: Duration = Duration::from_secs(10);
 pub async fn run(link: &Link, session: Session, mut receive: impl FnMut(u8, Vec<u8>)) {
     let (gestures, news) = (Mutex::new(Gestures::default()), Notify::new());
     let ((long, longs), (arrived, arriving), (longer, long_ones)) = (unbounded_channel(), channel(16), channel(16));
+    // Primeiro os gestos: a cada volta tudo isto se vê por ordem, e a imagem dá trabalho.
     tokio::select! {
+        biased;
         _ = say(link, &session, &gestures, &news, |frame| drop(long.send(frame))) => {}
+        _ = hear(link, &session, &gestures, &news, arriving, long_ones, &mut receive) => {}
         _ = write_long(&session.gestures, longs) => {}
         _ = read_long(&session.gestures, longer) => {}
-        _ = pictures::send(link, &session.pictures) => {}
+        _ = pictures::send(link, &session.pictures, &session.gestures) => {}
         _ = pictures::receive(&session.pictures, arrived) => {}
-        _ = hear(link, &session, &gestures, &news, arriving, long_ones, &mut receive) => {}
         _ = link.closing() => {}
         _ = link.ping() => {}
     }
@@ -81,7 +83,7 @@ async fn say(link: &Link, session: &Session, gestures: &Mutex<Gestures>, news: &
             _ = news.notified() => {}
             _ = sleep_until(again.unwrap_or_else(Instant::now)), if again.is_some() => {}
         }
-        if let Some(packet) = gestures.lock().unwrap().compose() {
+        if let Some(packet) = gestures.lock().unwrap().compose(connection.rtt()) {
             send(GESTURES, packet);
         }
     }
