@@ -32,6 +32,9 @@ pub enum Event {
         screen: Screen,
     },
     Viewer(viewer::Event),
+    /// Os testes espreitam o centro por aqui.
+    #[cfg(test)]
+    Look(Box<dyn FnOnce(&mut Hub) + Send>),
     /// Texto copiado neste computador, para um nó.
     Copied {
         node: String,
@@ -103,6 +106,8 @@ impl Hub {
                 self.arrange();
             }
             Event::Viewer(event) => self.window(event),
+            #[cfg(test)]
+            Event::Look(look) => look(self),
             Event::Copied { node, text } => self.offer_clipboard(&node, text),
         }
     }

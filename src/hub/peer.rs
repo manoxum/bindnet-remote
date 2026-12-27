@@ -7,7 +7,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
-use super::{Event, files};
+use super::{Event, files, usage::Usage};
 use crate::bulk::{Receiver, Sender};
 use crate::input::held::Held;
 use crate::ipc::Node;
@@ -26,6 +26,10 @@ pub struct Task(AbortHandle);
 impl Task {
     pub fn spawn(work: impl Future<Output = ()> + Send + 'static) -> Task {
         Task(tokio::spawn(work).abort_handle())
+    }
+
+    pub fn running(&self) -> bool {
+        !self.0.is_finished()
     }
 }
 
@@ -62,6 +66,7 @@ pub struct Peer {
     /// Janela aberta aqui com o ecrã dele.
     pub window: Option<(u64, viewer::Screen)>,
     pub recording: Option<Task>,
+    pub usage: Usage,
     pub clipboard: String,
     pub asked_clipboard: Option<Instant>,
     pub greeted: Vec<u8>,
@@ -97,6 +102,7 @@ impl Peer {
             monitor: false,
             window: None,
             recording: None,
+            usage: Usage::default(),
             clipboard: String::new(),
             asked_clipboard: None,
             greeted: vec![],

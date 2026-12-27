@@ -6,7 +6,7 @@ mod tell;
 
 use serde::Deserialize;
 
-pub use tell::{Cable, LinkStatus, NodeStatus, Status, Tell, tell};
+pub use tell::{Cable, LinkStatus, NodeStatus, SessionUse, Status, Tell, tell};
 
 use crate::link::{Media, Rules};
 use crate::wire::conn::Secret;

@@ -13,6 +13,7 @@ mod start;
 mod status;
 #[cfg(test)]
 mod tests;
+mod usage;
 mod windows;
 
 use std::collections::BTreeMap;
