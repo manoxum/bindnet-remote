@@ -43,6 +43,8 @@ pub struct Status {
     pub services: std::collections::BTreeMap<String, Vec<LinkStatus>>,
     /// Redes que passam por um cabo USB: o painel não as distingue das outras.
     pub cables: Vec<Cable>,
+    /// Endereços deste computador nas redes dos contentores: o painel vê com eles o que lhe entrego.
+    pub bridges: Vec<String>,
     /// Saídas de som deste computador.
     pub outputs: Vec<Output>,
     /// O som deste computador sai pela placa «Bindnet».
@@ -70,6 +72,8 @@ pub struct NodeStatus {
     /// Pode tocar o som deste computador, e se o está a tocar.
     pub speaker: bool,
     pub speaking: bool,
+    /// Chega agora som dele a este computador: o que não tem pressa dá-lhe a vez.
+    pub hearing: bool,
     /// O que está em uso agora, para o histórico do painel; nunca o conteúdo.
     pub sessions: Vec<SessionUse>,
     /// Como está a internet direta; nada enquanto não se tentou.

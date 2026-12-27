@@ -57,7 +57,10 @@ impl Hub {
                 Lane { _pump: Task::spawn(tunnel.clone().pump()), tunnel, node }
             });
         }
-        let door = |lane: &Lane| Some((lane.node.secret()?.id, Door { key: lane.node.entrance()?, tunnel: lane.tunnel.clone() }));
+        let door = |lane: &Lane| {
+            let (opens, asks) = (lane.node.entrance(), lane.node.asks());
+            Some((lane.node.secret()?.id, Door { opens: opens.is_some(), key: opens.or(asks)?, tunnel: lane.tunnel.clone() }))
+        };
         *self.doors.lock().unwrap() = self.lanes.values().filter_map(door).collect();
     }
 

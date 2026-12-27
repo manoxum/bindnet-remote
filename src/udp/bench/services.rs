@@ -1,12 +1,14 @@
 //! Um serviço de outro computador a descarregar sem parar, na mesma rede do ecrã, do som e do rato.
 //! `BENCH_SERVICES`: `direta` (túnel do agente) ou `gateway` (uma ligação TCP só dela, como o nginx
-//! faz), e `sobe` para ir no sentido do rato em vez do da imagem.
+//! faz), `sobe` para ir no sentido do rato em vez do da imagem, e `pasta` para copiar uma pasta, com
+//! o ritmo do programa de computador, em vez de descarregar sem parar.
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::air::Air;
+use super::folder::{BLOCK, Copy};
 use super::road::{AbortOnDrop, stream};
 use crate::link::{Link, Medium, Set};
 use crate::tunnel::Tunnel;
@@ -35,8 +37,16 @@ pub async fn start(there: &Arc<Air>, back: &Arc<Air>, from: &Arc<Set>, to: &Arc<
     let ((there, back), (from, to)) = if up { ((back, there), (to, from)) } else { ((there, back), (from, to)) };
     let (mut near, mut far) = stream(there, back, tunnel).await;
     let count = bytes.clone();
+    let mut copy = kind.contains("pasta").then(|| Copy::new(from.clone()));
     if !tunnel {
-        let send = keep(async move { while near.write_all(&[7; 64 << 10]).await.is_ok() {} });
+        let send = keep(async move {
+            let block = vec![7; BLOCK];
+            while near.write_all(&block).await.is_ok() {
+                if let Some(copy) = &mut copy {
+                    copy.turn().await;
+                }
+            }
+        });
         let hear = keep(async move {
             let mut data = vec![0; 64 << 10];
             while let Ok(size) = far.read(&mut data).await {
@@ -59,7 +69,15 @@ pub async fn start(there: &Arc<Air>, back: &Arc<Air>, from: &Arc<Set>, to: &Arc<
     let tasks = vec![
         keep(one.clone().pump()),
         keep(two.pump()),
-        keep(async move { while one.write(id, vec![7; 16 << 10]).await {} }),
+        keep(async move {
+            let mut sent = 0;
+            while one.write(id, vec![7; 16 << 10]).await {
+                sent += 16 << 10;
+                if let Some(copy) = copy.as_mut().filter(|_| sent % BLOCK == 0) {
+                    copy.turn().await;
+                }
+            }
+        }),
         keep(async move { a.clone().run(ar, aw, |kind, data| hearing.receive(&a, kind, data)).await }),
         keep(async move { b.clone().run(br, bw, |kind, data| hearing_too.receive(&b, kind, data)).await }),
         keep(async move {

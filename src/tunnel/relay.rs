@@ -61,6 +61,8 @@ pub async fn serve(tunnel: Arc<Tunnel>, id: u32, target: Target, mut arriving: U
 /// Liga um socket local à ligação, nos dois sentidos, até ambos acabarem.
 pub async fn carry(tunnel: Arc<Tunnel>, id: u32, stream: TcpStream, mut arriving: UnboundedReceiver<Vec<u8>>) {
     let _ = stream.set_nodelay(true);
+    // Já acabou antes de se chegar aqui.
+    let Some(cut) = tunnel.cut_of(id) else { return };
     let (mut from, mut to) = stream.into_split();
     let up = async {
         loop {
@@ -86,7 +88,12 @@ pub async fn carry(tunnel: Arc<Tunnel>, id: u32, stream: TcpStream, mut arriving
     };
     // Uma falha num sentido acaba com os dois; um fim normal espera pelo outro.
     let both = async { tokio::try_join!(async { up.await.then_some(()).ok_or(()) }, async { down.await.then_some(()).ok_or(()) }) };
-    if both.await.is_err() {
+    // Uma aplicação que não lê não pode prender o que já não vai receber.
+    let ended = tokio::select! {
+        ended = both => ended,
+        _ = cut.notified() => return,
+    };
+    if ended.is_err() {
         tunnel.reset(id);
     }
 }

@@ -24,9 +24,10 @@ impl Talk {
         self.mac(side, &[]).verify_slice(proof).is_ok()
     }
 
-    /// Sim ou não, assinado: o painel confia nela para dizer por que meio chegou um pedido.
-    pub fn answer(&self, yes: bool) -> Vec<u8> {
-        let said = [u8::from(yes)];
+    /// A resposta (sim ou não, ou os meios), assinada: o painel confia nela para dizer por que
+    /// meio chegou um pedido.
+    pub fn answer(&self, said: u8) -> Vec<u8> {
+        let said = [said];
         [&said[..], &self.mac(AGENT, &said).finalize().into_bytes()].concat()
     }
 

@@ -133,6 +133,9 @@ impl Hub {
     pub(super) fn speak(&mut self, node: &str, data: Vec<u8>) {
         if let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.node.uses_mine()) {
             peer.player.play(data);
+            if peer.usage.hear() {
+                self.tell(false);
+            }
         }
     }
 }

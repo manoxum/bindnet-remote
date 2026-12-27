@@ -1,10 +1,17 @@
 //! O que se está a usar com cada nó, para o histórico do painel. Lê-se uma vez por segundo, com o
 //! resto do estado: no caminho dos gestos só se marca um valor, e a imagem não passa por aqui.
+use std::time::Duration;
+
+use tokio::time::Instant;
+
 use super::Peer;
 use crate::ipc::SessionUse;
 use crate::link::Session;
 use crate::wire::frames::{BUTTON, KEY, POINTER, SCROLL, VIEW};
 use crate::wire::messages::ViewRequest;
+
+/// Sem som durante este tempo, já não está a chegar.
+const STILL_HEARING: Duration = Duration::from_secs(3);
 
 /// O que só se sabe quando acontece.
 #[derive(Default)]
@@ -15,9 +22,22 @@ pub struct Usage {
     asked: Option<ViewRequest>,
     /// Na janela aberta aqui já se mexeu nele.
     steered: bool,
+    /// Quando chegou o último som dele.
+    sound: Option<Instant>,
 }
 
 impl Usage {
+    /// Chegou som dele; `true` se antes não estava a chegar.
+    pub fn hear(&mut self) -> bool {
+        let began = !self.hearing();
+        self.sound = Some(Instant::now());
+        began
+    }
+
+    pub fn hearing(&self) -> bool {
+        self.sound.is_some_and(|at| at.elapsed() < STILL_HEARING)
+    }
+
     /// Abriu-se aqui uma janela nova com o ecrã dele.
     pub fn opened(&mut self) {
         (self.asked, self.steered) = (None, false);

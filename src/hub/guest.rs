@@ -46,6 +46,9 @@ impl Hub {
             VIEW_INFO | VIDEO | AUDIO => {
                 if let Some((_, window)) = &peer.window {
                     window.send(kind, &data);
+                    if kind == AUDIO && peer.usage.hear() {
+                        self.tell(false);
+                    }
                 }
             }
             SPEAKER => self.speak(node, data),

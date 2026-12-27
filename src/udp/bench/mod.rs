@@ -15,6 +15,7 @@ use crate::wire::frames::{self, AUDIO, KEY, MOTION, VIDEO};
 
 mod air;
 mod capture;
+mod folder;
 mod loopback;
 mod road;
 mod score;

@@ -16,12 +16,17 @@ async fn node(issuer: bool) -> Node {
     let tunnel = Tunnel::between_computers(issuer, echo().await);
     tokio::spawn(tunnel.clone().pump());
     let doors = Doors::default();
-    doors.lock().unwrap().insert(ID, Door { key: KEY, tunnel: tunnel.clone() });
+    doors.lock().unwrap().insert(ID, Door { opens: true, key: KEY, tunnel: tunnel.clone() });
     Node { tunnel, doors }
 }
 
 /// O que o painel escreve; devolve a ligação e a resposta assinada, se houve.
 async fn ask(node: &Node, kind: u8, id: [u8; 16], key: [u8; 32]) -> (TcpStream, Option<bool>) {
+    let (stream, said) = said(node, kind, id, key).await;
+    (stream, said.map(|said| said == 1))
+}
+
+async fn said(node: &Node, kind: u8, id: [u8; 16], key: [u8; 32]) -> (TcpStream, Option<u8>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (stream, accepted) = tokio::join!(TcpStream::connect(listener.local_addr().unwrap()), listener.accept());
     let (mut stream, doors) = (stream.unwrap(), node.doors.clone());
@@ -42,8 +47,8 @@ async fn ask(node: &Node, kind: u8, id: [u8; 16], key: [u8; 32]) -> (TcpStream, 
     if stream.read_exact(&mut answer).await.is_err() {
         return (stream, None);
     }
-    assert_eq!(talk.answer(answer[0] == 1), answer);
-    (stream, Some(answer[0] == 1))
+    assert_eq!(talk.answer(answer[0]), answer);
+    (stream, Some(answer[0]))
 }
 
 #[tokio::test]
@@ -82,7 +87,23 @@ async fn nobody_else_gets_in() {
     let talk = |mine: u8| Talk { key: KEY, asked: vec![mine] };
     assert!(talk(1).proves(PANEL, &talk(1).sign(PANEL)));
     assert!(!talk(2).proves(PANEL, &talk(1).sign(PANEL)) && !talk(1).proves("agente", &talk(1).sign(PANEL)));
-    assert!(!talk(1).proves(PANEL, &talk(1).answer(true)[1..]) && !talk(1).proves(PANEL, &[]));
+    assert!(!talk(1).proves(PANEL, &talk(1).answer(1)[1..]) && !talk(1).proves(PANEL, &[]));
+}
+
+/// Um celular: o painel só pergunta por que meio chega, e não abre ligações até ele.
+#[tokio::test]
+async fn the_panel_learns_how_a_phone_arrives() {
+    let (phone, computer) = (node(true).await, node(false).await);
+    computer.doors.lock().unwrap().get_mut(&ID).unwrap().opens = false;
+    let _road = road("rede", 10 * MB, 1, &phone.tunnel, &computer.tunnel).await;
+    assert_eq!(ask(&computer, OPEN, ID, KEY).await.1, Some(false));
+    assert_eq!(said(&computer, MEDIA, ID, KEY).await.1, Some(0), "nada aberto, nada se diz");
+    let (mut stream, opened) = ask(&phone, OPEN, ID, KEY).await;
+    assert_eq!(opened, Some(true));
+    stream.write_all(b"ola").await.unwrap();
+    stream.read_exact(&mut [0; 3]).await.unwrap();
+    assert_eq!(said(&computer, MEDIA, ID, KEY).await.1, Some(crate::link::Media::bit("network")));
+    assert_eq!(said(&computer, MEDIA, ID, [8; 32]).await.1, None);
 }
 
 /// O canal cala-se a meio: quem espera é largado depressa e a entrada fecha-se logo aos seguintes.

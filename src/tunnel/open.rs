@@ -1,4 +1,7 @@
 //! O lado de quem pede: abre ligações aos serviços do outro nó.
+use std::sync::Arc;
+
+use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::{MAX_FLOWS, Tunnel};
@@ -32,6 +35,24 @@ impl Tunnel {
 
     pub(super) fn in_use(&self) -> bool {
         !self.state.lock().unwrap().flows.is_empty()
+    }
+
+    /// A aplicação não envia mais.
+    pub(super) fn finish(&self, id: u32) {
+        if let Some(flow) = self.state.lock().unwrap().flows.get_mut(&id) {
+            flow.out.finish();
+        }
+        self.wake.notify_one();
+    }
+
+    pub(super) fn cut_of(&self, id: u32) -> Option<Arc<Notify>> {
+        self.state.lock().unwrap().flows.get(&id).map(|flow| flow.cut.clone())
+    }
+
+    /// Por que meios chegam agora as ligações do outro nó (`Media::bit` de cada uma).
+    pub fn arriving_by(&self) -> u8 {
+        let state = self.state.lock().unwrap();
+        state.flows.iter().filter(|(id, _)| (*id & 1 == 1) != self.issuer).fold(0, |all, (_, flow)| all | flow.by)
     }
 
     /// O outro nó tem agora ligações abertas aos serviços deste computador.

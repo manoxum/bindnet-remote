@@ -34,6 +34,31 @@ async fn a_view_without_a_link_is_over() {
     assert_eq!(usage::sessions(&peer, false), [], "a imagem guardada sem ligação não conta");
 }
 
+#[tokio::test(start_paused = true)]
+async fn sound_is_heard_while_it_arrives() {
+    let mut peer = peer("both");
+    assert!(!peer.usage.hearing());
+    assert!(peer.usage.hear() && !peer.usage.hear(), "só o primeiro é novidade");
+    assert!(peer.usage.hearing());
+    sleep(Duration::from_secs(4)).await;
+    assert!(!peer.usage.hearing() && peer.usage.hear());
+}
+
+/// Som que o acordo não deixa tocar aqui não conta: outro nó não abranda nada só por o enviar.
+#[tokio::test(start_paused = true)]
+async fn refused_sound_is_not_heard() {
+    let (a, _b) = pair(("send", "receive")).await;
+    let _ = a.events.send(Event::Frame { node: ID.into(), kind: crate::wire::frames::SPEAKER, data: vec![0; 64] });
+    settle().await;
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let look = move |hub: &mut Hub| {
+        hub.tell(true);
+        let _ = send.send(hub.told.nodes[ID].hearing);
+    };
+    let _ = a.events.send(Event::Look(Box::new(look)));
+    assert!(!receive.await.unwrap());
+}
+
 async fn told(computer: &Computer, change: impl FnOnce(&mut Peer) + Send + 'static) -> Vec<SessionUse> {
     let (send, receive) = tokio::sync::oneshot::channel();
     let look = move |hub: &mut Hub| {

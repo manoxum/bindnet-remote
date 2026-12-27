@@ -40,6 +40,12 @@ pub fn addresses() -> Vec<String> {
     physical().iter().filter(|i| i.ip().is_ipv4() || (link_local(&i.ip()) && direct(i))).map(|i| i.ip().to_string()).collect()
 }
 
+/// Endereços deste computador nas redes dos contentores e afins.
+pub fn bridges() -> Vec<String> {
+    let all = if_addrs::get_if_addrs().unwrap_or_default();
+    all.into_iter().filter(|i| virtual_name(&i.name) && !link_local(&i.ip())).map(|i| i.ip().to_string()).collect()
+}
+
 /// Redes por cabo USB, como `endereço/prefixo`.
 pub fn cables() -> Vec<Cable> {
     let found = physical().into_iter().filter(|i| medium_of(&i.name).kind == "usb");

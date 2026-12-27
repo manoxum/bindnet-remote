@@ -56,14 +56,24 @@ impl Incoming {
     }
 
     /// A aplicação leu `size` bytes; `true` quando vale a pena anunciar a janela nova.
-    pub fn consume(&mut self, size: usize) -> bool {
+    pub fn consume(&mut self, size: usize, window: u64) -> bool {
         self.read += size as u64;
-        self.read + WINDOW - self.told >= WINDOW / 4
+        self.read + window >= self.told + window / 4
     }
 
-    pub fn ack(&mut self, echo: u64) -> Ack {
-        self.told = self.read + WINDOW;
+    /// Uma janela já anunciada não encolhe.
+    pub fn ack(&mut self, echo: u64, window: u64) -> Ack {
+        self.told = self.told.max(self.read + window);
         Ack { echo, upto: self.expected, limit: self.told }
+    }
+
+    pub fn upto(&self) -> u64 {
+        self.expected
+    }
+
+    /// Memória ocupada: o que a aplicação ainda não leu e o que chegou fora de ordem.
+    pub fn holding(&self) -> u64 {
+        self.expected.saturating_sub(self.read) + self.held
     }
 }
 

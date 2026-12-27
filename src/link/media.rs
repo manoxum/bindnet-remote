@@ -36,6 +36,11 @@ impl Media {
         NAMES.iter().position(|name| *name == kind).is_some_and(|at| self.0 & (1 << at) != 0)
     }
 
+    /// O número de um meio, como vai na resposta ao painel. Um desconhecido conta como gateway.
+    pub fn bit(kind: &str) -> u8 {
+        1 << NAMES.iter().position(|name| *name == kind).unwrap_or(0)
+    }
+
     pub fn without(self, kind: &str) -> Media {
         Media(NAMES.iter().enumerate().filter(|(_, name)| **name != kind).map(|(at, _)| self.0 & (1 << at)).sum())
     }

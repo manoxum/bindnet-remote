@@ -4,8 +4,8 @@ use tokio::sync::Notify;
 
 use super::segment::{Ack, OPEN, Segment};
 use super::state::State;
-use super::{BUFFER, MAX_FLOWS, relay};
-use crate::link::{Link, Set};
+use super::{MAX_FLOWS, relay};
+use crate::link::{Link, Media, Set};
 use crate::wire::frames::{TUNNEL_ACK, TUNNEL_DATA, TUNNEL_RESET};
 
 /// Todas as ligações até um nó.
@@ -51,7 +51,7 @@ impl Tunnel {
             }
             TUNNEL_RESET => {
                 if let Some(id) = data.first_chunk().map(|id| u32::from_be_bytes(*id)) {
-                    drop(self.state.lock().unwrap().end(id));
+                    self.state.lock().unwrap().cut(id);
                 }
             }
             _ => {}
@@ -71,7 +71,12 @@ impl Tunnel {
             let arriving = state.add(id, false);
             tokio::spawn(relay::serve(self.clone(), id, self.target, arriving));
         }
+        if let Some(heavy) = state.relieve() {
+            from.send_bulk(TUNNEL_RESET, heavy.to_be_bytes().to_vec());
+        }
+        let window = state.window();
         let Some(flow) = state.flows.get_mut(&id) else { return };
+        flow.by = Media::bit(from.medium.kind);
         let offset = segment.offset;
         let Some(ready) = flow.incoming.accept(segment) else { return };
         if let Some(deliver) = &flow.deliver {
@@ -81,7 +86,7 @@ impl Tunnel {
             flow.deliver = None;
         }
         // Pelo mesmo canal: se ele cair com a confirmação, quem enviou repete.
-        from.send_bulk(TUNNEL_ACK, flow.incoming.ack(offset).encode(id));
+        from.send_bulk(TUNNEL_ACK, flow.incoming.ack(offset, window).encode(id));
         state.settle(id);
     }
 
@@ -104,8 +109,9 @@ impl Tunnel {
         loop {
             let room = {
                 let mut state = self.state.lock().unwrap();
+                let Some(takes) = state.takes(id) else { return false };
                 let Some(flow) = state.flows.get_mut(&id) else { return false };
-                if flow.out.buffered() < BUFFER {
+                if takes {
                     flow.out.push(data);
                     self.wake.notify_one();
                     return true;
@@ -116,21 +122,14 @@ impl Tunnel {
         }
     }
 
-    /// A aplicação não envia mais.
-    pub(super) fn finish(&self, id: u32) {
-        if let Some(flow) = self.state.lock().unwrap().flows.get_mut(&id) {
-            flow.out.finish();
-        }
-        self.wake.notify_one();
-    }
-
     /// A aplicação leu: a janela do outro lado volta a abrir.
     pub fn consumed(&self, id: u32, size: usize) {
         let mut state = self.state.lock().unwrap();
+        let window = state.window();
         let Some(flow) = state.flows.get_mut(&id) else { return };
-        if flow.incoming.consume(size) {
+        if flow.incoming.consume(size, window) {
             // Sem segmento a confirmar: só anuncia a janela.
-            let ack = flow.incoming.ack(u64::MAX).encode(id);
+            let ack = flow.incoming.ack(u64::MAX, window).encode(id);
             if let Some(route) = self.links.spare(None).into_iter().next() {
                 route.link.send_bulk(TUNNEL_ACK, ack);
             }

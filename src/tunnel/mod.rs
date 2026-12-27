@@ -21,5 +21,14 @@ pub use relay::Target;
 const WINDOW: u64 = 2 << 20;
 /// Quanto se aceita da aplicação à frente do que já foi confirmado.
 const BUFFER: u64 = 2 << 20;
+/// Memória de todas as ligações de um nó, em cada sentido: acima disto cada uma fica com pouco. O
+/// processo é o mesmo do controle, e um nó não o pode encher.
+const TOTAL: u64 = 32 << 20;
+/// O que uma ligação pode sempre ter por confirmar, para nenhuma parar por causa das outras.
+const FLOOR: u64 = 64 << 10;
+/// A janela que se anuncia acima do total.
+const NARROW: u64 = 256 << 10;
+/// Quem envia pode já ter janelas grandes prometidas. Acima disto acaba a ligação que mais guarda.
+const CEILING: u64 = 64 << 20;
 /// Ligações abertas ao mesmo tempo por nó.
 const MAX_FLOWS: usize = 256;

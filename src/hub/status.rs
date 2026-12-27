@@ -28,6 +28,7 @@ impl Hub {
             nodes: self.peers.iter().map(|(id, peer)| (id.clone(), status_of(peer, target.as_ref() == Some(id), self.speaks_to(id)))).collect(),
             services: self.lanes.values().map(Lane::describe).collect(),
             cables: interfaces::cables(),
+            bridges: interfaces::bridges(),
             outputs: self.sound.outputs().to_vec(),
             sound_on: self.sound.on(),
         };
@@ -94,6 +95,7 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
         screens: peer.greeting.as_ref().map(|greeting| greeting.screens.clone()).unwrap_or_default(),
         speaker: peer.can_speak(),
         speaking,
+        hearing: peer.usage.hearing(),
         p2p: direct,
     }
 }

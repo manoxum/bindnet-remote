@@ -16,12 +16,18 @@ pub struct TunnelNode {
     pub media: Vec<String>,
     /// Só num computador: com que o painel prova que é ele a pedir uma ligação aos serviços do outro.
     pub entrance: String,
+    /// Só num celular: com que o painel prova que é ele a perguntar por que meio chegam os pedidos.
+    pub asks: String,
 }
 
 impl TunnelNode {
     /// `None` num celular, ou de um painel que ainda não sabe pedir ligações.
     pub fn entrance(&self) -> Option<[u8; 32]> {
         hex(&self.entrance)
+    }
+
+    pub fn asks(&self) -> Option<[u8; 32]> {
+        hex(&self.asks)
     }
 
     pub fn secret(&self) -> Option<Secret> {
