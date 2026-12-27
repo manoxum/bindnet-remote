@@ -60,3 +60,17 @@ async fn sound_goes_once_and_only_to_who_can_play_it() {
     peer.showing = Some(super::super::peer::Task::spawn(std::future::pending()));
     assert_eq!(sound.carries(ID, &peer), Some(crate::wire::frames::AUDIO));
 }
+
+/// O celular ficaria na última imagem se só o monitor saísse daqui.
+#[tokio::test(start_paused = true)]
+async fn a_phone_is_told_that_its_monitor_ended() {
+    let (events, _waiting) = unbounded_channel();
+    let node = Node { id: ID.into(), key: "07".repeat(32), display: "send".into(), mobile: true, ..Node::default() };
+    let mut peer = Peer::new(node.clone(), std::path::Path::new("/nonexistent"), &events).unwrap();
+    let link = crate::link::Link::new(Medium { kind: "network", name: "Cabo".into() }, "p".into(), "r".into(), true);
+    assert!(peer.links.add(link.clone()));
+    peer.monitor = true;
+    peer.update(Node { display: String::new(), mode: "send".into(), ..node });
+    assert!(!peer.monitor);
+    while link.queued().await != crate::wire::frames::VIEW_STOP {}
+}

@@ -16,6 +16,7 @@ use crate::net::dialer::{self, Places};
 use crate::phone::Phone;
 use crate::screen::viewer;
 use crate::sound::Player;
+use crate::wire::frames::VIEW_STOP;
 use crate::wire::messages::Greeting;
 
 /// Sem gestos durante este tempo, quem não anunciou a entrada deixou de controlar.
@@ -124,6 +125,10 @@ impl Peer {
             self.offered = false;
             if std::mem::take(&mut self.monitor) {
                 self.showing = None;
+                // O celular ficaria na última imagem, à espera da seguinte.
+                if self.node.mobile {
+                    self.links.send(VIEW_STOP, vec![]);
+                }
             }
         }
         self.links.accept(node.rules());

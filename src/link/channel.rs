@@ -153,6 +153,12 @@ impl Link {
         self.queue.bulk(kind, data);
     }
 
+    /// O tipo da moldura seguinte da fila, sem a enviar.
+    #[cfg(test)]
+    pub async fn queued(&self) -> u8 {
+        self.queue.next().await.0
+    }
+
     pub fn alive(&self) -> bool {
         !self.closed.load(Ordering::Relaxed)
     }
