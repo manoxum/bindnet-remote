@@ -45,6 +45,8 @@ pub struct NodeStatus {
     pub connected: bool,
     pub controlling: bool,
     pub controlled: bool,
+    /// Um dos dois está a ser monitor do outro neste momento.
+    pub projecting: bool,
     pub width: u32,
     pub height: u32,
     pub problem: String,

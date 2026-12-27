@@ -60,6 +60,7 @@ fn status_of(peer: &Peer, driving: bool) -> NodeStatus {
         connected: peer.connected() || size.is_some(),
         controlling: driving || peer.window.is_some(),
         controlled: peer.is_controlling_me(),
+        projecting: peer.is_projecting(),
         width: width as u32,
         height: height as u32,
         problem: if refused { "O outro computador ainda não deu a permissão do sistema para ser controlado.".into() } else { String::new() },

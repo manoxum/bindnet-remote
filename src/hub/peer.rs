@@ -151,6 +151,12 @@ impl Peer {
         self.entered || !self.held.is_empty() || self.last_gesture.is_some_and(|at| at.elapsed() < STILL_CONTROLLING)
     }
 
+    /// Um é agora monitor do outro. Sem ligação já não conta, mesmo com o monitor guardado.
+    pub fn is_projecting(&self) -> bool {
+        let shows_his = self.node.display == "receive" || self.node.display == "both";
+        self.connected() && (self.monitor && self.showing.is_some() || shows_his && self.window.is_some())
+    }
+
     /// Envia um gesto deste computador para ele.
     pub fn drive(&mut self, kind: u8, data: Vec<u8>) {
         match &self.phone {
