@@ -34,12 +34,12 @@ impl AsyncUdpSocket for Gate {
     fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn UdpPoller>> {
         Box::pin(Writable::new(move || {
             let gate = self.clone();
-            Box::pin(async move { gate.sockets.writable(gate.only.get().copied()).await })
+            Box::pin(async move { gate.sockets.writable(gate.name.get().map(|name| gate.way(*name))).await })
         }))
     }
 
     fn try_send(&self, transmit: &Transmit) -> Result<()> {
-        match self.sockets.try_send(transmit.contents, plain(transmit.destination)) {
+        match self.sockets.send_batch(transmit.contents, transmit.segment_size, self.way(plain(transmit.destination))) {
             Err(problem) if problem.kind() == ErrorKind::WouldBlock => Err(problem),
             // Um pacote que não saiu é um pacote perdido: o QUIC repete-o.
             _ => Ok(()),
@@ -50,8 +50,10 @@ impl AsyncUdpSocket for Gate {
         // O próprio tokio devolve a vez ao fim de muitos seguidos: uma enxurrada não prende o fio.
         loop {
             let (len, from) = ready!(self.sockets.poll_receive(context, &mut buffers[0]));
-            if len > 0 && self.admit(from, &buffers[0][..len]) {
-                metas[0] = RecvMeta { addr: mapped(from), len, stride: len, ecn: None, dst_ip: None };
+            if len > 0
+                && let Some(name) = self.admit(from, &buffers[0][..len])
+            {
+                metas[0] = RecvMeta { addr: mapped(name), len, stride: len, ecn: None, dst_ip: None };
                 return Poll::Ready(Ok(1));
             }
         }
@@ -59,6 +61,10 @@ impl AsyncUdpSocket for Gate {
 
     fn local_addr(&self) -> Result<SocketAddr> {
         self.sockets.local_addr().map(mapped)
+    }
+
+    fn max_transmit_segments(&self) -> usize {
+        self.sockets.most()
     }
 
     fn may_fragment(&self) -> bool {

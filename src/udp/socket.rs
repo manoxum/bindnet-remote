@@ -4,6 +4,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
+use bindnet_p2p::path::batch::Batch;
 use bindnet_p2p::path::socket::{MAY_FRAGMENT, mark};
 use bindnet_p2p::path::writable::Writable;
 use quinn::udp::{RecvMeta, Transmit};
@@ -36,6 +37,7 @@ pub fn open(local: IpAddr, scope: u32) -> Result<UdpSocket> {
 pub struct Wire {
     socket: UdpSocket,
     remote: SocketAddr,
+    batch: Batch,
 }
 
 impl Wire {
@@ -44,7 +46,8 @@ impl Wire {
         // Quem atende também fala primeiro: uma firewall que só deixa entrar respostas aceita
         // assim o que aí vem. O conteúdo não interessa.
         let _ = socket.try_send(&[0]);
-        Ok(Arc::new(Wire { socket, remote }))
+        let batch = Batch::new(&socket);
+        Ok(Arc::new(Wire { socket, remote, batch }))
     }
 }
 
@@ -57,7 +60,7 @@ impl AsyncUdpSocket for Wire {
     }
 
     fn try_send(&self, transmit: &Transmit) -> Result<()> {
-        match self.socket.try_send(transmit.contents) {
+        match self.batch.send(&self.socket, transmit.contents, transmit.segment_size, None) {
             Err(problem) if problem.kind() == std::io::ErrorKind::WouldBlock => Err(problem),
             // Um pacote que não saiu é um pacote perdido: o QUIC repete-o.
             _ => Ok(()),
@@ -78,6 +81,10 @@ impl AsyncUdpSocket for Wire {
 
     fn local_addr(&self) -> Result<SocketAddr> {
         self.socket.local_addr()
+    }
+
+    fn max_transmit_segments(&self) -> usize {
+        self.batch.most()
     }
 
     fn may_fragment(&self) -> bool {

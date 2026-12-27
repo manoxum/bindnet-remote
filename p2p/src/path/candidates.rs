@@ -1,4 +1,5 @@
 //! Os endereços por onde este lado pode ser alcançado: os das placas e o que se vê de fora.
+use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
@@ -45,9 +46,8 @@ async fn outside(sockets: &Sockets, stun: &str) -> Vec<SocketAddr> {
     }
     let (mut seen, mut pause, mut buffer) = (vec![], AGAIN, [0; 1500]);
     while !servers.is_empty() && Instant::now() < end {
-        for server in &servers {
-            let _ = sockets.try_send(&query.packet(), *server);
-        }
+        // Sem caminho para uma das famílias, não se fica à espera dela.
+        servers.retain(|server| !matches!(sockets.try_send(&query.packet(), *server), Err(problem) if problem.kind() != ErrorKind::WouldBlock));
         let again = (Instant::now() + pause).min(end);
         pause *= 2;
         while let Ok((size, from)) = timeout_at(again.min(end), sockets.receive(&mut buffer)).await {

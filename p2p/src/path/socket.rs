@@ -7,6 +7,8 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::io::ReadBuf;
 use tokio::net::UdpSocket;
 
+use super::batch::Batch;
+
 /// Prepara cada socket antes de se usar; `false` desiste dele (no Android, tira-o da VPN do app).
 pub type Prepare<'a> = &'a (dyn Fn(&Socket) -> bool + Send + Sync);
 
@@ -14,15 +16,17 @@ pub type Prepare<'a> = &'a (dyn Fn(&Socket) -> bool + Send + Sync);
 pub struct Sockets {
     pub v4: Option<UdpSocket>,
     pub v6: Option<UdpSocket>,
+    batch: Batch,
 }
 
 impl Sockets {
     pub fn open(prepare: Prepare) -> Result<Sockets> {
         let v4 = open((Ipv4Addr::UNSPECIFIED, 0).into(), prepare);
         let v6 = open((Ipv6Addr::UNSPECIFIED, 0).into(), prepare).ok();
-        match (v4, v6) {
-            (Err(problem), None) => Err(problem),
-            (v4, v6) => Ok(Sockets { v4: v4.ok(), v6 }),
+        let any = v4.as_ref().ok().or(v6.as_ref());
+        match any.map(Batch::new) {
+            Some(batch) => Ok(Sockets { v4: v4.ok(), v6, batch }),
+            None => Err(v4.err().unwrap_or_else(|| Error::other("sem socket"))),
         }
     }
 
@@ -46,6 +50,16 @@ impl Sockets {
 
     pub fn try_send(&self, data: &[u8], to: SocketAddr) -> Result<usize> {
         self.towards(&to).ok_or_else(|| Error::other("sem esta família de endereços"))?.try_send_to(data, to)
+    }
+
+    /// O mesmo, com vários pacotes de `each` bytes seguidos.
+    pub fn send_batch(&self, data: &[u8], each: Option<usize>, to: SocketAddr) -> Result<()> {
+        let socket = self.towards(&to).ok_or_else(|| Error::other("sem esta família de endereços"))?;
+        self.batch.send(socket, data, each, Some(to))
+    }
+
+    pub fn most(&self) -> usize {
+        self.batch.most()
     }
 
     pub async fn writable(&self, to: Option<SocketAddr>) -> Result<()> {
