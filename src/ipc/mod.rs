@@ -2,10 +2,12 @@
 //! Quando ele fecha, este processo acaba.
 use std::path::PathBuf;
 
+mod card;
 mod tell;
 
 use serde::Deserialize;
 
+pub use card::{CardNode, CardStatus};
 pub use tell::{Cable, DirectStatus, LinkStatus, NodeStatus, SessionUse, Status, Tell, tell};
 
 use crate::link::{Media, Rules};
@@ -72,6 +74,8 @@ pub struct TunnelNode {
     pub name: String,
     /// O nó a que pertence, em `nodes` se tiver acordo de controle ou de ecrã.
     pub node: String,
+    /// A câmara e o micro dele que se podem usar aqui agora.
+    pub cards: Vec<CardNode>,
     /// Meios por onde se aceita quem usa os serviços; vazio = todos.
     pub media: Vec<String>,
 }
@@ -79,6 +83,11 @@ pub struct TunnelNode {
 impl TunnelNode {
     pub fn secret(&self) -> Option<Secret> {
         Some(Secret { id: hex(&self.id)?, key: hex(&self.key)?, issuer: self.issuer })
+    }
+
+    /// A chave dos serviços e as dos aparelhos do mesmo celular.
+    pub fn secrets(&self) -> impl Iterator<Item = Secret> {
+        self.secret().into_iter().chain(self.cards.iter().filter_map(|card| card.secret(self.issuer)))
     }
 }
 

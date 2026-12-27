@@ -2,6 +2,7 @@
 //! acordos válidos pela entrada e lê o estado pela saída. Ver docs/SoT/remote-control.md.
 mod bulk;
 mod clipboard;
+mod devices;
 mod direct;
 mod files;
 mod hub;
