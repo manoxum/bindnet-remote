@@ -52,6 +52,8 @@ impl Hub {
             bridges: interfaces::bridges(),
             outputs: self.sound.outputs().to_vec(),
             sound_on: self.sound.on(),
+            cards: self.deck.describe(),
+            card_support: self.deck.support.clone(),
         };
         if always || status != self.told || self.told_at.elapsed() > AT_LEAST {
             tell(&Tell::Status(&status));

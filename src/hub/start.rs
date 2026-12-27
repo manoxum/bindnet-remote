@@ -48,6 +48,7 @@ impl Hub {
             dir: first.dir.clone(),
             peers: BTreeMap::new(),
             lanes: BTreeMap::new(),
+            deck: Default::default(),
             secrets: Secrets::default(),
             doors: Default::default(),
             stun: Arc::default(),
@@ -74,7 +75,7 @@ impl Hub {
 
     /// Só estes acordos abrem canais.
     pub(super) fn trust(&self, config: &Config) {
-        let (nodes, tunnels) = (config.nodes.iter().filter_map(|node| node.secret()), config.tunnels.iter().filter_map(|tunnel| tunnel.secret()));
+        let (nodes, tunnels) = (config.nodes.iter().filter_map(|node| node.secret()), config.tunnels.iter().flat_map(|tunnel| tunnel.secrets()));
         let secrets: Vec<_> = nodes.chain(tunnels).collect();
         pacts::keep(&secrets);
         *self.secrets.lock().unwrap() = secrets;

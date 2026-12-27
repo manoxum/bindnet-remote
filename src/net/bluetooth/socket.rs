@@ -28,7 +28,7 @@ fn address(device: [u8; 6]) -> (Address, libc::socklen_t) {
     (Address { family: libc::AF_BLUETOOTH as _, device, channel: CHANNEL }, size_of::<Address>() as _)
 }
 
-/// «A0:D3:…» na ordem em que o núcleo a guarda.
+/// «00:11:…» na ordem em que o núcleo a guarda.
 fn parse(text: &str) -> Option<[u8; 6]> {
     let mut bytes = text.split(':').map(|part| u8::from_str_radix(part, 16).ok()).collect::<Option<Vec<_>>>()?;
     bytes.reverse();
@@ -75,7 +75,7 @@ pub fn listen(accepted: &tokio::sync::mpsc::Sender<(OwnedFd, String)>) -> Result
 mod tests {
     #[test]
     fn address_is_little_endian() {
-        assert_eq!(super::parse("A0:D3:65:E6:49:4C"), Some([0x4C, 0x49, 0xE6, 0x65, 0xD3, 0xA0]));
-        assert_eq!(super::parse("A0:D3:65"), None);
+        assert_eq!(super::parse("00:11:22:33:44:55"), Some([0x55, 0x44, 0x33, 0x22, 0x11, 0x00]));
+        assert_eq!(super::parse("00:11:22"), None);
     }
 }
