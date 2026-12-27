@@ -21,6 +21,8 @@ pub struct Sound {
     before: String,
     /// A placa «Bindnet», e os destinos com que foi aberta.
     group: Option<(Vec<String>, Task)>,
+    /// A saída deste computador que toca enquanto ninguém mais pode.
+    aside: Option<(String, Task)>,
     /// Um por nó que pode tocar, e as molduras que leva.
     speakers: BTreeMap<String, (u8, Task)>,
 }
@@ -96,6 +98,7 @@ impl Hub {
         if cfg!(target_os = "linux") {
             self.keep_card();
             self.use_card();
+            self.keep_aside();
         }
     }
 
@@ -135,5 +138,6 @@ impl Hub {
     }
 }
 
+mod aside;
 #[cfg(test)]
 mod tests;

@@ -23,3 +23,17 @@ fn remembers_the_output_used_before() {
     sound.choose(SoundGroup { nodes: vec!["n2".into()], ..SoundGroup::default() });
     assert!(!sound.reaches("n1") && sound.reaches("n2"));
 }
+
+#[test]
+fn plays_here_only_while_nobody_else_can() {
+    let output = |id: &str| Output { id: id.into(), name: id.into() };
+    let mut sound = Sound::default();
+    sound.found(Found { outputs: vec![output("hdmi"), output("alsa")], current: "alsa".into() });
+    assert_eq!(sound.unheard(), None, "a placa «Bindnet» não está em uso");
+    sound.found(Found { outputs: vec![output("hdmi"), output("alsa")], current: group::NAME.into() });
+    assert_eq!(sound.unheard().as_deref(), Some("alsa"));
+    sound.found(Found { outputs: vec![output("hdmi")], current: group::NAME.into() });
+    assert_eq!(sound.unheard().as_deref(), Some("hdmi"), "a de antes foi desligada");
+    sound.choose(SoundGroup { outputs: vec!["hdmi".into()], ..SoundGroup::default() });
+    assert_eq!(sound.unheard(), None, "já toca na saída escolhida");
+}

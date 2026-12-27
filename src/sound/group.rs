@@ -17,8 +17,11 @@ const KEEPER: &str = r#"pipewire -c "$0" & cat > /dev/null; kill $!"#;
 
 /// Mantém a placa na lista do sistema até o futuro ser largado.
 pub async fn keep(dir: PathBuf, targets: Vec<String>) {
-    let file = dir.join("sound-group.conf");
-    if let Err(problem) = tokio::fs::write(&file, config(&targets)).await {
+    run(dir.join("sound-group.conf"), config(&targets)).await
+}
+
+pub(super) async fn run(file: PathBuf, text: String) {
+    if let Err(problem) = tokio::fs::write(&file, text).await {
         return eprintln!("som: {problem}");
     }
     loop {
@@ -47,9 +50,12 @@ pub async fn choose(output: String) {
 }
 
 /// Só nomes simples entram na configuração do servidor de som; o painel já os confere.
-fn config(targets: &[String]) -> String {
-    let plain = |name: &&String| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || "._:-".contains(c));
-    let rules: String = targets.iter().filter(plain).map(|name| format!("{{ media.class = \"Audio/Sink\" node.name = \"{name}\" }} ")).collect();
+pub(super) fn plain(name: &&String) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || "._:-".contains(c))
+}
+
+/// O que um programa pequeno do servidor de som precisa; `module` é o que ele faz.
+pub(super) fn program(module: &str) -> String {
     format!(
         r#"context.properties = {{ log.level = 1 }}
 context.spa-libs = {{ audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }}
@@ -58,7 +64,16 @@ context.modules = [
   {{ name = libpipewire-module-protocol-native }}
   {{ name = libpipewire-module-client-node }}
   {{ name = libpipewire-module-adapter }}
-  {{ name = libpipewire-module-combine-stream args = {{
+  {module}
+]
+"#
+    )
+}
+
+fn config(targets: &[String]) -> String {
+    let rules: String = targets.iter().filter(plain).map(|name| format!("{{ media.class = \"Audio/Sink\" node.name = \"{name}\" }} ")).collect();
+    program(&format!(
+        r#"{{ name = libpipewire-module-combine-stream args = {{
     combine.mode = sink
     node.name = "{NAME}"
     node.description = "Bindnet"
@@ -66,10 +81,8 @@ context.modules = [
     combine.props = {{ audio.position = [ FL FR ] priority.session = 1 node.latency = 240/48000 }}
     stream.props = {{ stream.dont-remix = true node.latency = 240/48000 }}
     stream.rules = [ {{ matches = [ {rules}] actions = {{ create-stream = {{ }} }} }} ]
-  }} }}
-]
-"#
-    )
+  }} }}"#
+    ))
 }
 
 #[cfg(test)]
