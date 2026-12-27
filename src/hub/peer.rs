@@ -18,6 +18,7 @@ use crate::screen::viewer;
 use crate::sound::Player;
 use crate::wire::frames::VIEW_STOP;
 use crate::wire::messages::Greeting;
+use crate::wire::pacts::Pact;
 
 /// Sem gestos durante este tempo, quem não anunciou a entrada deixou de controlar.
 const STILL_CONTROLLING: Duration = Duration::from_secs(3);
@@ -155,6 +156,11 @@ impl Peer {
 
     pub fn connected(&self) -> bool {
         self.greeting.is_some() && !self.links.links().is_empty()
+    }
+
+    /// Pede para entrar com uma versão do Bindnet que este emparelhamento já não aceita.
+    pub fn is_back_to_old(&self) -> bool {
+        self.node.secret().is_some_and(|secret| Pact::of(&secret).is_back_to_old())
     }
 
     /// Tamanho do ecrã dele, se este computador o pode controlar agora.

@@ -102,8 +102,18 @@ Não tem ficheiro de configuração nem variáveis próprias: tudo chega pela en
 ## Aperto de mão e latência
 
 - Versão 2 (`src/wire`): as chaves mudam a cada hora, 64 GiB ou 2^32 molduras, sem parar o canal. Cada nó diz no
-  `HELLO` que a conhece; depois de a falarem uma vez, a versão 1 fica recusada nesse acordo (guarda-se em
-  `handshakes.json`, na pasta privada). Um nó antigo continua a ligar-se com a 1.
+  `HELLO` que a conhece; dito isso num canal autenticado, a versão 1 fica recusada nesse acordo (guarda-se em
+  `handshakes.json`, na pasta privada) e cortar ligações pelo caminho não a traz de volta. Um nó antigo
+  continua a ligar-se com a 1; um que volte atrás é recusado e o painel diz porquê.
+- Dois nós novos encontram-se na versão 1, abrem logo outro canal na 2 e só então largam o primeiro (no
+  Bluetooth, onde só cabe um, fecha-se antes, sem ninguém a usá-lo). Entre computadores, um canal com mais
+  de uma hora troca-se da mesma forma por outro com um X25519 novo, quando não há controle nem imagem.
+- **Trocar de canal**: `RESUME` diz por onde vai o controle e o número do gesto seguinte. Repetem-se os que a
+  resposta a um PING ainda não confirmou, e quem recebe só aceita os do canal anunciado por último, cada um uma
+  vez. Um canal calado com gestos por confirmar fecha-se. Os que têm mais de dois segundos sem canal não se fazem.
+- **Pedaços**: imagem, ficheiros, serviços e texto copiado grande vão em pedaços de 1 KiB no Bluetooth, 2 KiB no
+  cabo, 4 KiB na rede e 8 KiB na internet; os gestos passam entre eles. Atrás de um texto copiado só espera o
+  que o possa colar (Ctrl, Insert, cliques).
 - **Medir**: com um ficheiro `latency.log` vazio na pasta privada, cada ida e volta medida fica lá numa linha
   (meio, microssegundos, em uso), até 4 MB e sem nomes nem endereços. Apagá-lo desliga.
 - Quem liga só ganha um canal depois da primeira moldura válida: um pedido antigo repetido não abre nada.

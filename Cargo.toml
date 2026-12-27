@@ -9,7 +9,7 @@ description = "Agente de controle remoto do Bindnet: rato, teclado, área de tra
 members = ["p2p"]
 
 [dependencies]
-aes-gcm = "0.11"
+aes-gcm = { version = "0.11", features = ["zeroize"] }
 anyhow = "1"
 bindnet-p2p = { path = "p2p" }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
@@ -26,6 +26,7 @@ socket2 = "0.6"
 tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
+zeroize = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["tokio", "input_capture", "remote_desktop", "screencast"] }

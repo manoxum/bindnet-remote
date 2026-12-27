@@ -1,4 +1,3 @@
-//! Conteúdos em JSON.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -51,10 +50,13 @@ pub struct Abilities {
     /// Aceita o Bluetooth de reserva quase sem medidas, com outro meio aberto.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub parks: bool,
+    /// Conta os gestos (RESUME): os que ficaram a meio podem repetir-se sem se fazerem duas vezes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub resumes: bool,
 }
 
 impl Abilities {
-    pub const MINE: Abilities = Abilities { handshake: super::pacts::NEW, pieces: true, parks: true };
+    pub const MINE: Abilities = Abilities { handshake: super::pacts::NEW, pieces: true, parks: true, resumes: true };
 
     /// Lidas de um HELLO.
     pub fn of(hello: &[u8]) -> Abilities {

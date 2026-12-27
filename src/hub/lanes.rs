@@ -75,6 +75,7 @@ impl Hub {
         let Some(lane) = self.lanes.values().find(|lane| lane.node.secret().is_some_and(|secret| secret.id == new.node)) else { return Some(new) };
         let open = if lane.node.entrance().is_some() { Link::for_computers } else { Link::for_services };
         let link = open(new.medium, new.path, new.remote, new.dialed);
+        link.spoke_old(!new.reader.renews());
         if !lane.tunnel.links.add(link.clone()) {
             return None;
         }

@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use crate::link::Link;
+
 /// O bloco mais pequeno que se envia; o recetor recusa menos do que isto a meio do ficheiro.
 pub(super) const MIN: usize = 4 << 10;
 const CHUNK: usize = 64 << 10;
@@ -9,7 +11,8 @@ const CHUNK: usize = 64 << 10;
 const SHARED_DELAY: Duration = Duration::from_millis(8);
 /// Por perto mede-se em décimas: oito milissegundos eram várias vezes o que o canal demora.
 const NEAR_DELAY: Duration = Duration::from_millis(4);
-const CABLE_DELAY: Duration = Duration::from_millis(1);
+const HOTSPOT_DELAY: Duration = Duration::from_micros(400);
+const CABLE_DELAY: Duration = Duration::from_micros(200);
 /// Num canal livre, o que está em trânsito sai depressa se o controle voltar.
 const FREE_DELAY: Duration = Duration::from_millis(40);
 const MAX_WINDOW: usize = 4 << 20;
@@ -32,14 +35,15 @@ pub struct Pace {
 }
 
 impl Pace {
-    pub fn new() -> Pace {
+    fn new() -> Pace {
         Pace { window: 2 * CHUNK, shared: MIN, resume: None, settled: false, shrunk: None, patience: SHARED_DELAY }
     }
 
-    /// Para um canal deste meio.
-    pub fn on(kind: &str) -> Pace {
-        let patience = match kind {
+    /// Para este canal.
+    pub fn on(link: &Link) -> Pace {
+        let patience = match link.medium.kind {
             "usb" => CABLE_DELAY,
+            _ if link.is_hotspot() => HOTSPOT_DELAY,
             "network" => NEAR_DELAY,
             _ => SHARED_DELAY,
         };
@@ -87,23 +91,29 @@ mod tests {
     use tokio::time::advance;
 
     use super::*;
+    use crate::link::Medium;
 
-    /// O bloco cresce até ao atraso que o meio admite, num canal de 30 MB/s.
+    fn link(kind: &'static str, hotspot: bool) -> std::sync::Arc<Link> {
+        let link = Link::new(Medium { kind, name: kind.into() }, kind.into(), kind.into(), true);
+        link.through_hotspot(hotspot);
+        link
+    }
+
+    /// O bloco cresce até ao atraso que o meio admite, num canal de 30 MB/s: um gesto espera por ele.
     #[tokio::test(start_paused = true)]
-    async fn a_shared_cable_takes_smaller_blocks() {
-        let mut sizes = vec![];
-        for kind in ["usb", "network", "p2p"] {
-            let mut pace = Pace::on(kind);
+    async fn a_shared_link_only_delays_what_its_medium_allows() {
+        for (kind, hotspot, most) in [("usb", false, 200), ("network", true, 400), ("network", false, 4000), ("p2p", false, 8000)] {
+            let mut pace = Pace::on(&link(kind, hotspot));
             for _ in 0..200 {
                 let size = pace.next(true, 0).unwrap();
                 let sent = Instant::now();
                 advance(Duration::from_secs_f64(size as f64 / 30e6)).await;
                 pace.acked(true, size, sent, Duration::ZERO);
-                assert!(sent.elapsed() <= pace.patience, "{kind}: {size}");
+                assert!(sent.elapsed() <= Duration::from_micros(most), "{kind}: {size}");
                 advance(Duration::from_millis(20)).await;
             }
-            sizes.push(pace.shared);
+            // E usa o que lhe é dado, sem ficar no mínimo onde há folga.
+            assert!(most < 1000 || pace.shared > 4 * MIN, "{kind}: {}", pace.shared);
         }
-        assert!(sizes[0] < sizes[1] && sizes[1] < sizes[2] && sizes[0] > MIN, "{sizes:?}");
     }
 }

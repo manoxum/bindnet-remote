@@ -9,7 +9,7 @@ use tokio::time::Instant;
 
 use super::{Event, Hub, Problems, System, events, permit};
 use crate::input::{self, Grab, Host, Input};
-use crate::ipc::{Config, Status};
+use crate::ipc::{Config, Node, Status, TunnelNode};
 use crate::net::interfaces;
 use crate::net::listener::{self, Entry, Secrets, cable};
 use crate::screen::viewer::{Viewer, open_window};
@@ -74,8 +74,8 @@ impl Hub {
     }
 
     /// Só estes acordos abrem canais.
-    pub(super) fn trust(&self, config: &Config) {
-        let (nodes, tunnels) = (config.nodes.iter().filter_map(|node| node.secret()), config.tunnels.iter().flat_map(|tunnel| tunnel.secrets()));
+    pub(super) fn trust(&self, nodes: &[Node], tunnels: &[TunnelNode]) {
+        let (nodes, tunnels) = (nodes.iter().filter_map(|node| node.secret()), tunnels.iter().flat_map(|tunnel| tunnel.secrets()));
         let secrets: Vec<_> = nodes.chain(tunnels).collect();
         pacts::keep(&secrets);
         *self.secrets.lock().unwrap() = secrets;

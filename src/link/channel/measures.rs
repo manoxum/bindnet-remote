@@ -7,11 +7,6 @@ use crate::link::health::{SILENT_AFTER, STALE_AFTER, Spread, UNKNOWN};
 use crate::link::meter::Rate;
 
 impl Link {
-    /// Tempo de ida e volta suavizado.
-    pub fn rtt(&self) -> Duration {
-        self.measured().unwrap_or(UNKNOWN)
-    }
-
     /// `None` até à primeira medição.
     pub fn measured(&self) -> Option<Duration> {
         self.health.rtt()

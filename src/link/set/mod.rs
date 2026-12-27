@@ -9,7 +9,11 @@ use crate::wire::frames::{self, BUTTON, ENTER, HELLO, KEY, LEAVE, MOTION, POINTE
 
 mod choice;
 mod heavy;
+mod inlet;
 mod state;
+mod switch;
+#[cfg(test)]
+mod tests;
 
 use state::State;
 
@@ -56,8 +60,9 @@ impl Set {
         }
         state.links.retain(|other| other.alive());
         if let Some(at) = state.links.iter().position(|other| other.path == link.path) {
-            let preferred = |link: &Link| link.dialed == self.issuer;
-            if preferred(&state.links[at]) && !preferred(&link) {
+            // Primeiro a versão mais nova do aperto de mão.
+            let rank = |link: &Link| (!link.is_old(), link.dialed == self.issuer);
+            if rank(&state.links[at]) > rank(&link) {
                 return false;
             }
             state.links.remove(at).close();
@@ -113,9 +118,18 @@ impl Set {
         true
     }
 
-    /// Uma vez por segundo: decide se o Bluetooth fica de reserva.
+    /// Uma vez por segundo: decide se o Bluetooth fica de reserva. Onde não cabem dois canais ao mesmo
+    /// tempo, o da versão antiga fecha-se quando ninguém o usa, e volta já na nova.
     pub fn tend(&self) {
-        self.state.lock().unwrap().park();
+        let state = self.state.lock().unwrap();
+        state.park();
+        if !state.busy() {
+            state.links.iter().filter(|link| link.outgrown() && matches!(link.medium.kind, "bluetooth" | "gateway")).for_each(|link| link.close());
+        }
+    }
+
+    pub fn busy(&self) -> bool {
+        self.state.lock().unwrap().busy()
     }
 
     /// Chegou controle do outro lado.

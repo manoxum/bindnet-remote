@@ -13,7 +13,8 @@ use super::{Connected, PORT, claim, gateway, interfaces, path};
 use crate::link::Medium;
 use crate::tunnel::entrance::{self, Doors};
 use crate::udp;
-use crate::wire::conn::{self, Secret};
+use crate::wire::conn::{self, Secret, USB};
+pub use tune::{tune, tune_for};
 
 /// Acordos válidos agora: quem não estiver aqui não entra.
 pub type Secrets = Arc<Mutex<Vec<Secret>>>;
@@ -100,7 +101,13 @@ async fn accept(stream: TcpStream, entry: Entry, secrets: Secrets, doors: Doors)
         ensure!(!local.is_loopback(), "ligação do próprio computador");
         interfaces::medium_between(&all, &local, &remote)
     };
-    let (reader, writer, node, medium) = conn::accept_if(Box::new(stream), find, |said| claim::settle(said, seen)).await?;
+    tune_for(&stream, seen.kind, seen.kind == "network" && interfaces::hotspot(&path(&local.to_string(), &remote.to_string()), &remote.to_string()));
+    let (reader, writer, node, medium) = conn::accept_if(Box::new(stream), find, |said| {
+        // O app sabe quando vem pelo cabo: quem aqui diz «rede» foi trazido por outro programa.
+        ensure!(entry != Entry::Cable || said.medium == USB, "o meio declarado não é o cabo");
+        claim::settle(said, seen)
+    })
+    .await?;
     let reader = conn::confirmed(reader).await?;
     let ends = ends.filter(|_| carries_udp(&medium, entry));
     let (local, remote) = (local.to_string(), remote.to_string());
@@ -112,28 +119,7 @@ pub fn carries_udp(medium: &Medium, entry: Entry) -> bool {
     entry == Entry::Network && matches!(medium.kind, "network" | "usb")
 }
 
-/// Pouco no núcleo: o que ainda não saiu espera na nossa fila, onde as teclas passam à
-/// frente. A marca põe os pacotes na fila de voz do Wi-Fi.
-pub fn tune(stream: &TcpStream) {
-    let _ = stream.set_nodelay(true);
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        #[cfg(target_os = "linux")]
-        use libc::TCP_NOTSENT_LOWAT;
-        use std::os::fd::AsRawFd;
-        // A libc ainda não a traz para o macOS (netinet/tcp.h).
-        #[cfg(target_os = "macos")]
-        const TCP_NOTSENT_LOWAT: libc::c_int = 0x201;
-        let set = |level, name, value: libc::c_int| unsafe {
-            libc::setsockopt(stream.as_raw_fd(), level, name, (&raw const value).cast(), size_of_val(&value) as _);
-        };
-        set(libc::IPPROTO_TCP, TCP_NOTSENT_LOWAT, 16 << 10);
-        set(libc::IPPROTO_IP, libc::IP_TOS, 0xB8);
-        // Num socket IPv4 falha e não faz diferença; em IPv6 a de cima não conta.
-        set(libc::IPPROTO_IPV6, libc::IPV6_TCLASS, 0xB8);
-    }
-}
-
 pub mod cable;
 #[cfg(all(test, target_os = "linux"))]
 mod tests;
+mod tune;

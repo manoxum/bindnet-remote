@@ -28,7 +28,7 @@ impl Inbox for Arrivals {
                 self.sender.receive(kind, &data);
                 self.receiver.receive(from, kind, &data);
             }
-            _ => drop(self.events.send(Event::Frame { node: self.node.clone(), kind, data })),
+            _ => self.links.deliver(from, kind, data, |data| drop(self.events.send(Event::Frame { node: self.node.clone(), kind, data }))),
         }
     }
 

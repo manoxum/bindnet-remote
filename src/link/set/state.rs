@@ -5,14 +5,14 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::choice::stays;
+use super::inlet::Inlet;
+use super::switch::Switch;
 use crate::link::{Link, Media, Progress, Rules, Session};
-use crate::wire::frames::{self, HELD};
 
 /// Depois da última tecla ou movimento, o canal continua reservado este tempo.
 const BUSY: Duration = Duration::from_millis(1500);
 
-/// Depois de trocar por um canal mais rápido, fica-se nele pelo menos isto: dois parecidos não fazem
-/// saltar de um para o outro. Um canal que se cala perde a vez na mesma.
+/// Depois de trocar por um canal mais rápido, fica-se nele pelo menos isto; se se calar, perde a vez.
 const DWELL: Duration = Duration::from_secs(5);
 
 pub struct State {
@@ -30,6 +30,8 @@ pub struct State {
     pub watching: bool,
     /// Última troca feita só para ganhar tempo.
     moved: Option<Instant>,
+    switch: Switch,
+    pub inlet: Inlet,
 }
 
 impl Default for State {
@@ -46,6 +48,8 @@ impl Default for State {
             last_use: None,
             watching: false,
             moved: None,
+            switch: Switch::default(),
+            inlet: Inlet::default(),
         }
     }
 }
@@ -70,8 +74,7 @@ impl State {
         media.has(link.medium.kind) && (link.medium.kind != "gateway" || self.met)
     }
 
-    /// Na internet direta a sessão vai logo pelas ligações separadas: passar para lá a meio de uma
-    /// imagem obrigava a recomeçá-la.
+    /// Na internet direta vai-se logo pelas ligações separadas: mudar a meio recomeçava a imagem.
     fn beside_udp(&self, link: &Link) -> bool {
         link.medium.kind == "p2p" && !link.udp && self.links.iter().any(|other| other.udp && other.medium == link.medium && other.alive() && !other.stale())
     }
@@ -101,12 +104,14 @@ impl State {
         {
             return self.control.clone();
         }
-        if self.control.as_ref().is_some_and(|current| current.alive() && !current.stale()) {
-            self.moved = Some(Instant::now());
+        if let Some(old) = std::mem::replace(&mut self.control, best) {
+            if old.alive() && !old.stale() {
+                self.moved = Some(Instant::now());
+            }
+            self.switch.leave(&old);
         }
-        self.control = best;
         if let Some(link) = &self.control {
-            link.send(HELD, frames::codes(self.held.iter().copied()));
+            self.switch.enter(link, self.held.iter().copied());
         }
         self.control.clone()
     }

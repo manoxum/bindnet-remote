@@ -6,7 +6,7 @@ use super::*;
 use crate::link::Medium;
 use crate::wire::cards::{CAMERA, DEVICE_ACK, DEVICE_INFO, DEVICE_STOP};
 use crate::wire::conn::{self, NETWORK, Reader, Writer};
-use crate::wire::frames::{HELD, PING};
+use crate::wire::frames::{HELD, PING, RESUME};
 
 const KEY: &str = "0909090909090909090909090909090909090909090909090909090909090909";
 const INFO: &[u8] = br#"{"width":1280,"height":720,"fps":30,"facing":"back"}"#;
@@ -59,7 +59,7 @@ async fn next(reader: &mut Reader) -> (u8, Vec<u8>) {
     loop {
         let (kind, data) = reader.read().await.unwrap();
         // A apresentação, a medida e o reinício do teclado, que qualquer canal novo traz.
-        if ![PING, HELLO, HELD].contains(&kind) {
+        if ![PING, HELLO, RESUME, HELD].contains(&kind) {
             return (kind, data);
         }
     }

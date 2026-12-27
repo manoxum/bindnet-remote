@@ -7,6 +7,7 @@ use aes_gcm::aead::{AeadInOut, KeyInit};
 use anyhow::{Context, Result, ensure};
 use sha2::Sha256;
 use tokio::time::Instant;
+use zeroize::Zeroizing;
 
 pub const TAG: usize = 16;
 const LABEL: &[u8] = b"bindnet-control-v2 renew";
@@ -24,7 +25,8 @@ pub const LIMITS: Limits = Limits { frames: 1 << 32, bytes: 64 << 30, age: Durat
 const LOOK: u64 = 64;
 
 pub struct Lock {
-    key: [u8; 32],
+    /// Apaga-se da memória ao ser trocada ou largada; a cifra faz o mesmo ao que calculou com ela.
+    key: Zeroizing<[u8; 32]>,
     cipher: Aes256Gcm,
     count: u64,
     bytes: u64,
@@ -34,7 +36,8 @@ pub struct Lock {
 
 impl Lock {
     pub fn new(key: [u8; 32]) -> Lock {
-        Lock { cipher: Aes256Gcm::new((&key).into()), key, count: 0, bytes: 0, since: Instant::now(), limits: LIMITS }
+        let key = Zeroizing::new(key);
+        Lock { cipher: Aes256Gcm::new((&*key).into()), key, count: 0, bytes: 0, since: Instant::now(), limits: LIMITS }
     }
 
     /// Está na hora de passar à chave seguinte.
@@ -48,10 +51,10 @@ impl Lock {
     }
 
     pub fn renew(&mut self) -> Result<()> {
-        let mut next = [0; 32];
-        let derived = hkdf::Hkdf::<Sha256>::from_prk(&self.key).ok().and_then(|current| current.expand(LABEL, &mut next).ok());
+        let mut next = Zeroizing::new([0; 32]);
+        let derived = hkdf::Hkdf::<Sha256>::from_prk(&*self.key).ok().and_then(|current| current.expand(LABEL, &mut *next).ok());
         derived.context("renovação da chave")?;
-        *self = Lock { limits: self.limits, ..Lock::new(next) };
+        *self = Lock { limits: self.limits, ..Lock::new(*next) };
         Ok(())
     }
 

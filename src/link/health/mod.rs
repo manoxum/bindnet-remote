@@ -6,10 +6,13 @@ use tokio::time::{Instant, sleep};
 
 pub mod record;
 mod rhythm;
+#[cfg(test)]
+mod tests;
+mod usage;
 mod window;
 
-use rhythm::{BUSY, PARKED, PING_BUSY, YOUNG};
 pub use rhythm::{COMPUTERS, CONTROL, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
+use rhythm::{PARKED, PING_BUSY, YOUNG};
 pub use window::Spread;
 use window::Window;
 
@@ -43,9 +46,16 @@ impl Health {
         Health { rhythm, timing: Mutex::default(), started: Instant::now(), asked: never(), used: never(), played: never(), parks, parked }
     }
 
-    /// Tempo sem notícias ao fim do qual se dá por caído.
+    /// Tempo sem notícias ao fim do qual se dá por caído. Só de reserva é que é longo: em uso, um
+    /// Bluetooth que caiu tem de o dizer tão depressa como qualquer outro.
     pub fn dead(&self) -> Duration {
-        if self.parks.load(Ordering::Relaxed) { PARKED.dead } else { self.rhythm.dead }
+        if self.parked.load(Ordering::Relaxed) { PARKED.dead } else { self.rhythm.dead }
+    }
+
+    /// Uma pergunta ficou sem resposta mais tempo do que isso. As leituras a decorrer ainda têm o
+    /// prazo de quando começaram: é daqui que se fecha um canal que voltou da reserva já caído.
+    pub fn lost(&self) -> bool {
+        self.waiting() > self.dead()
     }
 
     /// Só leva serviços.
@@ -71,28 +81,6 @@ impl Health {
         if young || self.in_use() { PING_BUSY } else { self.rhythm.rest }
     }
 
-    fn now(&self) -> u64 {
-        self.started.elapsed().as_micros() as u64
-    }
-
-    fn recent(&self, at: &AtomicU64) -> bool {
-        let at = at.load(Ordering::Relaxed);
-        at > 0 && self.now().saturating_sub(at) < BUSY.as_micros() as u64
-    }
-
-    fn in_use(&self) -> bool {
-        self.recent(&self.used)
-    }
-
-    /// Leva som agora.
-    pub fn playing(&self) -> bool {
-        self.recent(&self.played)
-    }
-
-    pub fn played(&self) {
-        self.played.store(self.now().max(1), Ordering::Relaxed);
-    }
-
     /// Espera até à próxima medida; se o canal passar a ser usado a meio, aperta logo.
     pub async fn rest(&self) {
         let asked = Instant::now();
@@ -110,10 +98,6 @@ impl Health {
 
     pub fn answered(&self) {
         self.asked.store(0, Ordering::Relaxed);
-    }
-
-    pub fn used(&self) {
-        self.used.store(self.now().max(1), Ordering::Relaxed);
     }
 
     /// Há quanto tempo se espera por qualquer resposta.

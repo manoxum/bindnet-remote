@@ -84,7 +84,7 @@ impl State {
             let flying = self.flows.values().flat_map(|flow| flow.out.flying.values());
             let in_flight = flying.filter(|flight| Arc::ptr_eq(&flight.link, link)).map(|flight| flight.segment.data.len()).sum();
             let at = self.paces.iter().position(|(known, _)| Arc::ptr_eq(known, link)).unwrap_or_else(|| {
-                self.paces.push((link.clone(), Pace::new()));
+                self.paces.push((link.clone(), Pace::on(link)));
                 self.paces.len() - 1
             });
             let Some(size) = self.paces[at].1.next(*shared, in_flight) else { continue };

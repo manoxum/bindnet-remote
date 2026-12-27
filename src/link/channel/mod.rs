@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
 use super::health::{COMPUTERS, CONTROL, Health, Rhythm, SERVICES};
 use super::meter::Meter;
@@ -39,6 +40,14 @@ pub struct Link {
     restrained: AtomicBool,
     /// O outro lado junta molduras que vão em pedaços.
     pieces: AtomicBool,
+    /// O outro lado conta os gestos: os que ficaram a meio podem repetir-se noutro canal.
+    resumes: AtomicBool,
+    /// Abriu com a versão antiga do aperto de mão, e se os dois já podem fazer melhor.
+    old: AtomicBool,
+    outgrown: AtomicBool,
+    since: Instant,
+    /// Já disse por aqui onde vai o controle dele: não é um nó antigo.
+    counted: AtomicBool,
     /// Passa pelo hotspot de um dos dois, e não por outra rede.
     hotspot: AtomicBool,
     closed: AtomicBool,
@@ -77,6 +86,11 @@ impl Link {
             fits: AtomicU32::new(0),
             restrained: AtomicBool::new(false),
             pieces: AtomicBool::new(false),
+            resumes: AtomicBool::new(false),
+            counted: AtomicBool::new(false),
+            old: AtomicBool::new(false),
+            outgrown: AtomicBool::new(false),
+            since: Instant::now(),
             hotspot: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             closing: Notify::new(),

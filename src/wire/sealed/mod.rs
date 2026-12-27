@@ -39,6 +39,11 @@ pub(super) fn open(raw: Raw, mine: [u8; 32], theirs: [u8; 32], renews: bool, pac
 }
 
 impl Reader {
+    /// Aberta com a versão 2 do aperto de mão.
+    pub fn renews(&self) -> bool {
+        self.renews
+    }
+
     /// Espera pela primeira moldura válida, que `read` entrega depois. Um pedido antigo repetido passa
     /// a prova do acordo, mas sem as chaves desta ligação nunca chega aqui.
     pub(super) async fn confirm(&mut self) -> Result<()> {
@@ -78,6 +83,12 @@ impl Reader {
 }
 
 impl Writer {
+    /// A próxima moldura renova a chave.
+    #[cfg(test)]
+    pub(super) fn wear(&mut self) {
+        self.lock.limits.frames = 1;
+    }
+
     #[cfg(test)]
     pub async fn write(&mut self, kind: u8, data: &[u8]) -> Result<()> {
         self.write_with(kind, data, |_| {}).await

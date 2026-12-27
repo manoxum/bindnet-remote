@@ -106,7 +106,7 @@ impl Hub {
             self.lose(&id);
             self.peers.remove(&id);
         }
-        self.trust(&config);
+        self.trust(&config.nodes, &config.tunnels);
         self.deck.keep(&mut config.tunnels, &self.events);
         self.keep_lanes(config.tunnels);
         let (mut to_show, mut to_project) = (vec![], vec![]);

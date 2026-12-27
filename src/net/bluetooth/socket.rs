@@ -21,7 +21,18 @@ fn check(result: i32) -> Result<i32> {
 
 fn socket() -> Result<OwnedFd> {
     let fd = check(unsafe { libc::socket(libc::AF_BLUETOOTH, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, RFCOMM) })?;
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+    // O que se aceita herda-o de quem escuta só nalgumas famílias: `listen` volta a pedi-lo.
+    hold(&fd);
+    Ok(fd)
+}
+
+/// Pouco no núcleo: por omissão cabem lá mais de 200 KB, um segundo inteiro de Bluetooth à frente de
+/// cada tecla. O núcleo dobra o valor, porque conta também as estruturas dele.
+static AHEAD: libc::c_int = 4 << 10;
+
+fn hold(fd: &OwnedFd) {
+    unsafe { libc::setsockopt(fd.as_raw_fd(), libc::SOL_SOCKET, libc::SO_SNDBUF, (&raw const AHEAD).cast(), size_of_val(&AHEAD) as _) };
 }
 
 fn address(device: [u8; 6]) -> (Address, libc::socklen_t) {
@@ -64,6 +75,7 @@ pub fn listen(accepted: &tokio::sync::mpsc::Sender<(OwnedFd, String)>) -> Result
         let (mut from, mut size) = address([0; 6]);
         let client = check(unsafe { libc::accept4(fd.as_raw_fd(), (&raw mut from).cast(), &mut size, libc::SOCK_CLOEXEC) })?;
         let client = unsafe { OwnedFd::from_raw_fd(client) };
+        hold(&client);
         let device: Vec<String> = from.device.iter().rev().map(|byte| format!("{byte:02X}")).collect();
         if accepted.blocking_send((client, device.join(":"))).is_err() {
             return Ok(());
@@ -77,5 +89,16 @@ mod tests {
     fn address_is_little_endian() {
         assert_eq!(super::parse("00:11:22:33:44:55"), Some([0x55, 0x44, 0x33, 0x22, 0x11, 0x00]));
         assert_eq!(super::parse("00:11:22"), None);
+    }
+
+    /// Numa família que não precisa de rádio: a opção é a mesma.
+    #[test]
+    fn little_waits_in_the_kernel() {
+        use std::os::fd::{AsRawFd, OwnedFd};
+        let fd = OwnedFd::from(std::os::unix::net::UnixStream::pair().unwrap().0);
+        super::hold(&fd);
+        let (mut value, mut size) = (0i32, 4);
+        unsafe { libc::getsockopt(fd.as_raw_fd(), libc::SOL_SOCKET, libc::SO_SNDBUF, (&raw mut value).cast(), &mut size) };
+        assert!((1..=16 << 10).contains(&value), "{value}");
     }
 }

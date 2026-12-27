@@ -63,6 +63,24 @@ async fn the_new_version_stays_once_spoken() {
     assert!(accept(Box::new(far), |_| Some(theirs.clone())).await.is_err());
 }
 
+/// Apresentou-se num canal autenticado como sabendo a 2: quem só corta ligações pelo caminho não os
+/// faz voltar à 1, e um pedido da 1 fica à vista de quem usa o programa.
+#[tokio::test]
+async fn cutting_connections_does_not_bring_the_old_version_back() {
+    let (mine, theirs) = (secret(108, true, 1), secret(108, false, 1));
+    let pact = Pact::of(&mine);
+    pact.heard(NEW);
+    for _ in 0..3 {
+        let (near, mut far) = duplex(1 << 10);
+        let cut = async move { far.read_exact(&mut [0; REQUEST]).await.unwrap() };
+        assert!(tokio::join!(dial(Box::new(near), NETWORK, &mine), cut).0.is_err());
+        assert_eq!(pact.version(), NEW);
+    }
+    assert!(!pact.is_back_to_old());
+    let (_near, far, _) = ask(OLD, &mine).await;
+    assert!(accept(Box::new(far), |_| Some(theirs.clone())).await.is_err() && pact.is_back_to_old());
+}
+
 /// Um nó antigo não conhece a versão 2: fecha sem responder, e da vez seguinte vai a 1.
 #[tokio::test]
 async fn a_refusal_tries_the_other_version_next() {

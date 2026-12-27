@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
@@ -11,13 +12,16 @@ use super::conn::Secret;
 pub const OLD: u8 = 1;
 pub const NEW: u8 = 2;
 const FILE: &str = "handshakes.json";
+/// Quem não entra volta a tentar de dez em dez segundos.
+const COMPLAINS: Duration = Duration::from_secs(60);
 
 /// O que se sabe do outro lado de um acordo.
 #[derive(Clone, Copy, PartialEq)]
 enum Known {
-    /// Disse saber a versão 2, ou é a vez de a experimentar.
-    Said,
-    /// Já se falou a versão 2: vale para sempre neste acordo.
+    /// É a vez de experimentar a versão 2: um palpite, que uma recusa desfaz.
+    Guess,
+    /// Disse-a num canal autenticado, ou já se falou: vale para sempre neste acordo. Quem só corta
+    /// ligações pelo caminho não consegue desfazê-lo.
     Settled,
 }
 
@@ -25,9 +29,10 @@ enum Known {
 struct Pacts {
     file: Option<PathBuf>,
     known: BTreeMap<String, Known>,
+    old: BTreeMap<String, Instant>,
 }
 
-static PACTS: Mutex<Pacts> = Mutex::new(Pacts { file: None, known: BTreeMap::new() });
+static PACTS: Mutex<Pacts> = Mutex::new(Pacts { file: None, known: BTreeMap::new(), old: BTreeMap::new() });
 
 fn pacts() -> MutexGuard<'static, Pacts> {
     PACTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -52,19 +57,41 @@ impl Pact {
         pacts().known.get(&self.0) == Some(&Known::Settled)
     }
 
-    /// O outro lado apresentou-se num canal já autenticado, ou pediu a versão 2.
+    /// O outro lado apresentou-se num canal já autenticado.
     pub fn heard(&self, version: u8) {
+        if version >= NEW { self.settle() } else { self.guess(OLD) }
+    }
+
+    /// Só um palpite: um pedido por confirmar, ou o que falta experimentar.
+    pub fn guess(&self, version: u8) {
         let mut pacts = pacts();
         if version >= NEW {
-            pacts.known.entry(self.0.clone()).or_insert(Known::Said);
-        } else if pacts.known.get(&self.0) == Some(&Known::Said) {
+            pacts.known.entry(self.0.clone()).or_insert(Known::Guess);
+        } else if pacts.known.get(&self.0) == Some(&Known::Guess) {
             pacts.known.remove(&self.0);
         }
     }
 
     /// Recusou sem dizer porquê: da próxima experimenta-se a outra versão, se ainda for possível.
     pub fn refused(&self, version: u8) {
-        self.heard(if version == OLD { NEW } else { OLD });
+        self.guess(if version == OLD { NEW } else { OLD });
+    }
+
+    /// O outro lado pede esta versão. Depois de se ter falado a 2 a 1 já não serve, e fica-se a saber.
+    pub fn admits(&self, version: u8) -> bool {
+        if version == OLD && self.refuses_old() {
+            pacts().old.insert(self.0.clone(), Instant::now());
+            return false;
+        }
+        if version == NEW {
+            self.guess(NEW);
+        }
+        true
+    }
+
+    /// O outro nó voltou há pouco a uma versão antiga do Bindnet, que aqui já não entra.
+    pub fn is_back_to_old(&self) -> bool {
+        pacts().old.get(&self.0).is_some_and(|at| at.elapsed() < COMPLAINS)
     }
 
     /// Os dois provaram ter as chaves da versão 2.
@@ -104,6 +131,7 @@ pub fn keep(secrets: &[Secret]) {
     if pacts.file.is_none() {
         return;
     }
+    pacts.old.retain(|name, _| names.iter().any(|pact| pact.0 == *name));
     let before = pacts.known.len();
     pacts.known.retain(|name, _| names.iter().any(|pact| pact.0 == *name));
     if pacts.known.len() != before {

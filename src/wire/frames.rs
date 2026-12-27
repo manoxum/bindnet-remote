@@ -1,5 +1,6 @@
 //! Tipos de moldura e conteúdos binários. Inteiros em big-endian.
 
+pub use super::resume::{Resume, read_resume, resume};
 pub use super::side::{Side, enter, read_enter};
 
 pub const HELLO: u8 = 1;
@@ -17,6 +18,8 @@ pub const SCROLL: u8 = 14;
 pub const KEY: u8 = 15;
 pub const HELD: u8 = 16;
 pub const TEXT: u8 = 17;
+/// O controle passou para este canal, a partir do gesto com este número.
+pub const RESUME: u8 = 18;
 pub const CLIPBOARD: u8 = 20;
 pub const CLIPBOARD_REQUEST: u8 = 21;
 pub const OFFER: u8 = 30;

@@ -46,11 +46,16 @@ da pessoa desmonta-lhe o portal de documentos.
   nunca vão para logs nem para o estado.
 - Um gateway que só apresenta (só `p2p` aceite) não leva mais nada do que HELLO, PING, PONG e ROUTES.
 - O túnel de serviços só chega a `127.0.0.1:443`. Não o generalize a outros destinos.
+- O que se disse num canal autenticado (`src/wire/pacts.rs`) nunca recua por causa de uma recusa. Só imagem,
+  ficheiros, serviços e texto copiado podem vir em pedaços, cada um com o seu limite.
+- `src/wire/conn/vector.rs` e o `VectorTest` do app têm os mesmos bytes: mudam os dois ou nenhum.
 - Tamanhos e campos que chegam da rede validam-se antes de reservar memória ou agir.
 - A página do ecrã é servida em `127.0.0.1`, com endereço de uso único.
 
 ## Comportamento a preservar
 
+- **Nenhum gesto se perde nem se repete ao trocar de canal** (`src/link/queue/trail.rs`, `src/link/set/inlet.rs`):
+  um PING sai sempre atrás dos gestos já enviados, porque a resposta é o que os confirma.
 - **As teclas têm sempre prioridade**, depois imagem e som, e por fim os ficheiros. Nada pode
   atrasar o controle.
 - Desligar, encerrar ou perder a ligação **larga todas as teclas** do outro lado.

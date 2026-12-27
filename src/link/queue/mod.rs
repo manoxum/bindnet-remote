@@ -8,6 +8,10 @@ use crate::wire::frames::{self, AUDIO, MOTION, POINTER, SPEAKER, VIDEO};
 mod apart;
 #[cfg(test)]
 mod tests;
+mod trail;
+
+use trail::Trail;
+pub use trail::{Left, is_gesture};
 
 /// Cem milissegundos de som.
 const MAX_SOUND: usize = 20;
@@ -34,6 +38,9 @@ struct Waiting {
     media: VecDeque<Frame>,
     media_bytes: usize,
     bulk: VecDeque<Frame>,
+    trail: Trail,
+    /// O último da fila já tem número do outro lado: não se lhe junta mais nada.
+    counted: bool,
 }
 
 pub fn is_whole(frame: &Frame) -> bool {
@@ -46,12 +53,19 @@ impl Waiting {
         let last = self.media.iter().rposition(is_whole).unwrap_or(0);
         self.media_bytes -= self.media.drain(..last).map(|frame| frame.1.len()).sum::<usize>();
     }
+
+    fn take_control(&mut self) -> Option<Frame> {
+        let frame = self.control.pop_front()?;
+        self.trail.leaves(&frame);
+        Some(frame)
+    }
 }
 
 impl Queue {
     pub fn control(&self, kind: u8, data: Vec<u8>) {
         let mut waiting = self.waiting.lock().unwrap();
-        match waiting.control.back_mut() {
+        let counted = std::mem::take(&mut waiting.counted);
+        match waiting.control.back_mut().filter(|_| !counted) {
             Some((MOTION, last)) if kind == MOTION => {
                 if let (Some((ax, ay)), Some((bx, by))) = (frames::read_motion(last), frames::read_motion(&data)) {
                     *last = frames::motion(ax + bx, ay + by);
@@ -107,6 +121,7 @@ impl Queue {
     }
 
     fn take(&self) -> Option<Frame> {
+        self.waiting.lock().unwrap().trail.whole();
         self.take_urgent(false).or_else(|| self.take_heavy())
     }
 

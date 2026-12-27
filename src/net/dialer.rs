@@ -6,7 +6,7 @@ use anyhow::Result;
 use tokio::net::TcpStream;
 use tokio::time::sleep;
 
-use super::listener::{Entry, carries_udp};
+use super::listener::{Entry, carries_udp, tune_for};
 use super::{Connected, claim, interfaces, path};
 use crate::link::Set;
 use crate::wire::conn::{self, NETWORK, Refused, Secret, USB};
@@ -47,7 +47,7 @@ pub async fn keep(secret: Secret, places: Arc<Mutex<Places>>, links: Arc<Set>, c
             let used = links
                 .links()
                 .iter()
-                .filter(|link| !link.udp)
+                .filter(|link| !link.udp && !link.outgrown() && !(link.worn() && !links.busy()))
                 .any(|link| known.as_ref().map_or(link.remote == address.ip().to_string(), |known| link.path == *known));
             if !used {
                 let (secret, connected) = (secret.clone(), connected.clone());
@@ -94,10 +94,12 @@ async fn shake(stream: TcpStream, address: SocketAddr, secret: &Secret, plain: b
     }
     // Um nó antigo só conhece «rede», mesmo por cabo.
     let declared = if old { NETWORK } else { claim::code(medium.kind) };
+    let way = path(&local.to_string(), &remote.to_string());
+    tune_for(&stream, medium.kind, medium.kind == "network" && interfaces::hotspot(&way, &remote.to_string()));
     let ends = carries_udp(&medium, Entry::Network).then_some(ends);
     let (reader, writer) = conn::dial(Box::new(stream), declared, secret).await.map_err(|problem| (declared == USB, problem))?;
     let remote = remote.to_string();
-    Ok(Connected { node: secret.id, reader, writer, medium, path: path(&local.to_string(), &remote), remote, dialed: true, ends, flows: None })
+    Ok(Connected { node: secret.id, reader, writer, medium, path: way, remote, dialed: true, ends, flows: None })
 }
 
 #[cfg(target_os = "linux")]

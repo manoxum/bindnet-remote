@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::advance;
 
-use super::{Link, Medium, Session, Set};
+use super::{Link, Medium, Rules, Session, Set};
 use crate::wire::conn::Secret;
 use crate::wire::frames::{AUDIO, KEY, MOTION, PING, PONG};
 use crate::wire::pacts::Pact;
@@ -31,7 +31,8 @@ async fn a_quiet_link_loses_its_turn_and_files_leave_the_control_medium() {
     advance(Duration::from_millis(600)).await;
     other.touch();
     assert!(Arc::ptr_eq(&set.of(Session::Control).unwrap(), &other), "o canal calado perde a vez");
-    assert!(control.alive(), "mas não se fecha logo");
+    // O movimento que ficou por enviar já foi pelo outro: aqui só podia chegar atrasado.
+    assert!(!control.alive());
 }
 
 #[tokio::test(start_paused = true)]
@@ -54,6 +55,7 @@ async fn services_give_way_to_sound_on_its_own() {
     let set = Set::new(true);
     let direct = Link::new(Medium { kind: "p2p", name: "Internet direta".into() }, "p2p".into(), "p".into(), true);
     set.add(direct.clone());
+    set.respect(Rules::ALL);
     assert_eq!(set.taken_or_playing(), None, "parado, os serviços podem usar tudo");
     direct.send_media(AUDIO, vec![0; 100], 1 << 20);
     // Sem imagem nem gestos, só os serviços reparam no som.
@@ -111,7 +113,7 @@ async fn bluetooth_is_quiet_while_the_network_answers() {
     let network = link("rede");
     assert!(set.add(radio.clone()) && set.add(network.clone()));
     answer(&network, Duration::from_millis(1)).await;
-    let asks = || std::iter::from_fn(|| radio.queue.urgent_now()).filter(|(kind, _)| *kind == PING).count();
+    let asks = || std::iter::from_fn(|| radio.queue.between(1 << 20, false)).filter(|(kind, _)| *kind == PING).count();
     let pact = Pact::of(&Secret { id: [77; 16], key: [1; 32], issuer: true });
     // Um celular antigo fecharia o canal ao fim de cinco segundos sem o ouvir: continua a medir-se.
     set.tend();

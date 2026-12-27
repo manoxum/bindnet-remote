@@ -22,9 +22,8 @@ impl Hub {
         let Some(new) = self.join_lane(new).and_then(|new| self.deck.join(new, &self.introduction())) else { return };
         let Some(peer) = self.peers.values_mut().find(|peer| peer.node.secret().is_some_and(|secret| secret.id == new.node)) else { return };
         let link = Link::new(new.medium, new.path, new.remote, new.dialed);
-        if !peer.links.add(link.clone()) {
-            return;
-        }
+        link.spoke_old(!new.reader.renews());
+        let true = peer.links.add(link.clone()) else { return };
         link.through_hotspot(link.medium.kind == "network" && interfaces::hotspot(&link.path, &link.remote));
         let greeting = greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready);
         link.send(HELLO, encode(&greeting));
@@ -75,7 +74,7 @@ impl Hub {
         self.arrange();
     }
 
-    /// Ficou sem ligação, ou o acordo acabou: nada pode ficar premido nem à vista.
+    /// Ficou sem ligação ou sem acordo: nada pode ficar premido nem à vista.
     pub fn lose(&mut self, node: &str) {
         let Some(peer) = self.peers.get_mut(node) else { return };
         if peer.by_adb().is_none() {

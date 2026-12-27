@@ -119,10 +119,7 @@ async fn accept_now<T>(
     mac(&secret.key, "client", &[&request[..SIGNED]]).verify_slice(&request[SIGNED..]).ok().context("pedido sem acordo de controle válido")?;
     ensure!(request[6] != secret.issuer as u8, "pedido refletido");
     let pact = Pact::of(&secret);
-    ensure!(claim.version == NEW || !pact.refuses_old(), "este nó já falou a versão 2 do aperto de mão: a 1 já não serve");
-    if claim.version == NEW {
-        pact.heard(NEW);
-    }
+    ensure!(pact.admits(claim.version), "este nó já falou a versão 2 do aperto de mão: a 1 já não serve");
     let fitting = fits(claim)?;
     let public: [u8; 32] = request[23..SIGNED].try_into().unwrap();
     let private = ephemeral()?;
@@ -144,3 +141,5 @@ pub async fn confirmed(mut reader: Reader) -> Result<Reader> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vector;

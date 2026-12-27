@@ -26,8 +26,7 @@ impl Hub {
         InUse { peers, driving: self.pilot.driving() }
     }
 
-    /// Conta logo que uma sessão começa ou acaba, sem esperar pela volta do segundo: as pastas
-    /// partilhadas afastam-se do controle com isto. Enquanto nada muda não se conta nada.
+    /// Conta logo que uma sessão começa ou acaba: as pastas partilhadas afastam-se do controle com isto.
     pub(super) fn tell_changes(&mut self, before: InUse) {
         if self.in_use() != before {
             self.tell(false);
@@ -113,6 +112,8 @@ fn status_of(peer: &Peer, driving: bool, speaking: bool) -> NodeStatus {
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);
     let problem = if refused {
         "O outro computador ainda não deu a permissão do sistema para ser controlado."
+    } else if !peer.connected() && peer.is_back_to_old() {
+        "O outro nó voltou a uma versão antiga do Bindnet, que já não se aceita neste emparelhamento. Atualize-o, ou emparelhe de novo."
     } else if peer.greeting.is_some() && peer.links.links().is_empty() && direct.is_some_and(|direct| direct.state == "connecting") {
         "A abrir a internet direta entre os dois nós."
     } else if peer.greeting.is_some() && peer.links.links().is_empty() {

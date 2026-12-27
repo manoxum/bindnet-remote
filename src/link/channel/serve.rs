@@ -41,7 +41,10 @@ impl Link {
         self.meter.received(data.len());
         match kind {
             PING => self.queue.control(PONG, data),
-            PONG => self.health.measure(&data, self.label()),
+            PONG => {
+                self.queue.confirm(&data);
+                self.health.measure(&data, self.label());
+            }
             _ => receive(kind, data),
         }
     }
@@ -80,8 +83,9 @@ impl Link {
         matches!(timeout(self.health.dead(), writer.write_with(kind, data, |bytes| self.meter.sent(bytes))).await, Ok(Ok(())))
     }
 
+    /// Mede o canal até ele se dar por caído.
     pub async fn ping(&self) {
-        loop {
+        while !self.health.lost() {
             self.ask();
             self.health.rest().await;
         }
