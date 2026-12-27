@@ -47,7 +47,10 @@ pub async fn serve(tunnel: Arc<Tunnel>, id: u32, target: Target, mut arriving: U
         None => Vec::new(),
     };
     match timeout(CONNECT, TcpStream::connect(target.address)).await {
-        Ok(Ok(mut stream)) if stream.write_all(&first).await.is_ok() => {
+        Ok(Ok(mut stream)) => {
+            if stream.write_all(&first).await.is_err() {
+                return tunnel.reset(id);
+            }
             tunnel.consumed(id, first.len());
             carry(tunnel, id, stream, arriving).await
         }
