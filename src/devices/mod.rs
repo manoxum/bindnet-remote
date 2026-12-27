@@ -4,6 +4,8 @@ mod camera;
 mod feed;
 #[cfg(target_os = "linux")]
 mod microphone;
+#[cfg(target_os = "linux")]
+mod reserve;
 pub mod support;
 #[cfg(all(test, target_os = "linux"))]
 mod tests;
