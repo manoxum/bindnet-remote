@@ -25,6 +25,9 @@ pub struct Greeting {
     /// Um celular que mostra o próprio ecrã sem cabo.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub shares_screen: bool,
+    /// O que falta num celular para se deixar controlar («accessibility», «switch»).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lacks: String,
     /// Um celular com o app à vista, que tem onde mostrar imagem; as versões antigas dizem-no só
     /// pela largura.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -142,9 +142,8 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         display_media: peer.node.rules().display.names(),
         speaker: peer.node.uses_mine(),
         udp: true,
-        shares_screen: false,
-        watching: None,
         can: Abilities::MINE,
         cursors: true,
+        ..Greeting::default()
     }
 }

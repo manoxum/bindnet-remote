@@ -1,5 +1,5 @@
 use super::{Event, Hub};
-use crate::phone::Phone;
+use crate::phone::{Phone, lacks};
 
 impl Hub {
     /// Liga cada celular emparelhado ao seu aparelho adb. Com um só de cada, não é preciso
@@ -35,4 +35,11 @@ impl Hub {
         // Sem o cabo, a janela aberta continua pelo app.
         changed.iter().for_each(|node| self.view_again(node));
     }
+}
+
+/// O que impede de controlar daqui um celular a que se chega, pelos serviços (`served`) ou pelo
+/// controle. Pelo cabo não faltam as autorizações do app.
+pub(super) fn lacks_of(peer: &super::Peer, served: bool) -> Option<&'static str> {
+    let mine = peer.node.mobile && peer.node.is_mine_to_control() && peer.reachable().is_none();
+    (mine && (served || peer.connected())).then(|| lacks::text(peer.greeting.as_ref())).flatten()
 }

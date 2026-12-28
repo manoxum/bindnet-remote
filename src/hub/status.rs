@@ -1,5 +1,4 @@
-use std::sync::Arc;
-use std::time::Duration;
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use tokio::time::Instant;
 
@@ -38,6 +37,11 @@ impl Hub {
     pub fn tell(&mut self, always: bool) {
         let target = self.pilot.target();
         let problems = [&self.problems.network, &self.problems.capture, &self.problems.host];
+        let services: BTreeMap<_, _> = self.lanes.values().map(Lane::describe).collect();
+        let node = |(id, peer): (&String, &Peer)| {
+            let served = services.get(id).is_some_and(|links| !links.is_empty());
+            (id.clone(), status_of(peer, &self.room, target.as_ref() == Some(id), self.speaks_to(id), served))
+        };
         let status = Status {
             host: self.name.clone(),
             os: std::env::consts::OS,
@@ -46,8 +50,8 @@ impl Hub {
             problem: problems.into_iter().filter(|text| !text.is_empty()).cloned().collect::<Vec<_>>().join(" "),
             adb_devices: self.devices.clone(),
             screens: self.monitors.clone(),
-            nodes: self.peers.iter().map(|(id, peer)| (id.clone(), status_of(peer, &self.room, target.as_ref() == Some(id), self.speaks_to(id)))).collect(),
-            services: self.lanes.values().map(Lane::describe).collect(),
+            nodes: self.peers.iter().map(node).collect(),
+            services,
             cables: interfaces::cables(),
             bridges: interfaces::bridges(),
             outputs: self.sound.outputs().to_vec(),
@@ -86,7 +90,7 @@ pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
     }
 }
 
-fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool) -> NodeStatus {
+fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bool) -> NodeStatus {
     let (control, bulk) = (peer.links.of(Session::Control), peer.links.bulk());
     let display = peer.links.of(Session::Display).filter(|_| peer.is_projecting());
     let mut links: Vec<LinkStatus> = usage::steady(peer.links.links())
@@ -110,7 +114,9 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool) -> NodeSta
     }
     let (width, height) = size.unwrap_or_default();
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);
-    let problem = if refused {
+    let problem = if let Some(text) = super::phones::lacks_of(peer, served) {
+        text
+    } else if refused {
         "O outro computador ainda não deu a permissão do sistema para ser controlado."
     } else if !peer.connected() && peer.is_back_to_old() {
         "O outro nó voltou a uma versão antiga do Bindnet, que já não se aceita neste emparelhamento. Atualize-o, ou emparelhe de novo."

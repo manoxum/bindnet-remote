@@ -3,6 +3,7 @@ pub mod adb;
 mod gain;
 mod hid;
 mod keyboard;
+pub mod lacks;
 mod maps;
 
 pub use adb::Device;
