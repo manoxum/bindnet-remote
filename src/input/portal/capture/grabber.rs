@@ -3,11 +3,12 @@ use std::num::NonZeroU32;
 
 use anyhow::Result;
 use ashpd::desktop::Session;
-use ashpd::desktop::input_capture::{Activated, ActivatedBarrier, Barrier, InputCapture, ReleaseOptions, Zones};
+use ashpd::desktop::input_capture::{Activated, ActivatedBarrier, Barrier, InputCapture, ReleaseOptions};
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::super::super::{Area, Input};
+use super::super::super::Input;
 use super::super::layout::jumps::{self, Jump};
+use super::barriers::{self, Target};
 use crate::input::edge::borders::Borders;
 use crate::wire::frames::Side;
 
@@ -36,19 +37,14 @@ impl<'a> Grabber<'a> {
     /// Põe barreiras nas bordas exteriores; as que ficam entre dois ecrãs são recusadas pelo sistema.
     pub async fn arrange(&mut self, edges: &Borders, inputs: &UnboundedSender<Input>) -> Result<()> {
         let zones = self.portal.zones(&self.session, Default::default()).await?.response()?;
-        if let Some(area) = Area::around(zones.regions().iter().map(|zone| Area {
-            x: zone.x_offset() as f64,
-            y: zone.y_offset() as f64,
-            width: zone.width() as f64,
-            height: zone.height() as f64,
-        })) {
+        let real: Vec<_> = zones.regions().iter().map(|zone| barriers::region((zone.width(), zone.height(), zone.x_offset(), zone.y_offset()))).collect();
+        if let Some(area) = barriers::around(&real) {
             let _ = inputs.send(Input::Screen(area));
         }
         self.portal.disable(&self.session, Default::default()).await?;
-        let real: Vec<_> = zones.regions().iter().map(|zone| (zone.x_offset(), zone.y_offset(), zone.width() as i32, zone.height() as i32)).collect();
-        // Um salto de um monitor que já não está ali não se arma.
-        self.jumps = jumps::watch().borrow().values().flatten().filter(|jump| real.contains(&jump.from) && real.contains(&jump.to)).copied().collect();
-        let barriers = barriers(&zones, edges, &self.jumps);
+        self.jumps = barriers::current(&real, jumps::watch().borrow().values().flatten());
+        let barriers: Vec<Barrier> =
+            barriers::barriers(&real, edges, &self.jumps).into_iter().map(|(target, line)| Barrier::new(number(target), line)).collect();
         let armed = self.portal.set_pointer_barriers(&self.session, &barriers, zones.zone_set(), Default::default()).await?.response()?;
         if !self.jumps.is_empty() {
             eprintln!("salto do ponteiro para o monitor extra: {:?}; barreiras recusadas: {:?}", self.jumps, armed.failed_barriers());
@@ -98,29 +94,11 @@ impl<'a> Grabber<'a> {
     }
 }
 
-/// A linha da borda `side` de um ecrã, como o sistema a quer.
-fn line((x, y, w, h): (i32, i32, i32, i32), side: Side) -> (i32, i32, i32, i32) {
-    match side {
-        Side::Left => (x, y, x, y + h - 1),
-        Side::Right => (x + w, y, x + w, y + h - 1),
-        Side::Top => (x, y, x + w - 1, y),
-        Side::Bottom => (x, y + h, x + w - 1, y + h),
-    }
-}
-
-/// Nas bordas dos nós, o resto da divisão do número por 4 diz a borda. Numa borda com salto
-/// vale o salto.
-fn barriers(zones: &Zones, edges: &Borders, jumps: &[Jump]) -> Vec<Barrier> {
-    let number = |id: u32| NonZeroU32::new(id).expect("nunca é zero");
-    let mut found: Vec<Barrier> = jumps.iter().enumerate().map(|(n, jump)| Barrier::new(number(JUMPS + n as u32), line(jump.from, jump.side))).collect();
-    for (n, zone) in zones.regions().iter().enumerate() {
-        let rect = (zone.x_offset(), zone.y_offset(), zone.width() as i32, zone.height() as i32);
-        let middle = (f64::from(rect.0) + f64::from(rect.2) / 2.0, f64::from(rect.1) + f64::from(rect.3) / 2.0);
-        for side in edges.at(middle.0, middle.1) {
-            if !jumps.iter().any(|jump| jump.from == rect && jump.side == side) {
-                found.push(Barrier::new(number((n as u32 + 1) * 4 + side as u32), line(rect, side)));
-            }
-        }
-    }
-    found
+/// Nas bordas dos nós, o resto da divisão do número por 4 diz a borda.
+fn number(target: Target) -> NonZeroU32 {
+    let id = match target {
+        Target::Jump(n) => JUMPS + n as u32,
+        Target::Node { zone, side } => (zone as u32 + 1) * 4 + side as u32,
+    };
+    NonZeroU32::new(id).expect("nunca é zero")
 }

@@ -1,0 +1,107 @@
+//! As barreiras da captura direta. O Mutter numera-as; guarda-se o que cada número quer dizer.
+use std::collections::HashMap;
+
+use anyhow::Result;
+use tokio::sync::mpsc::UnboundedSender;
+use zbus::Proxy;
+use zbus::zvariant::Value;
+
+use super::super::super::Input;
+use super::super::capture::barriers::{self, Target};
+use super::super::layout::jumps::{self, Jump};
+use crate::input::edge::borders::Borders;
+
+pub struct Grabber {
+    pub session: Proxy<'static>,
+    /// Número da ativação em curso.
+    active: Option<u32>,
+    suspended: bool,
+    armed: Vec<(u32, Target)>,
+    jumps: Vec<Jump>,
+}
+
+impl Grabber {
+    pub fn new(session: Proxy<'static>) -> Grabber {
+        Grabber { session, active: None, suspended: false, armed: vec![], jumps: vec![] }
+    }
+
+    /// Volta a pôr as barreiras; o Mutter só as aceita com a captura desligada.
+    pub async fn arrange(&mut self, edges: &Borders, inputs: &UnboundedSender<Input>) -> Result<()> {
+        self.disable().await;
+        self.session.call::<_, _, ()>("ClearBarriers", &()).await?;
+        self.armed.clear();
+        let (serial, zones): (u32, Vec<(u32, u32, i32, i32)>) = self.session.call("GetZones", &()).await?;
+        let real: Vec<_> = zones.into_iter().map(barriers::region).collect();
+        if let Some(area) = barriers::around(&real) {
+            let _ = inputs.send(Input::Screen(area));
+        }
+        self.jumps = barriers::current(&real, jumps::watch().borrow().values().flatten());
+        for (target, line) in barriers::barriers(&real, edges, &self.jumps) {
+            // Entre dois ecrãs o sistema recusa; as outras ficam.
+            if let Ok(id) = self.session.call::<_, _, u32>("AddBarrier", &(serial, line)).await {
+                self.armed.push((id, target));
+            }
+        }
+        self.enable(edges).await
+    }
+
+    async fn enable(&self, edges: &Borders) -> Result<()> {
+        if !self.suspended && (!edges.is_empty() || !self.jumps.is_empty()) {
+            self.session.call::<_, _, ()>("Enable", &()).await?;
+        }
+        Ok(())
+    }
+
+    /// Já desligada, o Mutter responde com um erro que não interessa.
+    async fn disable(&self) {
+        let _ = self.session.call::<_, _, ()>("Disable", &()).await;
+    }
+
+    pub async fn activated(&mut self, (barrier, activation, (x, y)): (u32, u32, (f64, f64)), inputs: &UnboundedSender<Input>) -> Result<()> {
+        self.active = Some(activation);
+        match self.armed.iter().find(|(id, _)| *id == barrier).map(|(_, target)| *target) {
+            Some(Target::Node { side, .. }) => drop(inputs.send(Input::Activated { side, x, y })),
+            // Larga-se logo, com o ponteiro já do outro lado.
+            Some(Target::Jump(n)) => {
+                let at = self.jumps.get(n).map(|jump| jump.arrival(x, y));
+                self.release(at).await?;
+            }
+            // Uma barreira que já não conhecemos não pode ficar com o rato preso.
+            None => self.release(None).await?,
+        }
+        Ok(())
+    }
+
+    /// O sistema acabou esta captura por sua conta?
+    pub fn deactivated(&mut self, activation: u32) -> bool {
+        let ours = self.active == Some(activation);
+        if ours {
+            self.active = None;
+        }
+        ours
+    }
+
+    pub async fn release(&mut self, at: Option<(f64, f64)>) -> Result<()> {
+        if self.active.take().is_some() {
+            let options: HashMap<&str, Value> = at.map(|at| ("cursor_position", Value::from(at))).into_iter().collect();
+            // Pode o sistema tê-la acabado entretanto; não é motivo para recomeçar.
+            if let Err(problem) = self.session.call::<_, _, ()>("Release", &(options,)).await {
+                eprintln!("o sistema já tinha largado o rato: {problem}");
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn suspend(&mut self, on: bool, edges: &Borders) -> Result<()> {
+        if self.suspended == on {
+            return Ok(());
+        }
+        self.suspended = on;
+        if on {
+            self.disable().await;
+            Ok(())
+        } else {
+            self.enable(edges).await
+        }
+    }
+}

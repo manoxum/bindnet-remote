@@ -3,10 +3,12 @@
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, ensure};
-use ashpd::desktop::remote_desktop::{DeviceType, RemoteDesktop, SelectDevicesOptions};
+use anyhow::{Context, Result, ensure};
+use ashpd::desktop::remote_desktop::{Axis, DeviceType, KeyState, RemoteDesktop, SelectDevicesOptions};
 use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
 use ashpd::desktop::{PersistMode, Session};
+
+use crate::input::Keep;
 
 /// Ecrã partilhado: nó do PipeWire e tamanho em píxeis lógicos.
 #[derive(Clone, Copy, Debug)]
@@ -14,6 +16,30 @@ pub struct Shared {
     pub node: u32,
     pub width: f64,
     pub height: f64,
+}
+
+/// O que se pede à sessão, venha ela de onde vier. Botões e teclas em códigos evdev.
+#[derive(Clone, Copy, Debug)]
+pub enum Gesture {
+    Motion(f64, f64),
+    Button(i32, bool),
+    Key(i32, bool),
+    Keysym(i32, bool),
+    /// Passos de roda: eixo 0 vertical, 1 horizontal.
+    Steps(i32, i32),
+    /// Deslocamento contínuo.
+    Scroll(f64, f64),
+    /// Posição no ecrã partilhado, em píxeis lógicos.
+    Point(f64, f64),
+}
+
+/// Onde o `pipewiresrc` vai buscar o nó: pela ligação do portal (descritor 3) ou pela da pessoa.
+pub fn pipewire_path(remote: &Keep, node: u32) -> String {
+    format!("{}path={node}", if remote.is_some() { "fd=3 " } else { "" })
+}
+
+fn state(down: bool) -> KeyState {
+    if down { KeyState::Pressed } else { KeyState::Released }
 }
 
 pub struct Desktop {
@@ -60,8 +86,40 @@ impl Desktop {
         Ok(Desktop { portal, session, shared })
     }
 
+    pub async fn send(&self, gesture: Gesture) -> Result<()> {
+        let (portal, session) = (&self.portal, &self.session);
+        match gesture {
+            Gesture::Motion(dx, dy) => portal.notify_pointer_motion(session, dx, dy, Default::default()).await?,
+            Gesture::Button(code, down) => portal.notify_pointer_button(session, code, state(down), Default::default()).await?,
+            Gesture::Key(code, down) => portal.notify_keyboard_keycode(session, code, state(down), Default::default()).await?,
+            Gesture::Keysym(symbol, down) => portal.notify_keyboard_keysym(session, symbol, state(down), Default::default()).await?,
+            Gesture::Steps(axis, steps) => {
+                let axis = if axis == 0 { Axis::Vertical } else { Axis::Horizontal };
+                portal.notify_pointer_axis_discrete(session, axis, steps, Default::default()).await?;
+            }
+            Gesture::Scroll(dx, dy) => portal.notify_pointer_axis(session, dx, dy, Default::default()).await?,
+            Gesture::Point(x, y) => {
+                let shared = self.shared.context("a partilha do ecrã não foi autorizada")?;
+                portal.notify_pointer_motion_absolute(session, shared.node, x, y, Default::default()).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Ligação ao PipeWire que só vê o ecrã partilhado.
     pub async fn pipewire(&self) -> Result<OwnedFd> {
         Ok(Screencast::new().await?.open_pipe_wire_remote(&self.session, Default::default()).await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_portal_connection_uses_a_descriptor() {
+        assert_eq!(pipewire_path(&None, 42), "path=42");
+        let socket = std::os::unix::net::UnixStream::pair().unwrap().0;
+        assert_eq!(pipewire_path(&Some(socket.into()), 42), "fd=3 path=42");
     }
 }

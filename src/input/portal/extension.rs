@@ -5,20 +5,20 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
-use ashpd::desktop::{PersistMode, Session};
 use tokio::sync::Mutex;
 use tokio::time::sleep;
 
 use super::feed::{CLOSED, Feed, arrange};
 use super::layout;
 use super::mirror::convert;
-use crate::input::Source;
+use super::mutter::{self, route};
+use super::session::pipewire_path;
+use super::virtual_source::VirtualSource;
 use crate::input::span::Wanted;
+use crate::input::{Keep, Source};
 
 pub struct Extension {
-    portal: Screencast,
-    session: Option<Session<Screencast>>,
+    origin: Option<VirtualSource>,
     node: u32,
     state: Mutex<State>,
 }
@@ -35,25 +35,20 @@ impl Extension {
         // O anterior pode ainda estar a fechar, ou ir começar agora.
         sleep(CLOSED).await;
         drop(layout::turn().await);
-        let portal = Screencast::new().await?;
-        let session = portal.create_session(Default::default()).await?;
-        // Guardado desde já: se o resto falhar, a sessão fecha-se ao ser largada.
-        let mut extension = Extension { portal, session: Some(session), node: 0, state: Mutex::default() };
-        let saved = dir.join("remote-extension.token");
-        let token = std::fs::read_to_string(&saved).ok();
-        let session = extension.session.as_ref().context("sem sessão")?;
-        let sources = SelectSourcesOptions::default()
-            .set_sources(ashpd::enumflags2::BitFlags::from(SourceType::Virtual))
-            .set_cursor_mode(CursorMode::Embedded)
-            .set_persist_mode(PersistMode::ExplicitlyRevoked)
-            .set_restore_token(token.as_deref())
-            .set_multiple(false);
-        extension.portal.select_sources(session, sources).await?.response().context("o sistema não aceita monitores virtuais")?;
-        let granted = extension.portal.start(session, None, Default::default()).await?.response().context("o monitor extra não foi autorizado")?;
-        if let Some(token) = granted.restore_token() {
-            crate::files::write_private(&saved, token.as_bytes())?;
+        if route::direct() {
+            match Extension::negotiate(dir, VirtualSource::direct().await).await {
+                Ok(extension) => return Ok(extension),
+                Err(problem) if mutter::inhibited(&problem) => return Err(problem),
+                Err(problem) => route::failed("o monitor extra", &problem),
+            }
         }
-        extension.node = granted.streams().first().context("o sistema não criou o monitor extra")?.pipe_wire_node_id();
+        Extension::negotiate(dir, VirtualSource::portal().await).await
+    }
+
+    async fn negotiate(dir: &Path, origin: Result<VirtualSource>) -> Result<Extension> {
+        // Guardado desde já: se o resto falhar, a sessão fecha-se ao ser largada.
+        let mut extension = Extension { origin: Some(origin?), node: 0, state: Mutex::default() };
+        extension.node = extension.origin.as_mut().context("sem sessão")?.start(dir).await?;
         Ok(extension)
     }
 
@@ -93,31 +88,33 @@ impl Extension {
                 }
             }
         }
-        let (path, keep) = match state.feed.as_ref() {
-            Some(feed) => (format!("path={}", feed.mirror.node), None),
-            None => (format!("fd=3 path={}", self.node), Some(self.remote().await?)),
+        let (path, keep, mirrored) = match state.feed.as_ref() {
+            Some(feed) => (format!("path={}", feed.mirror.node), None, true),
+            None => {
+                let keep = self.remote().await?;
+                (pipewire_path(&keep, self.node), keep, false)
+            }
         };
         let size = format!("width={width},height={height}");
-        let element = format!("pipewiresrc {path} do-timestamp=true keepalive-time=500 ! {}", convert(&size, keep.is_none()).await);
+        let element = format!("pipewiresrc {path} do-timestamp=true keepalive-time=500 ! {}", convert(&size, mirrored).await);
         Ok(Source { element, width: width.into(), height: height.into(), keep })
     }
 
-    async fn remote(&self) -> Result<std::os::fd::OwnedFd> {
-        let session = self.session.as_ref().context("o monitor extra foi fechado")?;
-        Ok(self.portal.open_pipe_wire_remote(session, Default::default()).await?)
+    async fn remote(&self) -> Result<Keep> {
+        self.origin.as_ref().context("o monitor extra foi fechado")?.remote().await
     }
 }
 
 impl Drop for Extension {
     fn drop(&mut self) {
-        let (session, feed) = (self.session.take(), self.state.get_mut().feed.take());
+        let (origin, feed) = (self.origin.take(), self.state.get_mut().feed.take());
         tokio::spawn(async move {
             let _turn = layout::turn().await;
             if let Some(feed) = feed {
                 feed.close().await;
             }
-            if let Some(session) = session {
-                let _ = session.close().await;
+            if let Some(origin) = origin {
+                origin.close().await;
             }
             sleep(CLOSED).await;
         });

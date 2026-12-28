@@ -1,5 +1,4 @@
 //! O que mantém o monitor virtual: quem o lê (sem isso desaparece) e a captura da sua imagem.
-use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -8,6 +7,8 @@ use tokio::time::sleep;
 
 use super::layout;
 use super::mirror::{self, Mirror};
+use super::session::pipewire_path;
+use crate::input::Keep;
 use crate::input::span::Wanted;
 use crate::screen;
 
@@ -26,12 +27,12 @@ pub struct Feed {
 impl Feed {
     /// O monitor virtual só existe quando alguém o lê, e a sua própria captura não entrega
     /// imagem quando só o ponteiro se mexe: por isso capta-se também como um monitor normal.
-    pub async fn open(node: u32, remote: OwnedFd, (width, height): (u32, u32), wanted: &Wanted) -> Result<Feed> {
+    pub async fn open(node: u32, remote: Keep, (width, height): (u32, u32), wanted: &Wanted) -> Result<Feed> {
         let before = mirror::virtual_monitors().await?;
         // Antes de o criar: a partir daqui há um monitor deste programa que ainda não saiu.
         layout::claim().await;
-        let line = format!("pipewiresrc fd=3 path={} ! video/x-raw,width={width},height={height} ! fakesink sync=false", node);
-        let keeper = screen::launch(&line, Some(remote))?;
+        let line = format!("pipewiresrc {} ! video/x-raw,width={width},height={height} ! fakesink sync=false", pipewire_path(&remote, node));
+        let keeper = screen::launch(&line, remote)?;
         for attempt in 0..40 {
             sleep(Duration::from_millis(100)).await;
             let now = mirror::virtual_monitors().await?;
