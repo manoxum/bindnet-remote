@@ -82,6 +82,8 @@ impl Hub {
         }
         (peer.entered, peer.last_gesture, peer.showing) = (false, None, None);
         (peer.offered, peer.lost, peer.awaiting_pin) = (false, true, false);
+        // Um monitor pedido com o outro fora de vista nao segue depois da queda sem o PIN.
+        peer.unsent = false;
         peer.links.watch(false);
         // O gateway que os apresenta pode continuar: ele não se volta a apresentar por ali.
         if peer.links.forget() {
