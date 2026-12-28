@@ -41,7 +41,9 @@ pub fn notice() -> &'static str {
 
 fn said(stuck: bool) -> &'static str {
     match stuck {
-        true => "Os ecrãs não mudam de sítio: um monitor extra já saiu nesta sessão do GNOME. Termine a sessão do GNOME e volte a entrar; a passagem do rato já segue a grelha.",
+        true => {
+            "Os ecrãs não mudam de sítio: um monitor extra já saiu nesta sessão do GNOME. Termine a sessão do GNOME e volte a entrar; a passagem do rato já segue a grelha."
+        }
         false => "",
     }
 }

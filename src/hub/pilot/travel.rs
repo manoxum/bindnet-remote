@@ -62,6 +62,7 @@ impl Pilot {
                 peer.drive(LEAVE, vec![]);
                 self.held.release();
                 self.away = None;
+                self.tell_suspended();
                 self.announce();
             }
             Input::Motion(..) | Input::Activated { .. } | Input::Screen(_) | Input::Problem(_) => {}

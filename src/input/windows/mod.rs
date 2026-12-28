@@ -1,8 +1,11 @@
 //! Windows: ganchos de baixo nível para capturar e SendInput para injetar. Não pede
 //! permissões, mas as janelas abertas como administrador não aceitam gestos deste programa.
 mod capture;
+mod cursor;
+mod events;
 mod host;
 mod monitors;
+mod theme;
 
 pub use capture::capture;
 pub use host::Host;

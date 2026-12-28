@@ -88,6 +88,9 @@ impl Hub {
             return;
         }
         // Mudar de canal não é um gesto.
+        if kind == ENTER {
+            self.pilot.yield_to(peer);
+        }
         if kind != HELD {
             peer.last_gesture = Some(now);
             peer.links.used();

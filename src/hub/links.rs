@@ -128,7 +128,7 @@ impl Hub {
             peer.last_gesture = None;
         }
         self.leave_room(node);
-        self.pilot.suspend(self.peers.values().any(Peer::is_controlling_me));
+        self.pilot.suspend(self.peers.values().any(Peer::is_steering_me));
     }
 }
 

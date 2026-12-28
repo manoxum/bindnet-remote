@@ -223,6 +223,12 @@ impl Peer {
         self.entered || !self.held.is_empty() || self.last_gesture.is_some_and(|at| at.elapsed() < STILL_CONTROLLING)
     }
 
+    /// Está a mexer agora: só então a captura daqui se cala, para os gestos dele não saírem
+    /// pelas bordas. O ponteiro que deixou cá parado não prende quem está sentado.
+    pub fn is_steering_me(&self) -> bool {
+        !self.held.is_empty() || self.last_gesture.is_some_and(|at| at.elapsed() < STILL_CONTROLLING)
+    }
+
     /// Vê o ecrã principal deste computador.
     pub fn is_watching_me(&self) -> bool {
         self.showing.is_some() && !self.monitor

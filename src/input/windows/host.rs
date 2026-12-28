@@ -1,12 +1,15 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
 
+use super::cursor::Cursor;
+use super::events::{button, key, mouse, send};
+use super::theme::{self, Theme};
 use super::{desktop, monitors};
 use crate::input::edge::Area;
 use crate::input::held::Held;
@@ -18,13 +21,16 @@ pub struct Host {
     rest: Mutex<(f64, f64)>,
     /// O que está premido, para largar tudo ao sair.
     held: Mutex<Held>,
+    cursor: Cursor,
+    theme: Theme,
 }
 
 impl Host {
     pub fn new(_: PathBuf) -> Host {
         // Sem isto as posições vinham na escala de cada ecrã.
         unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-        Host { rest: Mutex::default(), held: Mutex::default() }
+        theme::reload();
+        Host { rest: Mutex::default(), held: Mutex::default(), cursor: Cursor::default(), theme: Theme::default() }
     }
 
     pub fn allowed(&self, _: bool) -> bool {
@@ -35,7 +41,16 @@ impl Host {
         Ok(())
     }
 
-    pub fn close(&self) {}
+    /// Já não há quem controle.
+    pub fn close(&self) {
+        self.theme.take_off();
+        self.cursor.restore();
+    }
+
+    /// Ninguém está cá dentro: a seta volta a ser a da pessoa.
+    pub fn left(&self) {
+        self.theme.take_off();
+    }
 
     pub async fn extension(&self, _: &str, _: crate::input::span::Wanted) -> anyhow::Result<std::sync::Arc<crate::input::Extension>> {
         crate::input::Extension::open(std::path::Path::new("")).await.map(std::sync::Arc::new)
@@ -58,6 +73,10 @@ impl Host {
     }
 
     fn perform(&self, act: Act) -> Result<()> {
+        if let Act::Motion(..) | Act::Point(..) | Act::Enter(..) | Act::EnterScreen(..) = act {
+            self.cursor.show();
+            self.theme.wear();
+        }
         match act {
             Act::Motion(dx, dy) => {
                 let mut at = POINT { x: 0, y: 0 };
@@ -99,6 +118,8 @@ impl Drop for Host {
         for act in held {
             let _ = self.perform(act);
         }
+        self.theme.take_off();
+        self.cursor.restore();
     }
 }
 
@@ -116,32 +137,4 @@ fn place(x: f64, y: f64) -> Result<()> {
     let area = desktop();
     let scale = |at: f64, start: f64, size: f64| (((at - start).clamp(0.0, size - 1.0) * 65536.0 + 32768.0) / size) as i32;
     send(&[mouse(scale(x, area.x, area.width), scale(y, area.y, area.height), 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)])
-}
-
-fn button(code: u16, down: bool) -> INPUT {
-    let (flag, data) = match (code, down) {
-        (272, true) => (MOUSEEVENTF_LEFTDOWN, 0),
-        (272, false) => (MOUSEEVENTF_LEFTUP, 0),
-        (273, true) => (MOUSEEVENTF_RIGHTDOWN, 0),
-        (273, false) => (MOUSEEVENTF_RIGHTUP, 0),
-        (274, true) => (MOUSEEVENTF_MIDDLEDOWN, 0),
-        (274, false) => (MOUSEEVENTF_MIDDLEUP, 0),
-        (_, true) => (MOUSEEVENTF_XDOWN, i32::from(code != 275) + 1),
-        (_, false) => (MOUSEEVENTF_XUP, i32::from(code != 275) + 1),
-    };
-    mouse(0, 0, data, flag)
-}
-
-fn mouse(dx: i32, dy: i32, data: i32, flags: u32) -> INPUT {
-    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as _, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
-}
-
-fn key(scan: u16, flags: u32) -> INPUT {
-    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
-}
-
-fn send(inputs: &[INPUT]) -> Result<()> {
-    let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) };
-    ensure!(sent as usize == inputs.len(), "o Windows recusou (ecrã bloqueado ou janela de administrador)");
-    Ok(())
 }

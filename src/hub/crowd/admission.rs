@@ -11,6 +11,10 @@ impl Hub {
         }
         self.room.arbiter.leave(node);
         self.settle_room();
+        #[cfg(windows)]
+        if !self.peers.values().any(|peer| self.is_inside(peer)) {
+            self.host.left();
+        }
     }
 
     /// Está a ver ou a controlar este computador.

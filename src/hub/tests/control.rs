@@ -98,3 +98,25 @@ async fn the_agreement_decides_not_the_other_side() {
     settle().await;
     assert_eq!(b.did(), []);
 }
+
+#[tokio::test(start_paused = true)]
+async fn each_side_can_cross_even_if_the_other_left_its_pointer_here() {
+    let (mut a, mut b) = pair(("both", "both")).await;
+    b.change(|node| (node.enabled, node.side) = (true, "left".into()));
+    settle().await;
+    (a.grabbed(), b.grabbed());
+    b.input(Input::Activated { side: Side::Left, x: 0.0, y: 500.0 });
+    b.input(Input::Motion(-50.0, 0.0));
+    settle().await;
+    assert!(a.grabbed().contains(&Grab::Suspend(true)));
+    b.grabbed();
+    // O rato de `b` ficou pousado em `a`: passado o gesto, `a` volta a poder sair.
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    settle().await;
+    assert_eq!(a.grabbed(), [Grab::Suspend(false)]);
+    // Ao sair para `b`, o rato de `b` volta para casa: um não fica preso no outro.
+    a.did();
+    a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+    settle().await;
+    assert!(matches!(b.grabbed()[..], [Grab::Release(None), Grab::Suspend(true)]));
+}

@@ -47,7 +47,13 @@ impl Hub {
             os: std::env::consts::OS,
             width: self.size.0,
             height: self.size.1,
-            problem: problems.into_iter().map(String::as_str).chain([crate::input::layout_notice()]).filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" "),
+            problem: problems
+                .into_iter()
+                .map(String::as_str)
+                .chain([crate::input::layout_notice()])
+                .filter(|text| !text.is_empty())
+                .collect::<Vec<_>>()
+                .join(" "),
             adb_devices: self.devices.clone(),
             screens: self.monitors.clone(),
             nodes: self.peers.iter().map(node).collect(),

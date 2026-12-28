@@ -7,6 +7,8 @@ pub mod held;
 pub mod keys;
 #[cfg(any(target_os = "macos", test))]
 pub mod mac;
+#[cfg(any(windows, test))]
+mod pointer_art;
 mod presence;
 #[cfg(any(windows, target_os = "macos", test))]
 mod repeat;

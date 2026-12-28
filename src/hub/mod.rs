@@ -205,7 +205,7 @@ impl Hub {
         self.tend();
         self.greet();
         self.wish_host();
-        self.pilot.suspend(self.peers.values().any(Peer::is_controlling_me));
+        self.pilot.suspend(self.peers.values().any(Peer::is_steering_me));
         self.room.moved = true;
         self.settle_room();
         self.tell_room();

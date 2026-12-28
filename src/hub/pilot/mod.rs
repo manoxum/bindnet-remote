@@ -16,7 +16,7 @@ use crate::input::grid::Cell;
 use crate::input::held::Held;
 use crate::input::span::Span;
 use crate::phone::Gain;
-use crate::wire::frames::Side;
+use crate::wire::frames::{LEAVE, Side};
 
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
 
@@ -30,6 +30,8 @@ pub struct Pilot {
     /// Só mudaram as bordas mortas: esperam que o rato volte, porque refazer a captura larga-o.
     late: bool,
     suspended: bool,
+    /// O que a captura sabe: com o rato fora, só se lhe diz à volta, para não o largar a meio.
+    told: bool,
     held: Held,
     away: Option<Away>,
 }
@@ -48,7 +50,7 @@ struct Away {
 
 impl Pilot {
     pub fn new(grab: UnboundedSender<Grab>) -> Pilot {
-        Pilot { area: None, home: vec![], grab, edges: Borders::default(), late: false, suspended: false, held: Held::default(), away: None }
+        Pilot { area: None, home: vec![], grab, edges: Borders::default(), late: false, suspended: false, told: false, held: Held::default(), away: None }
     }
 
     pub fn driving(&self) -> bool {
@@ -87,9 +89,24 @@ impl Pilot {
     }
 
     pub fn suspend(&mut self, on: bool) {
-        if on != self.suspended {
-            self.suspended = on;
-            let _ = self.grab.send(Grab::Suspend(on));
+        self.suspended = on;
+        self.tell_suspended();
+    }
+
+    fn tell_suspended(&mut self) {
+        if self.away.is_none() && self.told != self.suspended {
+            self.told = self.suspended;
+            let _ = self.grab.send(Grab::Suspend(self.told));
+        }
+    }
+
+    /// O nó entrou aqui: se o rato daqui estava nele, volta. Um não fica preso no outro.
+    pub fn yield_to(&mut self, peer: &mut Peer) {
+        if self.away.as_ref().is_some_and(|away| away.node == peer.node.id) {
+            // Sem repor a posição: a entrada dele é que diz onde o ponteiro fica.
+            peer.drive(LEAVE, vec![]);
+            self.away = None;
+            self.release(None);
         }
     }
 
@@ -105,6 +122,7 @@ impl Pilot {
     fn release(&mut self, at: Option<(f64, f64)>) {
         self.held.release();
         let _ = self.grab.send(Grab::Release(at));
+        self.tell_suspended();
         self.announce();
     }
 }
