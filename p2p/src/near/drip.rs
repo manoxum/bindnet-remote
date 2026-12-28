@@ -12,6 +12,9 @@ const LOOK: Duration = Duration::from_millis(250);
 const SPARE: f64 = 1.2;
 /// A partir daqui já não se nota: vai de uma vez.
 const FREE: f64 = 8.0;
+/// O mais que uma imagem demora a sair, seja qual for o ritmo: menos do que o intervalo até à seguinte.
+/// O ritmo aprende-se do que saiu; com o ecrã quase parado era tão pouco que a seguinte ficava segundos presa.
+const LONGEST: Duration = Duration::from_millis(14);
 /// Menos do que um pacote só dava trabalho.
 const PIECE: usize = 1200;
 
@@ -41,6 +44,7 @@ impl Drip {
             (self.looked, self.poured) = (now, 0);
         }
         self.poured += size;
+        self.rate = self.rate.max(size as f64 / LONGEST.as_secs_f64());
     }
 
     fn adjust(&mut self, needed: f64, extra: Duration) {
@@ -104,5 +108,30 @@ mod tests {
             show(&mut drip, 20).await;
         }
         assert_eq!(drip.piece(), usize::MAX);
+    }
+
+    /// Quanto demora a sair uma imagem deste tamanho.
+    async fn leaves(drip: &mut Drip, size: usize) -> Duration {
+        let (start, mut left) = (Instant::now(), size);
+        while left > 0 {
+            let piece = drip.piece().min(left);
+            drip.turn(piece).await;
+            left -= piece;
+        }
+        start.elapsed()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_picture_after_a_quiet_screen_is_not_held_back() {
+        let mut drip = Drip::new();
+        show(&mut drip, 3).await;
+        // Quase nada a mexer, num Wi-Fi que oscila: saíam poucos bytes, e o ritmo descia com eles.
+        for _ in 0..40 {
+            drip.picture(1_500, Duration::from_millis(12));
+            advance(Duration::from_millis(250)).await;
+        }
+        drip.picture(30_000, Duration::from_millis(12));
+        let took = leaves(&mut drip, 30_000).await;
+        assert!(took < Duration::from_millis(17), "{took:?}");
     }
 }
