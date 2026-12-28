@@ -1,8 +1,8 @@
-use super::{Hub, peer::Peer, peer::Task};
+use super::{Hub, peer::Peer, peer::Task, phones::again};
 use crate::ipc::Node;
 use crate::phone::adb;
 use crate::screen::{self, viewer::Event};
-use crate::wire::frames::{BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, VIEW, VIEW_INFO, VIEW_STOP};
+use crate::wire::frames::{BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, UNLOCK, VIEW, VIEW_INFO, VIEW_STOP};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
 impl Hub {
@@ -79,7 +79,15 @@ impl Hub {
     fn window_frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
         // O pedido de imagem passa sempre: quem mostra é que decide.
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.window.is_some() && (kind == VIEW || peer.node.is_mine_to_control())) else { return };
+        if kind == UNLOCK {
+            return self.unlock(node, &data);
+        }
         peer.usage.window(kind, &data);
+        // O pedido fica guardado: a imagem começa assim que se entrar.
+        if peer.gated() && kind != LEAVE {
+            peer.explain_bar(kind);
+            return;
+        }
         match (kind, peer.phone.as_ref().filter(|_| peer.by_adb().is_some())) {
             (POINTER | BUTTON | KEY | SCROLL | LEAVE, _) => peer.drive(kind, data),
             (VIEW, None) if !peer.node.mobile => {
@@ -105,6 +113,9 @@ impl Hub {
                 let serial = phone.serial.clone();
                 // O app pode ter começado antes de o cabo estar pronto: gravava para ninguém e ocupava o codificador.
                 peer.links.send(VIEW_STOP, vec![]);
+                // Um ecrã apagado não dá imagem; acordá-lo não a faz esperar.
+                let waking = serial.clone();
+                tokio::spawn(async move { adb::wake(&waking).await });
                 peer.recording = Some(Task::spawn(screen::show_phone(serial, request, window)));
             }
             // A janela ganhou e perdeu o foco.
@@ -136,12 +147,4 @@ impl Peer {
         }
         self.links.watch(self.showing.is_some() || self.window.is_some());
     }
-}
-
-/// Porque é que a janela recomeça a imagem, se for por não a conseguir mostrar.
-fn again(request: &[u8]) -> Option<String> {
-    let request = serde_json::from_slice::<serde_json::Value>(request).ok()?;
-    let why = request["why"].as_str().filter(|why| why.starts_with("erro") || *why == "atraso")?;
-    // Vai para o registo: uma linha só e curta.
-    Some(why.chars().filter(|letter| !letter.is_control()).take(160).collect())
 }

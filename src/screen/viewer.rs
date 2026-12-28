@@ -14,7 +14,7 @@ use tokio_tungstenite::tungstenite::{Bytes, Message, handshake::derive_accept_ke
 
 pub use super::browser::open_window;
 
-const PAGE: &str = concat!(include_str!("viewer.html"), include_str!("crowd.html"), include_str!("page/interact.html"));
+const PAGE: &str = concat!(include_str!("viewer.html"), include_str!("crowd.html"), include_str!("page/interact.html"), include_str!("page/lock.html"));
 /// Molduras à espera da janela, uns dez segundos: com mais, ela deixou de responder.
 const WAITING: usize = 1500;
 

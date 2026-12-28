@@ -109,6 +109,11 @@ fn parse_screen(text: &str) -> Option<(u32, u32, u8)> {
     Some((width.parse().ok()?, height.parse().ok()?, turns))
 }
 
+/// Acende o ecrã; se tiver PIN, continua bloqueado. Aceso, não faz nada.
+pub async fn wake(serial: &str) {
+    let _ = on(serial, &["shell", "input", "keyevent", "KEYCODE_WAKEUP"]).status().await;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

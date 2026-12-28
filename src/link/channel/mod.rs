@@ -117,6 +117,16 @@ impl Link {
         self.queue.next().await.0
     }
 
+    #[cfg(test)]
+    pub async fn queued_data(&self, wanted: u8) -> Vec<u8> {
+        loop {
+            let (kind, data) = self.queue.next().await;
+            if kind == wanted {
+                return data;
+            }
+        }
+    }
+
     pub fn alive(&self) -> bool {
         !self.closed.load(Ordering::Relaxed)
     }

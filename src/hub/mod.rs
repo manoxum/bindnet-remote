@@ -16,6 +16,7 @@ mod start;
 mod status;
 #[cfg(test)]
 mod tests;
+mod unlock;
 mod usage;
 mod windows;
 

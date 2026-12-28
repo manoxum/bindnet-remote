@@ -51,6 +51,12 @@ pub const CROWD: u8 = 120;
 pub const CURSORS: u8 = 121;
 /// Só daqui para a janela aberta neste computador: vazio se o nó se deixa controlar, senão porquê.
 pub const MAY_CONTROL: u8 = 122;
+/// Voltar a entrar depois de o ecrã apagar (`hub/unlock`), e a resposta: 0 entrou, 1 errado,
+/// 2 tentativas a mais, 3 não dá para escrever ali, 4 o PIN só serve perto.
+pub const UNLOCK: u8 = 123;
+pub const UNLOCKED: u8 = 124;
+/// Só para a janela daqui: o que falta escrever (`Step`), ou `null`.
+pub const LOCKED: u8 = 125;
 
 /// Por onde se chega a este nó pela internet, sem passar pelo gateway (ver direct/).
 pub const ROUTES: u8 = 140;

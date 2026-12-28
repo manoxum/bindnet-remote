@@ -108,12 +108,13 @@ impl Hub {
     pub fn greeted(&mut self, node: &str, data: &[u8]) {
         let (Some(peer), Ok(greeting)) = (self.peers.get_mut(node), serde_json::from_slice::<Greeting>(data)) else { return };
         peer.links.respect(Rules { control: Media::theirs(&greeting.control_media), display: Media::theirs(&greeting.display_media) });
-        peer.greeting = Some(greeting);
+        let before = peer.meet(greeting);
         peer.find();
         if peer.unsent && peer.connected() && !peer.out_of_sight() {
             peer.unsent = false;
             peer.links.send(SHOW_MONITOR, vec![]);
         }
+        self.step_changed(node, before);
         self.arrange();
     }
 

@@ -29,6 +29,7 @@ mod delay;
 mod direct;
 mod monitor;
 mod phone;
+mod unlock;
 mod usage;
 
 pub(super) const ID: &str = "00112233-4455-6677-8899-aabbccddeeff";

@@ -8,8 +8,8 @@ use crate::input::span::Wanted;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
-    AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SHOW_MONITOR, SPEAKER, TEXT, VIDEO, VIEW, VIEW_INFO,
-    VIEW_STOP,
+    AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW,
+    VIEW_INFO, VIEW_STOP,
 };
 use crate::wire::frames::{BUTTON, KEY, MAX_CLIPBOARD, SCROLL, Side};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
@@ -41,7 +41,7 @@ impl Hub {
             CURSORS if read_cursors(&data).is_none() => {}
             // A imagem já vem do cabo: a do app, ainda a caminho, estragava-a.
             VIEW_INFO | VIDEO if peer.recording.is_some() => {}
-            VIEW_INFO | VIDEO | AUDIO | CROWD | CURSORS => {
+            VIEW_INFO | VIDEO | AUDIO | CROWD | CURSORS | UNLOCKED => {
                 if let Some((_, window)) = &peer.window {
                     window.send(kind, &data);
                     if kind == AUDIO && peer.usage.hear() {

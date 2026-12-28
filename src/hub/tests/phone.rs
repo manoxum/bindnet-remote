@@ -7,7 +7,7 @@ use crate::screen::viewer;
 use crate::wire::frames::{KEY, LEAVE, MAY_CONTROL, VIDEO, VIEW, VIEW_STOP};
 use crate::wire::messages::Greeting;
 
-fn phone(kind: &'static str, greeting: Greeting) -> (Peer, Arc<Link>) {
+pub(super) fn phone(kind: &'static str, greeting: Greeting) -> (Peer, Arc<Link>) {
     let (events, _) = unbounded_channel();
     let node =
         Node { id: ID.into(), key: "07".repeat(32), mode: "send".into(), screen: true, mobile: true, enabled: true, side: "right".into(), ..Node::default() };
@@ -19,7 +19,7 @@ fn phone(kind: &'static str, greeting: Greeting) -> (Peer, Arc<Link>) {
     (peer, link)
 }
 
-fn shares() -> Greeting {
+pub(super) fn shares() -> Greeting {
     Greeting { width: 1080, height: 2400, accepts: true, shares_screen: true, ..Greeting::default() }
 }
 
@@ -94,6 +94,7 @@ async fn the_app_stops_recording_when_the_cable_shows_the_screen() {
     let (screen, mut shown) = viewer::Screen::blank();
     hub.window(viewer::Event::Opened { node: ID.into(), window: 1, screen });
     assert_eq!(shown.try_recv().unwrap().into_data()[..], [MAY_CONTROL], "o telefone aceita ser controlado");
+    assert_eq!(shown.try_recv().unwrap().into_data()[..], *b"\x7dnull", "não falta PIN nenhum");
     let view = br#"{"width":1920,"height":1080,"fps":60,"audio":false}"#.to_vec();
     hub.window(viewer::Event::Frame { node: ID.into(), kind: VIEW, data: view });
     until(&link, VIEW, "o pedido").await;

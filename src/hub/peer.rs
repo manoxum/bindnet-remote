@@ -56,6 +56,8 @@ pub struct Peer {
     pub receiver: Arc<Receiver>,
     pub sending: HashMap<String, Task>,
     pub greeting: Option<Greeting>,
+    /// Falta-lhe o PIN do Bindnet; só um HELLO que o diga o abre, e perder o app não.
+    pub barred: bool,
     pub phone: Option<Phone>,
     pub phone_screen: Option<(u32, u32)>,
     /// O que está premido no celular por ordem deste computador.
@@ -103,6 +105,7 @@ impl Peer {
             links,
             sending: HashMap::new(),
             greeting: None,
+            barred: false,
             phone: None,
             phone_screen: None,
             phone_held: Held::default(),
@@ -166,7 +169,7 @@ impl Peer {
 
     /// Tamanho do ecrã dele, se este computador o pode controlar agora.
     pub fn reachable(&self) -> Option<(f64, f64)> {
-        if !self.node.is_mine_to_control() {
+        if !self.node.is_mine_to_control() || self.gated() {
             return None;
         }
         let (width, height) = match (self.by_adb(), &self.greeting) {
@@ -185,7 +188,7 @@ impl Peer {
     /// Dá para ver o ecrã dele daqui, mesmo sem o poder controlar.
     pub fn visible(&self) -> bool {
         let shares = self.node.mobile && self.greeting.as_ref().is_some_and(|greeting| greeting.shares_screen);
-        self.reachable().is_some() || self.node.is_mine_to_control() && shares && self.links.of(Session::Control).is_some()
+        self.reachable().is_some() || self.step().is_some() || self.node.is_mine_to_control() && shares && self.links.of(Session::Control).is_some()
     }
 
     /// Um celular ligado só para o som, com o app fora do ecrã: não tem onde mostrar nada.

@@ -44,9 +44,11 @@ impl super::Peer {
         let Some((_, window)) = &self.window else { return };
         let why = match self.reachable() {
             Some(_) => "",
+            None if self.step().is_some() => "Escreva primeiro o PIN pedido na janela.",
             None => lacks_of(self, false).unwrap_or("O outro nó não se está a deixar controlar agora."),
         };
         window.send(MAY_CONTROL, why.as_bytes());
+        self.tell_step();
     }
 }
 
@@ -54,5 +56,16 @@ impl super::Peer {
 /// controle. Pelo cabo não faltam as autorizações do app.
 pub(super) fn lacks_of(peer: &super::Peer, served: bool) -> Option<&'static str> {
     let mine = peer.node.mobile && peer.node.is_mine_to_control() && peer.reachable().is_none();
+    if mine && peer.step().is_some() {
+        return Some("O ecrã apagou-se ou bloqueou: abra «Ver ecrã» e escreva o PIN para voltar a entrar.");
+    }
     (mine && (served || peer.connected())).then(|| lacks::text(peer.greeting.as_ref())).flatten()
+}
+
+/// Porque é que a janela recomeça a imagem, se for por não a conseguir mostrar.
+pub(super) fn again(request: &[u8]) -> Option<String> {
+    let request = serde_json::from_slice::<serde_json::Value>(request).ok()?;
+    let why = request["why"].as_str().filter(|why| why.starts_with("erro") || *why == "atraso")?;
+    // Vai para o registo: uma linha só e curta.
+    Some(why.chars().filter(|letter| !letter.is_control()).take(160).collect())
 }
