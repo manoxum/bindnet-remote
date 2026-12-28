@@ -62,7 +62,8 @@ function again(why) {
 }
 
 // Imagem: só a mais recente é desenhada.
-let picture = null, decoder = null, codec = '';
+// Parar sem erro nenhum também acontece: conta-se o que entrou e não saiu, e insiste-se no desenho.
+let picture = null, decoder = null, codec = '', fed = 0, since = 0, drawing = 0;
 function draw() {
   if (!picture) return;
   if (canvas.width !== picture.displayWidth || canvas.height !== picture.displayHeight) {
@@ -84,10 +85,10 @@ function start(data) {
   if (decoder && decoder.state !== 'closed') decoder.close();
   codec = name;
   decoder = new VideoDecoder({
-    output(frame) { if (picture) picture.close(); else requestAnimationFrame(draw); picture = frame; note(''); },
+    output(frame) { const now = performance.now(); if (!picture || now - drawing > 500) { drawing = now; requestAnimationFrame(draw); } picture?.close(); picture = frame; fed = 0; note(''); },
     error(problem) { decoder = null; waiting = true; again('erro ' + problem.message); },
   });
-  decoder.configure({ codec, optimizeForLatency: true });
+  fed = 0; decoder.configure({ codec, optimizeForLatency: true });
 }
 // Depois de um soluço vêm muitas juntas: descodificam-se todas, que é rápido, e só a última se desenha.
 // Deitá-las fora obrigava a recomeçar, e com uma rajada em cada começo nunca mais acabava. Só uma fila
@@ -103,6 +104,7 @@ function video(view) {
   if (key) { start(data); waiting = false; }
   if (waiting || decoder?.state !== 'configured') return;
   if (!key && decoder.decodeQueueSize > LATE) { waiting = true; fps = Math.max(15, fps / 2); return again('atraso'); }
+  if (!fed++) since = performance.now(); else if (performance.now() - since > 2000) { waiting = true; decoder.close(); return again('parada'); }
   decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Number(at), data }));
 }
 
