@@ -10,6 +10,7 @@ mod peer;
 mod permit;
 mod phones;
 mod pilot;
+mod restore;
 mod screens;
 mod sound;
 mod start;
@@ -80,6 +81,7 @@ pub struct Hub {
     ready: bool,
     bluetooth: String,
     sound: sound::Sound,
+    restore: restore::Memory,
     problems: Problems,
     told: Status,
     told_at: Instant,
@@ -109,6 +111,7 @@ impl Hub {
         self.sound.choose(config.sound);
         *self.stun.lock().unwrap() = config.stun;
         self.room.max = config.max_guests;
+        self.restore.on = config.restore;
         let kept = |id: &str, key: &str| config.nodes.iter().any(|node| node.id == id && node.key == key);
         let gone: Vec<String> = self.peers.iter().filter(|(id, peer)| !kept(id, &peer.node.key)).map(|(id, _)| id.clone()).collect();
         for id in gone {
@@ -121,6 +124,10 @@ impl Hub {
         let (mut to_show, mut to_project, mut to_quiet) = (vec![], vec![], vec![]);
         let mut to_move = vec![];
         for node in config.nodes {
+            // Sessão de ecrã externo acabada no painel: o monitor não volta.
+            if self.peers.get(&node.id).is_some_and(|peer| peer.node.shows_mine() && !node.shows_mine()) {
+                self.restore.note(&node.id, |open| open.monitor = false);
+            }
             match self.peers.get_mut(&node.id) {
                 Some(peer) => {
                     if node.view > peer.node.view {

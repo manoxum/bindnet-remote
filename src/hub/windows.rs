@@ -9,8 +9,9 @@ impl Hub {
     /// «Ver ecrã» no painel.
     pub fn show(&mut self, node: &str) {
         let Some(peer) = self.peers.get(node).filter(|peer| peer.node.screen && peer.node.is_mine_to_control()) else { return };
-        if let Err(problem) = self.viewer.open(node, &peer.node.name, false) {
-            self.problems.network = format!("Não foi possível abrir a janela do ecrã: {problem:#}");
+        match self.viewer.open(node, &peer.node.name, false) {
+            Ok(()) => self.restore.note(node, |open| open.view = true),
+            Err(problem) => self.problems.network = format!("Não foi possível abrir a janela do ecrã: {problem:#}"),
         }
     }
 
@@ -21,6 +22,7 @@ impl Hub {
             return;
         };
         peer.offered = true;
+        self.restore.note(node, |open| open.monitor = true);
         peer.unsent = !peer.connected() || peer.out_of_sight();
         if !peer.unsent {
             peer.links.send(SHOW_MONITOR, vec![]);
@@ -59,6 +61,7 @@ impl Hub {
             Event::Closed { node, window } => {
                 let Some(peer) = self.peers.get_mut(&node).filter(|peer| peer.window.as_ref().is_some_and(|(id, _)| *id == window)) else { return };
                 (peer.window, peer.recording) = (None, None);
+                self.restore.note(&node, |open| open.view = false);
                 peer.links.watch(peer.showing.is_some());
                 peer.drive(LEAVE, vec![]);
                 peer.links.send(VIEW_STOP, vec![]);

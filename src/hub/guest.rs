@@ -33,6 +33,10 @@ impl Hub {
             SHOW_MONITOR => self.show_monitor(node),
             VIEW_STOP => {
                 eprintln!("o nó deixou de pedir a imagem");
+                // Fechou o monitor que lhe dávamos: não se volta a abrir sozinho.
+                if peer.monitor {
+                    self.restore.note(node, |open| open.monitor = false);
+                }
                 peer.showing = None;
                 peer.links.watch(peer.window.is_some());
                 self.arrange();

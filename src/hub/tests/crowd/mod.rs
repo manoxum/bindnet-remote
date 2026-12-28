@@ -96,6 +96,7 @@ fn allow(host: &Computer, nodes: Vec<Node>, max_guests: usize) {
         sound: Default::default(),
         tunnels: vec![],
         max_guests,
+        restore: false,
     };
     let _ = host.events.send(Event::Ask(Ask::Config(config)));
 }

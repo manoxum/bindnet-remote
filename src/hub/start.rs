@@ -74,6 +74,7 @@ impl Hub {
             ready: false,
             bluetooth: String::new(),
             sound: Default::default(),
+            restore: super::restore::Memory::load(&first.dir),
             problems: Problems::default(),
             told: Status::default(),
             told_at: Instant::now(),

@@ -81,7 +81,7 @@ impl Hub {
             self.pilot.forget(node);
         }
         (peer.entered, peer.last_gesture, peer.showing) = (false, None, None);
-        peer.offered = false;
+        (peer.offered, peer.lost) = (false, true);
         peer.links.watch(false);
         // O gateway que os apresenta pode continuar: ele não se volta a apresentar por ali.
         if peer.links.forget() {
@@ -116,6 +116,7 @@ impl Hub {
         }
         self.bar_changed(node, before);
         self.arrange();
+        self.reopen(node);
     }
 
     /// Larga o que o nó tem premido aqui.

@@ -29,6 +29,7 @@ mod delay;
 mod direct;
 mod monitor;
 mod phone;
+mod restore;
 mod unlock;
 mod usage;
 
@@ -49,6 +50,7 @@ impl Computer {
             sound: Default::default(),
             tunnels: vec![],
             max_guests: 0,
+            restore: false,
         };
         let viewer = Viewer::start(events::forward(&events, Event::Viewer), |_| Ok(())).await.unwrap();
         let mut hub =
@@ -76,6 +78,7 @@ impl Computer {
             sound: Default::default(),
             tunnels: vec![],
             max_guests: 0,
+            restore: false,
         };
         let _ = self.events.send(Event::Ask(crate::ipc::Ask::Config(config)));
     }

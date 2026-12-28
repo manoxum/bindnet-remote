@@ -70,6 +70,8 @@ pub struct Peer {
     pub held: Held,
     pub entered: bool,
     pub last_gesture: Option<Instant>,
+    /// Ainda não voltou desde que se ligou o programa ou se perdeu a ligação.
+    pub lost: bool,
     /// Aqui clicou-se «Usar como monitor extra»: vale enquanto ele não se desligar.
     pub offered: bool,
     /// O pedido ainda não lhe chegou (o app está a abrir).
@@ -116,6 +118,7 @@ impl Peer {
             held: Held::default(),
             entered: false,
             last_gesture: None,
+            lost: true,
             offered: false,
             unsent: false,
             showing: None,

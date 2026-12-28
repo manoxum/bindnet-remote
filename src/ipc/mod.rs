@@ -57,6 +57,9 @@ pub struct Config {
     /// Quantas pessoas podem ver e controlar este computador ao mesmo tempo; 0 = sem limite.
     #[serde(default)]
     pub max_guests: usize,
+    /// Repor o que estava aberto com um nó quando ele volta.
+    #[serde(default)]
+    pub restore: bool,
 }
 
 /// Para onde vai o que se toca na placa «Bindnet»; sem nada escolhido, para todos os nós ligados.
