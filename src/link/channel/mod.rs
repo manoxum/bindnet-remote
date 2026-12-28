@@ -71,7 +71,9 @@ impl Link {
 
     /// O mesmo caminho de um canal TCP, por UDP.
     pub fn over_udp(tcp: &Link) -> Arc<Link> {
-        Link::with(CONTROL, tcp.medium.clone(), format!("{}|udp", tcp.path), tcp.remote.clone(), tcp.dialed, true)
+        let link = Link::with(CONTROL, tcp.medium.clone(), format!("{}|udp", tcp.path), tcp.remote.clone(), tcp.dialed, true);
+        link.through_hotspot(tcp.is_hotspot());
+        link
     }
 
     fn with(rhythm: Rhythm, medium: Medium, path: String, remote: String, dialed: bool, udp: bool) -> Arc<Link> {
