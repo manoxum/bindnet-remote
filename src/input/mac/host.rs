@@ -54,6 +54,7 @@ impl Host {
         Extension::open(std::path::Path::new("")).await.map(Arc::new)
     }
 
+    pub async fn move_extension(&self, _: &str, _: crate::input::span::Wanted) {}
     pub async fn keep_monitors(&self, _: &[String]) {}
 
     /// Conta quando a autorização chega ou é retirada: o macOS não avisa.

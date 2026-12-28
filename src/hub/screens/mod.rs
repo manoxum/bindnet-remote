@@ -2,12 +2,12 @@
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::peer::Task;
-use crate::input::span::Wanted;
-use crate::wire::frames::Side;
 use super::{Event, Hub};
 use crate::input::grid::{Cell, HOME};
+use crate::input::span::Wanted;
 use crate::input::{self, edge::Area};
 use crate::ipc::{Cells, Node};
+use crate::wire::frames::Side;
 use crate::wire::messages::Monitor;
 
 /// Sem os monitores virtuais (o ecrã externo de um nó, «Meta-0»): não são ecrãs deste computador.
@@ -52,11 +52,7 @@ impl Hub {
     pub fn move_monitor(&self, node: &str) {
         let Some(peer) = self.peers.get(node).filter(|peer| peer.is_my_monitor()) else { return };
         let (host, node, wanted) = (self.host.clone(), node.to_string(), wanted(&peer.node, &self.cells));
-        tokio::spawn(async move {
-            if let Err(problem) = host.extension(&node, wanted).await {
-                eprintln!("o monitor extra ficou onde estava: {problem:#}");
-            }
-        });
+        tokio::spawn(async move { host.move_extension(&node, wanted).await });
     }
 
     /// O sistema mudou de ecrãs: volta a lê-los.

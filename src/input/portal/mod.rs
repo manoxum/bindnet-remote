@@ -8,6 +8,7 @@ mod host;
 mod idle;
 mod layout;
 mod mirror;
+mod monitors;
 mod screens;
 mod session;
 

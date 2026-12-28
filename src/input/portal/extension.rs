@@ -10,7 +10,6 @@ use ashpd::desktop::{PersistMode, Session};
 use tokio::sync::Mutex;
 use tokio::time::sleep;
 
-use super::Host;
 use super::feed::{CLOSED, Feed, arrange};
 use super::layout;
 use super::mirror::convert;
@@ -29,28 +28,6 @@ struct State {
     feed: Option<Feed>,
     /// Onde o monitor deve ficar; sem célula nem lado decide o sistema.
     wanted: Wanted,
-}
-
-impl Host {
-    /// O monitor extra de um nó: cria-se uma vez e fica até a sessão dele acabar.
-    pub async fn extension(&self, node: &str, wanted: Wanted) -> Result<Arc<Extension>> {
-        let mut monitors = self.monitors.lock().await;
-        let monitor = match monitors.get(node) {
-            Some(monitor) => monitor.clone(),
-            None => {
-                let opened = Arc::new(Extension::open(&self.dir).await?);
-                monitors.insert(node.to_string(), opened.clone());
-                opened
-            }
-        };
-        monitor.place(wanted).await;
-        Ok(monitor)
-    }
-
-    /// Retira os monitores dos nós que já não têm sessão de ecrã externo.
-    pub async fn keep_monitors(&self, nodes: &[String]) {
-        self.monitors.lock().await.retain(|node, _| nodes.contains(node));
-    }
 }
 
 impl Extension {
