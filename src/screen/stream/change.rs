@@ -1,9 +1,11 @@
 //! Mudar de qualidade sem parar a imagem. Abrir a captura e o codificador demora mais de um segundo,
 //! e a imagem ficava parada esse tempo em cada mudança: numa rede estreita, onde se experimenta
-//! subir e se volta a descer, era isso que mais a envelhecia.
+//! subir e se volta a descer, era isso que mais a envelhecia. O mesmo ao passar para outro canal: a de
+//! antes continua pelo antigo enquanto ele servir.
 use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -22,18 +24,32 @@ pub(super) struct Showing<Capture> {
     media: UnboundedReceiver<Media>,
     /// O que saiu enquanto ainda se via a anterior: até à primeira imagem, que é completa.
     early: VecDeque<Media>,
+    /// O instante da última imagem que saiu, de qualquer captura.
+    last: Arc<AtomicU64>,
+    /// Quanto se soma aos instantes desta: cada captura conta do seu início.
+    shift: Option<u64>,
 }
 
 impl<Capture: Future<Output = ()>> Showing<Capture> {
-    pub(super) fn open(links: &Arc<Set>, session: Session, rate: u32, capture: &impl Fn(u32, Output, Arc<Pace>) -> Capture) -> Showing<Capture> {
+    pub(super) fn open(
+        links: &Arc<Set>,
+        session: Session,
+        rate: u32,
+        last: Arc<AtomicU64>,
+        capture: &impl Fn(u32, Output, Arc<Pace>) -> Capture,
+    ) -> Showing<Capture> {
         let ((output, media), pace) = (unbounded_channel(), Pace::new(links.clone(), session));
-        Showing { rate, capture: Box::pin(capture(rate, output, pace.clone())), pace, media, early: VecDeque::new() }
+        Showing { rate, capture: Box::pin(capture(rate, output, pace.clone())), pace, media, early: VecDeque::new(), last, shift: None }
     }
 
     async fn next(&mut self) -> Option<Media> {
         if let Some(media) = self.early.pop_front() {
             return Some(media);
         }
+        self.arrives().await
+    }
+
+    async fn arrives(&mut self) -> Option<Media> {
         tokio::select! {
             biased;
             media = self.media.recv() => media,
@@ -41,17 +57,28 @@ impl<Capture: Future<Output = ()>> Showing<Capture> {
         }
     }
 
+    /// O instante a dizer: sempre depois do que já saiu. É por ele que o outro lado deita fora o que ainda
+    /// chegue da captura anterior pelo canal antigo, e que estragava as imagens da nova.
+    fn dated(&mut self, micros: u64) -> u64 {
+        let last = self.last.load(Ordering::Relaxed);
+        let shift = *self.shift.get_or_insert_with(|| if last > 0 { (last + 1).saturating_sub(micros) } else { 0 });
+        self.last.store(micros + shift, Ordering::Relaxed);
+        micros + shift
+    }
+
     /// Envia o que a captura dá, até algo mudar.
-    pub(super) async fn send(&mut self, links: &Set, session: Session, link: &Option<Arc<Link>>) -> Option<End> {
+    pub(super) async fn send(&mut self, links: &Set, link: &Option<Arc<Link>>) -> Option<End> {
         while let Some(media) = self.next().await {
             self.pace.queued();
-            let Some(now) = links.of(session) else { continue };
+            let Some(now) = self.pace.link() else { continue };
             if !link.as_ref().is_some_and(|link| Arc::ptr_eq(link, &now)) {
+                // Sem esta não se percebiam as seguintes, se a captura continuar pelo canal antigo.
+                self.early.push_front(media);
                 return Some(End::Moved);
             }
             match media {
                 Media::Video { key, micros, data } => {
-                    if !now.send_media(VIDEO, frames::video(key, micros, &data), backlog(self.rate)) {
+                    if !now.send_media(VIDEO, frames::video(key, self.dated(micros), &data), backlog(self.rate)) {
                         return Some(End::Slow);
                     }
                 }
@@ -61,7 +88,7 @@ impl<Capture: Future<Output = ()>> Showing<Capture> {
         Some(End::Finished)
     }
 
-    /// Abre outra captura a `rate` e continua a mostrar esta até ela ter a primeira imagem. Se a
+    /// Abre outra captura a `rate` e continua a mostrar esta, por `link`, até ela ter a primeira imagem. Se a
     /// nova não abre, recomeça-se como antes, e o problema diz-se então.
     pub(super) async fn replaced(
         &mut self,
@@ -71,22 +98,22 @@ impl<Capture: Future<Output = ()>> Showing<Capture> {
         rate: u32,
         capture: &impl Fn(u32, Output, Arc<Pace>) -> Capture,
     ) -> Result<Showing<Capture>, End> {
-        let mut next = Showing::open(links, session, rate, capture);
-        tokio::select! {
+        let mut next = Showing::open(links, session, rate, self.last.clone(), capture);
+        let end = tokio::select! {
             biased;
-            opened = next.opened() => if opened { Ok(next) } else { Err(End::Moved) },
-            end = self.send(links, session, link) => Err(end.unwrap_or(End::Moved)),
-        }
+            opened = next.opened() => return if opened { Ok(next) } else { Err(End::Moved) },
+            end = self.send(links, link) => end.unwrap_or(End::Moved),
+        };
+        // Esta já não serve, mas a nova vai a meio: recomeçar outra demorava mais.
+        if matches!(end, End::Moved) && next.opened().await { Ok(next) } else { Err(end) }
     }
 
-    /// Espera pela primeira imagem; `false` se não vem.
+    /// Espera pela primeira imagem; `false` se não vem. O que chegou fica guardado, mesmo largado a meio.
     async fn opened(&mut self) -> bool {
-        let mut waiting = VecDeque::new();
-        while let Some(media) = self.next().await {
+        while let Some(media) = self.arrives().await {
             let (first, failed) = (matches!(media, Media::Video { .. }), matches!(media, Media::Problem(_)));
-            waiting.push_back(media);
+            self.early.push_back(media);
             if first || failed {
-                self.early = waiting;
                 return first;
             }
         }
@@ -95,51 +122,4 @@ impl<Capture: Future<Output = ()>> Showing<Capture> {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use tokio::time::{Instant, sleep};
-
-    use super::*;
-    use crate::link::Medium;
-
-    /// Uma captura que demora a abrir e depois dá uma imagem de 20 em 20 ms, marcada com o débito.
-    async fn fake(rate: u32, output: Output) {
-        sleep(Duration::from_millis(1500)).await;
-        for n in 0.. {
-            let media = Media::Video { key: n == 0, micros: 0, data: Arc::new(rate.to_be_bytes().to_vec()) };
-            if output.send(media).is_err() {
-                return;
-            }
-            sleep(Duration::from_millis(20)).await;
-        }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn the_picture_goes_on_until_the_next_quality_is_ready() {
-        let (links, link) = (Set::new(true), Link::new(Medium { kind: "network", name: "a".into() }, "a".into(), "a".into(), true));
-        links.add(link.clone());
-        let capture = |rate, output, _: Arc<Pace>| fake(rate, output);
-        let mut now = Showing::open(&links, Session::Control, 5000, &capture);
-        assert!(now.opened().await);
-        let (work, seen) = (Some(link.clone()), Instant::now());
-        let changing = async {
-            let mut next = now.replaced(&links, Session::Control, &work, 2500, &capture).await.ok().expect("não mudou");
-            next.send(&links, Session::Control, &work).await;
-        };
-        let (mut rates, mut last, mut worst) = (vec![], seen, Duration::ZERO);
-        let watching = async {
-            while seen.elapsed() < Duration::from_secs(4) {
-                let (kind, data) = link.queue.next().await;
-                if kind == VIDEO {
-                    (worst, last) = (worst.max(last.elapsed()), Instant::now());
-                    rates.push(data[data.len() - 4..].to_vec());
-                }
-            }
-        };
-        tokio::select! { _ = changing => unreachable!("a captura não acaba"), _ = watching => {} }
-        assert!(worst <= Duration::from_millis(40), "a imagem parou {worst:?}");
-        rates.dedup();
-        assert_eq!(rates, [5000u32.to_be_bytes(), 2500u32.to_be_bytes()]);
-    }
-}
+mod tests;

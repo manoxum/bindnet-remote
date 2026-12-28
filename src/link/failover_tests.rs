@@ -103,6 +103,8 @@ async fn control_follows_the_p95_without_swinging() {
     answer(&hotspot, Duration::from_micros(200)).await;
     assert!(Arc::ptr_eq(&set.of(Session::Control).unwrap(), &cable), "com uma tecla premida não se troca");
     set.send(KEY, vec![0, 30, 0]);
+    assert!(Arc::ptr_eq(&set.of(Session::Control).unwrap(), &cable), "em uso, só depois de provado (ver set/trial.rs)");
+    advance(Duration::from_secs(2)).await;
     assert!(Arc::ptr_eq(&set.of(Session::Control).unwrap(), &hotspot));
 }
 

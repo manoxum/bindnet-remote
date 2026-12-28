@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use tokio::io::AsyncReadExt;
-use tokio::time::{Instant, interval, sleep, timeout};
+use tokio::time::{Instant, sleep, timeout};
 
 use super::{Media, Output, nal::Splitter};
 use crate::phone::adb;
@@ -15,9 +15,11 @@ const RATES: [&str; 3] = ["12000000", "8000000", "6000000"];
 /// O USB pára a meio das grandes (medido: até 40 ms): menos do que isto cortava-as e o ecrã
 /// enchia-se de blocos.
 const QUIET: Duration = Duration::from_millis(70);
-/// Sessões seguidas sem uma única imagem antes de baixar o débito: uma só costuma ser a
-/// gravação anterior que o celular ainda não largou.
-const EMPTY_SESSIONS: u8 = 3;
+/// A gravação anterior ocupa o codificador do celular mais uns instantes, e a nova falha: insiste-se
+/// depressa durante este tempo, e só depois se culpa o débito.
+const BUSY: Duration = Duration::from_secs(4);
+const RETRY: Duration = Duration::from_millis(250);
+const TURNED: Duration = Duration::from_secs(2);
 
 /// Mostra o ecrã de um celular. O Android para ao fim de três minutos e não acompanha a
 /// rotação: em ambos os casos recomeça-se.
@@ -25,15 +27,18 @@ pub async fn record(serial: String, request: ViewRequest, output: Output) {
     let started = Instant::now();
     // Com «:» o adb vai por Wi-Fi, que não aguenta o débito do cabo.
     let mut rate = usize::from(serial.contains(':'));
-    let mut empty = 0;
+    let mut empty: Option<Instant> = None;
     while !output.is_closed() {
         let since = Instant::now();
         match session(&serial, request, RATES[rate], &output, started).await {
-            Ok(true) => empty = 0,
-            Ok(false) if empty + 1 < EMPTY_SESSIONS => empty += 1,
+            Ok(true) => empty = None,
+            Ok(false) if empty.get_or_insert(since).elapsed() < BUSY => {
+                sleep(RETRY).await;
+                continue;
+            }
             // Nem uma imagem, várias vezes: o codificador deste aparelho não quer este débito.
             Ok(false) if rate + 1 < RATES.len() => {
-                (rate, empty) = (rate + 1, 0);
+                (rate, empty) = (rate + 1, None);
                 continue;
             }
             Ok(false) => drop(output.send(Media::Problem("o celular não deixou gravar o ecrã; pode já haver outra gravação".into()))),
@@ -58,7 +63,16 @@ async fn session(serial: &str, request: ViewRequest, rate: &str, output: &Output
     let mut video = recorder.stdout.take().context("sem saída")?;
     let (mut splitter, mut buffer) = (Splitter::default(), vec![0; 64 << 10]);
     let mut shown = false;
-    let mut turned = interval(Duration::from_secs(2));
+    // À parte: a pergunta demora mais de 100 ms, e parar de ler o vídeo esse tempo juntava as imagens todas.
+    let turned = async {
+        loop {
+            sleep(TURNED).await;
+            if adb::screen(serial).await? != screen {
+                return anyhow::Ok(());
+            }
+        }
+    };
+    tokio::pin!(turned);
     loop {
         let pictures = tokio::select! {
             read = timeout(QUIET, video.read(&mut buffer)) => match read {
@@ -70,20 +84,14 @@ async fn session(serial: &str, request: ViewRequest, rate: &str, output: &Output
                         // Ecrã parado: espera sem gastar processador.
                         let size = tokio::select! {
                             read = video.read(&mut buffer) => read?,
-                            _ = turned.tick() => {
-                                if adb::screen(serial).await? != screen { return Ok(true) }
-                                continue;
-                            }
+                            turn = &mut turned => return turn.map(|()| true),
                         };
                         if size == 0 { return Ok(shown) }
                         splitter.push(&buffer[..size])
                     }
                 },
             },
-            _ = turned.tick() => {
-                if adb::screen(serial).await? != screen { return Ok(true) }
-                continue;
-            }
+            turn = &mut turned => return turn.map(|()| true),
         };
         for (key, data) in pictures {
             shown = true;

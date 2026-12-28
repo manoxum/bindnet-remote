@@ -45,12 +45,20 @@ const u16 = n => [n >> 8 & 255, n & 255];
 const i32 = n => [n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255];
 
 let audio = null, playAt = 0;
-let extend = false;
-const ask = () => {
+let extend = false, fps = 60;
+const ask = why => {
   const width = Math.min(1920, Math.round(screen.width * devicePixelRatio));
   send(VIEW, new TextEncoder().encode(JSON.stringify({
-    width, height: Math.round(width * screen.height / screen.width), fps: 60, audio: !!audio, extend })));
+    width, height: Math.round(width * screen.height / screen.width), fps, audio: !!audio, extend, why })));
 };
+// Recomeçar a imagem para-a um segundo ou mais: pedidos seguidos esperam cada vez mais.
+let pause = 0, askedAt = -1e9, later = 0;
+function again(why) {
+  if (later) return;
+  const now = performance.now();
+  pause = now - askedAt > 30000 ? 0 : Math.min(pause * 2 || 2000, 16000);
+  later = setTimeout(() => { later = 0; askedAt = performance.now(); ask(why); }, Math.max(0, askedAt + pause - now));
+}
 
 // Imagem: só a mais recente é desenhada.
 let picture = null, decoder = null, codec = '';
@@ -76,18 +84,25 @@ function start(data) {
   codec = name;
   decoder = new VideoDecoder({
     output(frame) { if (picture) picture.close(); else requestAnimationFrame(draw); picture = frame; note(''); },
-    error() { decoder = null; ask(); },
+    error() { decoder = null; waiting = true; again('erro'); },
   });
   decoder.configure({ codec, optimizeForLatency: true });
 }
-// Sem acompanhar, saltar imagens estragava as seguintes: pede-se uma completa.
-let waiting = true;
+// Depois de um soluço vêm muitas juntas: descodificam-se todas, que é rápido, e só a última se desenha.
+// Deitá-las fora obrigava a recomeçar, e com uma rajada em cada começo nunca mais acabava. Só uma fila
+// de dois segundos quer dizer que este computador não acompanha: pede-se então com menos imagens.
+const LATE = 120;
+let waiting = true, last = 0n;
 function video(view) {
   const key = view.getUint8(1) & 1, data = new Uint8Array(view.buffer, 10);
+  // Ao mudar de canal pode chegar uma imagem já ultrapassada.
+  const at = view.getBigUint64(2);
+  if (!key && at <= last) return;
+  last = at;
   if (key) { start(data); waiting = false; }
   if (waiting || decoder?.state !== 'configured') return;
-  if (!key && decoder.decodeQueueSize > 8) { waiting = true; return ask(); }
-  decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Number(view.getBigUint64(2)), data }));
+  if (!key && decoder.decodeQueueSize > LATE) { waiting = true; fps = Math.max(15, fps / 2); return again('atraso'); }
+  decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Number(at), data }));
 }
 
 // Som: com 40 ms de folga; se se atrasa muito, salta para o presente.

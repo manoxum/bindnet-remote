@@ -4,16 +4,13 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::choice::stays;
 use super::inlet::Inlet;
 use super::switch::Switch;
-use crate::link::{Link, Media, Progress, Rules, Session};
+use super::trial::Trials;
+use crate::link::{Link, Media, Progress, Rules};
 
 /// Depois da última tecla ou movimento, o canal continua reservado este tempo.
 const BUSY: Duration = Duration::from_millis(1500);
-
-/// Depois de trocar por um canal mais rápido, fica-se nele pelo menos isto; se se calar, perde a vez.
-const DWELL: Duration = Duration::from_secs(5);
 
 pub struct State {
     pub links: Vec<Arc<Link>>,
@@ -23,14 +20,15 @@ pub struct State {
     /// O outro nó já se apresentou.
     pub met: bool,
     pub direct: Option<Progress>,
-    control: Option<Arc<Link>>,
-    display: Option<Arc<Link>>,
+    pub(super) control: Option<Arc<Link>>,
+    pub(super) display: Option<Arc<Link>>,
     pub held: BTreeSet<u16>,
     pub last_use: Option<Instant>,
     pub watching: bool,
     /// Última troca feita só para ganhar tempo.
-    moved: Option<Instant>,
-    switch: Switch,
+    pub(super) moved: Option<Instant>,
+    pub(super) switch: Switch,
+    pub(super) trials: Trials,
     pub inlet: Inlet,
 }
 
@@ -49,6 +47,7 @@ impl Default for State {
             watching: false,
             moved: None,
             switch: Switch::default(),
+            trials: Trials::default(),
             inlet: Inlet::default(),
         }
     }
@@ -70,12 +69,12 @@ impl State {
 
     /// Este canal pode levar dados de uma sessão com estes meios? Pelo gateway, só depois de o outro
     /// nó dizer que também o aceita.
-    fn carries(&self, link: &Link, media: Media) -> bool {
+    pub(super) fn carries(&self, link: &Link, media: Media) -> bool {
         media.has(link.medium.kind) && (link.medium.kind != "gateway" || self.met)
     }
 
     /// Na internet direta vai-se logo pelas ligações separadas: mudar a meio recomeçava a imagem.
-    fn beside_udp(&self, link: &Link) -> bool {
+    pub(super) fn beside_udp(&self, link: &Link) -> bool {
         link.medium.kind == "p2p" && !link.udp && self.links.iter().any(|other| other.udp && other.medium == link.medium && other.alive() && !other.stale())
     }
 
@@ -89,50 +88,6 @@ impl State {
     pub fn sorted(&self) -> Vec<Arc<Link>> {
         let media = self.agreed().either();
         self.alive().into_iter().filter(|link| self.carries(link, media)).collect()
-    }
-
-    /// Mantém o canal do controle, exceto se caiu, se ficou calado havendo outro, ou se
-    /// outro ganha com folga e não há nada premido (entre dois canais perdia-se a ordem das teclas).
-    fn control(&mut self) -> Option<Arc<Link>> {
-        let media = self.agreed().control;
-        if self.control.as_ref().is_some_and(|current| current.silent()) {
-            self.park();
-        }
-        let best = self.alive().into_iter().find(|link| self.carries(link, media) && !self.beside_udp(link));
-        if self.control.as_ref().is_some_and(|current| media.has(current.medium.kind))
-            && stays(&self.control, &best, !self.held.is_empty(), self.watching, self.settled())
-        {
-            return self.control.clone();
-        }
-        if let Some(old) = std::mem::replace(&mut self.control, best) {
-            if old.alive() && !old.stale() {
-                self.moved = Some(Instant::now());
-            }
-            self.switch.leave(&old);
-        }
-        if let Some(link) = &self.control {
-            self.switch.enter(link, self.held.iter().copied());
-        }
-        self.control.clone()
-    }
-
-    /// Com os mesmos meios, o monitor extra segue o canal do controle.
-    pub fn choose(&mut self, session: Session) -> Option<Arc<Link>> {
-        let agreed = self.agreed();
-        if session == Session::Control || agreed.control == agreed.display {
-            return self.control();
-        }
-        let best = self.alive().into_iter().find(|link| self.carries(link, agreed.display) && !self.beside_udp(link));
-        if !(self.display.as_ref().is_some_and(|current| agreed.display.has(current.medium.kind))
-            && stays(&self.display, &best, false, self.watching, self.settled()))
-        {
-            self.display = best;
-        }
-        self.display.clone()
-    }
-
-    fn settled(&self) -> bool {
-        self.moved.is_none_or(|at| at.elapsed() > DWELL)
     }
 
     /// O Bluetooth só fala enquanto não houver outro meio por perto a responder, ou enquanto leva uma sessão.

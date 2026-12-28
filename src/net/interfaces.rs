@@ -16,6 +16,8 @@ mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::{hotspot, medium_of};
 mod known;
+#[cfg(all(test, target_os = "linux"))]
+mod tests;
 pub use known::{known, read, watch};
 
 /// Redes de contentores, máquinas virtuais e túneis: nunca levam a outro nó por perto.
@@ -97,13 +99,23 @@ pub fn name_of(local: &IpAddr) -> Option<String> {
     physical().into_iter().find(|i| i.ip() == *local).map(|i| i.name)
 }
 
+/// A placa por onde se fala com `remote`. Quem está no hotspot também chega pelo endereço da placa de
+/// cabo, mas os pacotes passam pelo rádio: vale a placa que tem o outro na sua rede.
+fn carrier<'a>(all: &'a [Interface], local: &IpAddr, remote: &IpAddr) -> Option<&'a Interface> {
+    let own = all.iter().find(|i| i.ip() == *local)?;
+    if contains(own, remote) {
+        return Some(own);
+    }
+    all.iter().find(|i| is_physical(i) && contains(i, remote)).or(Some(own))
+}
+
 /// Meio por onde se está ligado: decide-o a placa deste lado, nunca o que o outro diz. Só é cabo
 /// direto com o outro na mesma rede da placa: para lá de um router já não se sabe o que há.
 /// O próprio computador (127.0.0.1) não é meio nenhum: do cabo por adb trata `listener::cable`.
 pub fn medium_between(all: &[Interface], local: &IpAddr, remote: &IpAddr) -> Medium {
-    let Some(own) = all.iter().find(|i| i.ip() == *local) else { return Medium { kind: "network", name: "Rede".into() } };
-    let medium = medium_of(&own.name);
-    let direct = medium.kind != "usb" || contains(own, remote);
+    let Some(through) = carrier(all, local, remote) else { return Medium { kind: "network", name: "Rede".into() } };
+    let medium = medium_of(&through.name);
+    let direct = through.ip() == *local && (medium.kind != "usb" || contains(through, remote));
     if direct { medium } else { Medium { kind: "network", ..medium } }
 }
 

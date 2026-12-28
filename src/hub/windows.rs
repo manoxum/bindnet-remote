@@ -83,12 +83,20 @@ impl Hub {
         peer.usage.window(kind, &data);
         match (kind, peer.phone.as_ref().filter(|_| peer.by_adb().is_some())) {
             (POINTER | BUTTON | KEY | SCROLL | LEAVE, _) => peer.drive(kind, data),
-            (VIEW, None) if !peer.node.mobile => drop(peer.links.send(VIEW, data)),
+            (VIEW, None) if !peer.node.mobile => {
+                if let Some(why) = again(&data) {
+                    eprintln!("a janela pediu a imagem outra vez: {why}");
+                }
+                peer.links.send(VIEW, data);
+            }
             (VIEW, phone) => {
                 let (Ok(request), Some((_, window))) = (serde_json::from_slice::<ViewRequest>(&data), peer.window.clone()) else { return };
                 if request.extend {
                     let error = "Um celular não tem monitor extra visto daqui: escolha-o no próprio celular.".into();
                     return window.send(VIEW_INFO, &encode(&ViewInfo { error, ..ViewInfo::default() }));
+                }
+                if let Some(why) = again(&data) {
+                    eprintln!("a janela pediu a imagem outra vez: {why}");
                 }
                 peer.recording = None;
                 let Some(phone) = phone else {
@@ -127,4 +135,10 @@ impl Peer {
         }
         self.links.watch(self.showing.is_some() || self.window.is_some());
     }
+}
+
+/// Porque é que a janela recomeça a imagem, se for por não a conseguir mostrar.
+fn again(request: &[u8]) -> Option<&'static str> {
+    let why = serde_json::from_slice::<serde_json::Value>(request).ok()?;
+    ["erro", "atraso"].into_iter().find(|known| why["why"] == *known)
 }

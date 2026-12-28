@@ -93,13 +93,13 @@ impl Link {
         }
     }
 
-    pub(in crate::link) fn ask(&self) {
+    pub fn ask(&self) {
         self.queue.control(PING, self.health.ask().to_vec());
     }
 
     /// Chegou algo do outro lado.
     #[cfg(test)]
-    pub(in crate::link) fn touch(&self) {
+    pub fn touch(&self) {
         self.health.answered();
     }
 }

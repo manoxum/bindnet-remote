@@ -35,7 +35,8 @@ fn is_android(device: &Path) -> bool {
 /// router do Wi-Fi a que este se ligou.
 pub fn hotspot(path: &str, remote: &str) -> bool {
     let local = path.split('|').find(|end| *end != remote).and_then(|end| end.parse().ok());
-    let Some(name) = local.and_then(|local| super::name_of(&local)) else { return false };
+    let (Some(local), Ok(target)) = (local, remote.parse()) else { return false };
+    let Some(name) = super::carrier(&super::known(), &local, &target).map(|through| through.name.clone()) else { return false };
     if !Path::new(&format!("/sys/class/net/{name}/wireless")).exists() {
         return false;
     }

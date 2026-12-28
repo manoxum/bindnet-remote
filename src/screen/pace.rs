@@ -1,7 +1,7 @@
 use std::future::poll_fn;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::Duration;
 
@@ -26,6 +26,8 @@ pub struct Pace {
     settled: Notify,
     /// Tempo passado à espera de espaço, em microssegundos.
     held: AtomicU64,
+    /// O canal de antes, enquanto a imagem não passa para o novo.
+    kept: Mutex<Option<Arc<Link>>>,
 }
 
 /// Por onde sai a imagem.
@@ -43,14 +45,23 @@ impl Pace {
     }
 
     fn along(road: Road) -> Arc<Pace> {
-        Arc::new(Pace { road, handed: AtomicBool::new(false), settled: Notify::new(), held: AtomicU64::new(0) })
+        Arc::new(Pace { road, handed: AtomicBool::new(false), settled: Notify::new(), held: AtomicU64::new(0), kept: Mutex::default() })
     }
 
     pub fn new(links: Arc<Set>, session: Session) -> Arc<Pace> {
         Pace::along(Road::One(links, session))
     }
 
-    fn link(&self) -> Option<Arc<Link>> {
+    /// Continua por este canal, mesmo que a sessão já vá por outro, até ele cair.
+    pub fn keep(&self, link: Arc<Link>) {
+        *self.kept.lock().unwrap() = Some(link);
+    }
+
+    /// Por onde sai a imagem agora.
+    pub fn link(&self) -> Option<Arc<Link>> {
+        if let Some(kept) = self.kept.lock().unwrap().as_ref().filter(|link| link.alive()) {
+            return Some(kept.clone());
+        }
         match &self.road {
             Road::One(links, session) => links.of(*session),
             Road::Many(_) => None,

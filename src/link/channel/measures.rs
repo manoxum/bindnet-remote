@@ -27,6 +27,19 @@ impl Link {
         self.spread().map_or(UNKNOWN, |spread| spread.p95)
     }
 
+    /// Mede-se depressa durante um instante, para comparar com outro canal (ver link/set/trial.rs).
+    pub fn try_out(&self) {
+        self.health.try_out();
+    }
+
+    pub fn trying(&self) -> bool {
+        self.health.trying()
+    }
+
+    pub fn outcome(&self) -> Vec<Duration> {
+        self.health.outcome()
+    }
+
     /// O que está a passar agora.
     pub fn rate(&self) -> Rate {
         self.meter.rate()

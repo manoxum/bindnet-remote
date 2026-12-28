@@ -7,15 +7,17 @@ use super::pace::Pace;
 use super::quality::Quality;
 use super::{Casts, Media, Output, share};
 use crate::input::span::Wanted;
-use crate::link::{Link, Session, Set};
+use crate::link::{Session, Set};
 use crate::sound::hear;
 use crate::wire::frames::{AUDIO, VIEW_INFO};
 use crate::wire::messages::ViewRequest;
 use change::Showing;
+use lost::lost;
 use phone::info;
 pub use phone::show_phone;
 
 mod change;
+mod lost;
 mod phone;
 
 /// Tempo para a fila escoar antes de recomeçar.
@@ -61,7 +63,7 @@ pub async fn stream(casts: Arc<Casts>, viewer: String, request: ViewRequest, wan
 /// cabe. A imagem de antes continua até a nova estar pronta.
 pub(crate) async fn show<Capture: Future<Output = ()>>(links: &Arc<Set>, session: Session, capture: impl Fn(u32, Output, Arc<Pace>) -> Capture) {
     let mut quality = Quality::default();
-    let (mut fresh, mut ready) = (true, None);
+    let (mut fresh, mut ready, last) = (true, None, Arc::default());
     loop {
         let link = links.of(session);
         if let Some(link) = &link {
@@ -73,11 +75,11 @@ pub(crate) async fn show<Capture: Future<Output = ()>>(links: &Arc<Set>, session
         let rate = quality.rate();
         let mut now = match ready.take().filter(|next: &Showing<Capture>| next.rate == rate) {
             Some(next) => next,
-            None => Showing::open(links, session, rate, &capture),
+            None => Showing::open(links, session, rate, Arc::clone(&last), &capture),
         };
         let pace = now.pace.clone();
         let end = tokio::select! {
-            end = now.send(links, session, &link) => end,
+            end = now.send(links, &link) => end,
             kbps = pace.overrun(rate) => {
                 if let Some(link) = links.of(session) {
                     link.fitted(kbps);
@@ -105,7 +107,19 @@ pub(crate) async fn show<Capture: Future<Output = ()>>(links: &Arc<Set>, session
         };
         match end {
             End::Finished => return,
-            End::Moved => {}
+            End::Moved => {
+                // O canal antigo ainda anda: a imagem continua por lá até haver outra para o novo.
+                let Some(old) = link.clone().filter(|link| link.alive()) else { continue };
+                if let Some(new) = links.of(session) {
+                    quality.travel(new.medium.kind == "bluetooth");
+                }
+                now.pace.keep(old);
+                match now.replaced(links, session, &link, quality.rate(), &capture).await {
+                    Ok(next) => ready = Some(next),
+                    Err(End::Finished) => return,
+                    Err(_) => {}
+                }
+            }
             End::Slow => {
                 drop(now);
                 sleep(DRAIN).await;
@@ -128,19 +142,4 @@ enum End {
     Slow,
     /// O controle passou para outro canal: o que ia no anterior pode ter-se perdido.
     Moved,
-}
-
-fn same(a: &Option<Arc<Link>>, b: &Option<Arc<Link>>) -> bool {
-    a.as_ref().map(Arc::as_ptr) == b.as_ref().map(Arc::as_ptr)
-}
-
-/// A fila encheu porque o canal caiu, e não por falta de débito? Espera por saber.
-async fn lost(links: &Set, session: Session, link: Option<Arc<Link>>) -> bool {
-    while same(&links.of(session), &link) {
-        if !link.as_ref().is_some_and(|link| link.silent()) {
-            return false;
-        }
-        sleep(Duration::from_millis(20)).await;
-    }
-    true
 }

@@ -14,6 +14,7 @@ mod state;
 mod switch;
 #[cfg(test)]
 mod tests;
+mod trial;
 
 use state::State;
 
@@ -118,10 +119,10 @@ impl Set {
         true
     }
 
-    /// Uma vez por segundo: decide se o Bluetooth fica de reserva. Onde não cabem dois canais ao mesmo
-    /// tempo, o da versão antiga fecha-se quando ninguém o usa, e volta já na nova.
+    /// Uma vez por segundo. Onde não cabem dois, o da versão antiga fecha-se quando ninguém o usa, e volta já na nova.
     pub fn tend(&self) {
-        let state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap();
+        state.compare();
         state.park();
         if !state.busy() {
             state.links.iter().filter(|link| link.outgrown() && matches!(link.medium.kind, "bluetooth" | "gateway")).for_each(|link| link.close());

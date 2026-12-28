@@ -2,17 +2,19 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
-use tokio::time::{Instant, sleep};
+use tokio::time::Instant;
 
 pub mod record;
 mod rhythm;
 #[cfg(test)]
 mod tests;
+mod trial;
 mod usage;
 mod window;
 
+use rhythm::PARKED;
 pub use rhythm::{COMPUTERS, CONTROL, Rhythm, SERVICES, SILENT_AFTER, STALE_AFTER, UNKNOWN};
-use rhythm::{PARKED, PING_BUSY, YOUNG};
+use trial::Trial;
 pub use window::Spread;
 use window::Window;
 
@@ -37,13 +39,24 @@ pub struct Health {
     /// Os dois lados sabem deixá-lo de reserva sem medidas.
     parks: AtomicBool,
     parked: AtomicBool,
+    trial: Mutex<Trial>,
 }
 
 impl Health {
     pub fn new(rhythm: Rhythm) -> Health {
         let never = || AtomicU64::new(0);
         let (parks, parked) = (AtomicBool::new(false), AtomicBool::new(false));
-        Health { rhythm, timing: Mutex::default(), started: Instant::now(), asked: never(), used: never(), played: never(), parks, parked }
+        Health {
+            rhythm,
+            timing: Mutex::default(),
+            started: Instant::now(),
+            asked: never(),
+            used: never(),
+            played: never(),
+            parks,
+            parked,
+            trial: Mutex::default(),
+        }
     }
 
     /// Tempo sem notícias ao fim do qual se dá por caído. Só de reserva é que é longo: em uso, um
@@ -73,22 +86,6 @@ impl Health {
         self.parked.swap(on, Ordering::Relaxed) && !on
     }
 
-    fn pause(&self) -> Duration {
-        if self.parked.load(Ordering::Relaxed) {
-            return PARKED.rest;
-        }
-        let young = !self.services() && self.spread().is_some_and(|spread| spread.samples < YOUNG);
-        if young || self.in_use() { PING_BUSY } else { self.rhythm.rest }
-    }
-
-    /// Espera até à próxima medida; se o canal passar a ser usado a meio, aperta logo.
-    pub async fn rest(&self) {
-        let asked = Instant::now();
-        while asked.elapsed() < self.pause() {
-            sleep(PING_BUSY).await;
-        }
-    }
-
     /// Conteúdo de um ping que parte agora.
     pub fn ask(&self) -> [u8; 8] {
         let now = self.now();
@@ -110,6 +107,10 @@ impl Health {
         let Ok(sent) = data.try_into().map(u64::from_be_bytes) else { return };
         let Some(sample) = self.started.elapsed().checked_sub(Duration::from_micros(sent)) else { return };
         record::add(label, sample, self.in_use());
+        // As de uma prova contam só para ela: vêm tão juntas que enchiam a janela.
+        if self.tried(sample) {
+            return;
+        }
         let mut timing = self.timing.lock().unwrap();
         timing.window.add(sample);
         match timing.rtt {
