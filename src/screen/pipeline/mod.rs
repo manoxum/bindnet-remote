@@ -9,7 +9,7 @@ use super::pace::Pace;
 use super::{Media, Output, gst};
 use crate::input::{Extension, Host, Source};
 use crate::wire::messages::ViewRequest;
-use encoder::{encoder, missing};
+use encoder::{converter, encoder, missing};
 
 mod encoder;
 
@@ -55,8 +55,9 @@ async fn encode(source: Source, request: ViewRequest, rate: u32, output: &Output
     let (width, height) = if f64::from(width) > source.width { (source.width, source.height) } else { (width.into(), height) };
     let (width, height) = (width as u32 & !1, height as u32 & !1);
     let encoder = encoder(rate.min(width * 11), fps).await?;
+    let [taken, convert, memory] = converter(&encoder).await;
     let line = format!(
-        "{} ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! videoconvertscale ! video/x-raw,format=NV12,width={width},height={height},pixel-aspect-ratio=1/1 \
+        "{}{taken} ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! {convert} ! {memory},format=NV12,width={width},height={height},pixel-aspect-ratio=1/1 \
          ! {encoder} ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au ! gdppay ! fdsink fd=1",
         source.element
     );

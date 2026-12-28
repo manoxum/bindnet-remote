@@ -1,6 +1,12 @@
 //! As estruturas do SendInput.
+use std::sync::Mutex;
+use std::time::Instant;
+
 use anyhow::{Result, ensure};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+
+/// A última vez que o Windows recusou um gesto.
+pub(super) static REFUSED: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub(super) fn button(code: u16, down: bool) -> INPUT {
     let (flag, data) = match (code, down) {
@@ -26,6 +32,9 @@ pub(super) fn key(scan: u16, flags: u32) -> INPUT {
 
 pub(super) fn send(inputs: &[INPUT]) -> Result<()> {
     let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) };
+    if (sent as usize) < inputs.len() {
+        *REFUSED.lock().unwrap() = Some(Instant::now());
+    }
     ensure!(sent as usize == inputs.len(), "o Windows recusou (ecrã bloqueado ou janela de administrador)");
     Ok(())
 }

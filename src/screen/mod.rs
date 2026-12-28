@@ -9,6 +9,8 @@ pub(crate) mod gst;
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod mac;
 mod nal;
+#[cfg(target_os = "linux")]
+mod native;
 mod pace;
 #[cfg(not(target_os = "macos"))]
 mod pipeline;

@@ -12,12 +12,14 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
 pub use super::browser::open_window;
+pub use place::{STATES, WINDOW_STATE, place};
 #[cfg(test)]
 pub use upload::Staged;
 pub use upload::{DROP_KEY, DROP_SENT, Dropped};
 
 #[cfg(test)]
 mod delay;
+mod place;
 mod serve;
 #[cfg(test)]
 mod tests;
@@ -29,7 +31,8 @@ const PAGE: &str = concat!(
     include_str!("../page/interact.html"),
     include_str!("../page/lock.html"),
     include_str!("../page/drop.html"),
-    include_str!("../page/resize.html")
+    include_str!("../page/resize.html"),
+    include_str!("../page/state.html")
 );
 /// Molduras à espera da janela, uns dez segundos: com mais, ela deixou de responder.
 const WAITING: usize = 1500;
@@ -111,6 +114,15 @@ impl Viewer {
     }
 
     pub fn open(&self, node: &str, name: &str, monitor: bool) -> Result<()> {
+        self.open_as(node, name, if monitor { "monitor" } else { "" })
+    }
+
+    /// A janela solta de outro nó: o modo no endereço escolhe o visor.
+    pub fn open_shared(&self, node: &str, name: &str) -> Result<()> {
+        self.open_as(node, name, "window")
+    }
+
+    fn open_as(&self, node: &str, name: &str, mode: &str) -> Result<()> {
         let secret = upload::secret()?;
         let title: String = name.bytes().map(|byte| format!("%{byte:02X}")).collect();
         let now = Instant::now();
@@ -119,7 +131,6 @@ impl Viewer {
             tickets.retain(|_, (_, until)| *until > now);
             tickets.insert(secret.clone(), (node.into(), now + TICKET_LIFE));
         }
-        let mode = if monitor { "monitor" } else { "" };
         (self.launch)(&format!("http://127.0.0.1:{}/#{secret}/{title}/{mode}", self.port))
     }
 }

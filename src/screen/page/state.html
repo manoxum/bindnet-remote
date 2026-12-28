@@ -1,0 +1,16 @@
+<script>
+'use strict';
+// Maximizar, ecrã inteiro e restaurar pedidos por quem estende: a janela toma por instantes o título que o
+// agente manda, para ele a encontrar no sistema, e volta ao seu.
+{
+  const WINDOW_STATE = 130, own = document.title;
+  let back = 0;
+  socket.addEventListener('message', ({ data }) => {
+    const bytes = new Uint8Array(data);
+    if (bytes[0] !== WINDOW_STATE) return;
+    document.title = new TextDecoder().decode(bytes.subarray(1));
+    clearTimeout(back);
+    back = setTimeout(() => { document.title = own; }, 1500);
+  });
+}
+</script>

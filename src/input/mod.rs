@@ -51,6 +51,9 @@ pub enum Input {
     },
     /// O sistema devolveu o rato por sua conta.
     Deactivated,
+    /// Está em foco uma janela que não aceita os gestos deste programa (de administrador, no Windows).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Blocked(bool),
     /// Ecrãs deste computador, no total.
     Screen(Area),
     Motion(f32, f32),

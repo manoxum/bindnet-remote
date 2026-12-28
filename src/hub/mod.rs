@@ -1,5 +1,6 @@
 //! O centro do agente: uma só fila de acontecimentos decide quem controla quem.
 mod appwindow;
+mod blocked;
 mod cards;
 mod clipboard;
 mod crowd;
@@ -90,6 +91,7 @@ pub struct Hub {
     told_at: Instant,
     /// A janela solta: a daqui que um nó mostra, e os visores que outros pedem.
     window_share: appwindow::State,
+    blocked: blocked::Blocked,
 }
 
 /// Por onde se mexe neste computador.

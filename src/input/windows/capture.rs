@@ -23,6 +23,7 @@ struct State {
 
 pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSender<Input>) {
     let _ = inputs.send(Input::Screen(desktop()));
+    tokio::spawn(super::elevated::watch(inputs.clone()));
     *NOW.lock().unwrap() = Some(State { inputs, edges: Borders::default(), suspended: false, active: false });
     let mut hooked = false;
     while let Some(request) = requests.recv().await {
@@ -49,6 +50,12 @@ pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSen
             }
         }
     }
+}
+
+/// Os gestos deixaram de chegar aqui: o rato e o teclado voltam a ser só deste computador. Diz se
+/// estavam noutro.
+pub(super) fn lose() -> bool {
+    NOW.lock().unwrap().as_mut().is_some_and(|state| std::mem::take(&mut state.active))
 }
 
 /// Os ganchos vivem no fio que os pôs, que tem de atender mensagens.

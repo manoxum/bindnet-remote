@@ -21,8 +21,17 @@ const OPENER: &str = "open";
 #[cfg(target_os = "linux")]
 const OPENER: &str = "xdg-open";
 
-/// Um navegador em modo de aplicação parece um programa; sem ele, um separador normal.
+/// A janela solta tem visor próprio no Linux; o resto, e onde ele não puder, é o navegador.
 pub fn open_window(address: &str) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    if address.ends_with("/window") && super::native::open(address, |address| drop(browser(address))) {
+        return Ok(());
+    }
+    browser(address)
+}
+
+/// Um navegador em modo de aplicação parece um programa; sem ele, um separador normal.
+fn browser(address: &str) -> Result<()> {
     let app = format!("--app={address}");
     for browser in KNOWN {
         if let Ok(mut child) = command(browser).arg(&app).kill_on_drop(false).spawn() {

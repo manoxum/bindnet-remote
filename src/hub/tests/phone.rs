@@ -9,8 +9,16 @@ use crate::wire::messages::Greeting;
 
 pub(super) fn phone(kind: &'static str, greeting: Greeting) -> (Peer, Arc<Link>) {
     let (events, _) = unbounded_channel();
-    let node =
-        Node { id: ID.into(), key: "07".repeat(32), mode: "send".into(), screen: true, mobile: true, enabled: true, side: "right".into(), ..Node::default() };
+    let node = Node {
+        id: ID.into(),
+        key: super::agreement::key(),
+        mode: "send".into(),
+        screen: true,
+        mobile: true,
+        enabled: true,
+        side: "right".into(),
+        ..Node::default()
+    };
     let mut peer = Peer::new(node, "/nonexistent".as_ref(), &events).unwrap();
     let link = Link::new(Medium { kind, name: kind.into() }, kind.into(), kind.into(), true);
     assert!(peer.links.add(link.clone()));

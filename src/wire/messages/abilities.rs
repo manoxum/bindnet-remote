@@ -29,6 +29,12 @@ pub struct Abilities {
     /// Como origem, muda o tamanho da janela quando o destino o pede (WINDOW_RESIZE).
     #[serde(skip_serializing_if = "not_a_source")]
     pub window_resizes: bool,
+    /// Como monitor extra, maximiza a janela, passa-a a ecrã inteiro e restaura-a a pedido.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub window_state: bool,
+    /// Mostra o aviso de janela de administrador do outro (BLOCKED).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hears_blocked: bool,
 }
 
 impl Abilities {
@@ -41,6 +47,8 @@ impl Abilities {
         windows: true,
         window_source: crate::appwindow::system::SOURCE,
         window_resizes: crate::appwindow::system::SOURCE,
+        window_state: cfg!(any(windows, test)),
+        hears_blocked: true,
     };
 
     /// Lidas de um HELLO.

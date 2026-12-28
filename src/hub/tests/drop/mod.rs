@@ -6,6 +6,8 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::time::{sleep, timeout};
 
+mod state;
+
 use super::{Computer, ID, computers, connect, settle};
 use crate::hub::{Event, files};
 use crate::screen::viewer::{self, Dropped, Screen, Staged};

@@ -23,8 +23,10 @@ pub(super) struct Computer {
     pub(super) restore: bool,
 }
 
+mod agreement;
 mod appwindow;
 mod below;
+mod blocked;
 mod chain;
 mod clipboard;
 mod control;
@@ -113,7 +115,7 @@ pub(super) async fn pair(mode: (&str, &str)) -> (Computer, Computer) {
 pub(super) async fn computers(mode: (&str, &str)) -> (Computer, Computer) {
     let node = |mode: &str, issuer| Node {
         id: ID.into(),
-        key: "07".repeat(32),
+        key: agreement::key(),
         name: "nó".into(),
         mode: mode.into(),
         issuer,

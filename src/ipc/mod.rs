@@ -32,6 +32,12 @@ pub enum Ask {
     Extend {
         node: String,
     },
+    /// Estado da janela no nó que serve de monitor: `maximize`, `fullscreen` ou `restore`.
+    #[serde(rename_all = "camelCase")]
+    WindowState {
+        node: String,
+        state: String,
+    },
 }
 
 #[derive(Deserialize)]

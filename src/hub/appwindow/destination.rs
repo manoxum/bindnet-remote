@@ -15,7 +15,7 @@ impl Hub {
             return;
         }
         peer.frameless = true;
-        if let Err(problem) = self.viewer.open(node, &peer.node.name, false) {
+        if let Err(problem) = self.viewer.open_shared(node, &peer.node.name) {
             peer.frameless = false;
             self.problems.network = format!("Não foi possível abrir a janela partilhada: {problem:#}");
         }

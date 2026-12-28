@@ -8,7 +8,7 @@ fn node(mode: &str, issuer: bool, media: &[&str]) -> Node {
     let side = if issuer { "right" } else { "" };
     Node {
         id: ID.into(),
-        key: "07".repeat(32),
+        key: super::agreement::key(),
         name: "nó".into(),
         mode: mode.into(),
         issuer,

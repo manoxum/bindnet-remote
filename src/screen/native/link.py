@@ -1,0 +1,84 @@
+# Visor nativo de uma janela solta: a mesma conversa que a página tem com o agente (WebSocket em
+# 127.0.0.1, com o segredo de uso único), sem navegador. Só usa a biblioteca padrão e o que o
+# sistema traz para o GTK e o GStreamer. O endereço vem no ambiente, para não ficar à vista no `ps`.
+import base64, json, os, socket, struct, sys, threading
+from urllib.parse import unquote, urlsplit
+
+try:
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Gdk', '4.0')
+    gi.require_version('Gst', '1.0')
+    from gi.repository import Gdk, Gio, GLib, Gst, Gtk
+    Gst.init(None)
+    assert Gtk.init_check() and all(map(Gst.ElementFactory.find, ('appsrc', 'h264parse', 'vah264dec', 'gtk4paintablesink')))
+except Exception:
+    raise SystemExit(3)  # Falta alguma coisa: o agente abre o navegador.
+
+VIEW, INFO, VIDEO, POINTER, LEAVE, BUTTON, SCROLL, KEY = 40, 42, 43, 45, 11, 13, 14, 15
+CLIPBOARD, CLIPBOARD_REQUEST, RESIZE, LOCKED, DROP_KEY, DROP_SENT = 20, 21, 71, 125, 128, 129
+
+ADDRESS = urlsplit(os.environ.pop('BINDNET_VIEWER'))
+SECRET, TITLE = (ADDRESS.fragment.split('/') + [''])[:2]
+TITLE = unquote(TITLE) or 'Bindnet'
+
+
+class Link:
+    """O WebSocket, do lado de quem mostra."""
+
+    def __init__(self):
+        self.socket = socket.create_connection((ADDRESS.hostname, ADDRESS.port))
+        self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.lock = threading.Lock()
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.socket.sendall((f'GET /{SECRET} HTTP/1.1\r\nHost: {ADDRESS.netloc}\r\nOrigin: http://{ADDRESS.netloc}\r\n'
+                             f'Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {key}\r\n\r\n').encode())
+        self.stream = self.socket.makefile('rb')
+        if b' 101 ' not in self.stream.readline():
+            raise OSError('o agente recusou a janela')
+        while self.stream.readline() not in (b'\r\n', b''):
+            pass
+
+    def frame(self, opcode, data):
+        mask, size = os.urandom(4), len(data)
+        head = bytes([0x80 | opcode, 0x80 | size]) if size < 126 else struct.pack('>BBH', 0x80 | opcode, 0xfe, size)
+        body = bytes(byte ^ mask[i % 4] for i, byte in enumerate(data))
+        try:
+            with self.lock:
+                self.socket.sendall(head + mask + body)
+        except OSError:
+            pass
+
+    def send(self, kind, data=b''):
+        self.frame(2, bytes([kind]) + data)
+
+    def view(self, width, height, fps, why=None):
+        asked = {'width': width, 'height': height, 'fps': fps, 'audio': False, 'extend': False, 'why': why}
+        self.send(VIEW, json.dumps(asked).encode())
+
+    def exactly(self, size):
+        data = self.stream.read(size)
+        if len(data) != size:
+            raise OSError('fim')
+        return data
+
+    def messages(self):
+        """Cada moldura do agente, até a ligação acabar. O servidor não as parte nem as mascara."""
+        try:
+            while True:
+                first, size = self.exactly(2)
+                if size == 126:
+                    size = struct.unpack('>H', self.exactly(2))[0]
+                elif size == 127:
+                    size = struct.unpack('>Q', self.exactly(8))[0]
+                if size > 8 << 20:
+                    return
+                data = self.exactly(size)
+                if first & 15 == 8:
+                    return
+                if first & 15 == 9:
+                    self.frame(10, data)
+                elif first & 15 == 2 and data:
+                    yield data[0], data[1:]
+        except OSError:
+            return

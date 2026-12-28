@@ -95,6 +95,9 @@ pub struct ViewInfo {
     /// A janela deixou de ter razão de ser: a página fecha-a.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub close: bool,
+    /// Quem estende pede o estado da janela do monitor extra; só a quem disse `window_state`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub window: String,
 }
 
 /// Serve OFFER, ANSWER e END.

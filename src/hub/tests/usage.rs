@@ -6,7 +6,7 @@ use crate::wire::frames::{KEY, VIEW};
 
 fn peer(mode: &str) -> Peer {
     let (events, _) = unbounded_channel();
-    let node = Node { id: ID.into(), key: "07".repeat(32), mode: mode.into(), screen: true, ..Node::default() };
+    let node = Node { id: ID.into(), key: super::agreement::key(), mode: mode.into(), screen: true, ..Node::default() };
     Peer::new(node, "/nonexistent".as_ref(), &events).unwrap()
 }
 

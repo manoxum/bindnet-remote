@@ -1,0 +1,114 @@
+# Rato, teclado e ficheiros largados na janela, ditos ao agente como a página os diz.
+import http.client
+from urllib.parse import quote
+
+BUTTONS = {1: 272, 2: 274, 3: 273, 8: 275, 9: 276}
+MOST, SIZE = 20, 128 << 20
+
+
+class Input:
+    def __init__(self, link, window, picture, say):
+        self.link, self.picture, self.say = link, picture, say
+        self.held, self.key, self.files, self.sending = set(), '', [], False
+        motion = Gtk.EventControllerMotion()
+        motion.connect('motion', lambda _c, x, y: self.point(x, y))
+        picture.add_controller(motion)
+        click = Gtk.GestureClick(button=0)
+        click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        click.connect('pressed', self.pressed)
+        click.connect('released', lambda g, _n, _x, _y: self.press(BUTTON, BUTTONS.get(g.get_current_button()), False))
+        click.connect('unpaired-release', lambda g, _x, _y, button, _s: self.press(BUTTON, BUTTONS.get(button), False))
+        click.connect('cancel', lambda *_: self.release())
+        picture.add_controller(click)
+        scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.BOTH_AXES)
+        scroll.connect('scroll', self.scroll)
+        picture.add_controller(scroll)
+        keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        # O código do sistema é o do evdev mais 8, em Wayland e em X11.
+        keys.connect('key-pressed', lambda _c, _v, code, _s: self.press(KEY, code - 8, True) or True)
+        keys.connect('key-released', lambda _c, _v, code, _s: self.press(KEY, code - 8, False))
+        window.add_controller(keys)
+        window.connect('notify::is-active', self.focused)
+        drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        drop.connect('drop', self.dropped)
+        window.add_controller(drop)
+
+    def area(self):
+        """Onde a imagem está dentro do widget, sem as margens."""
+        shown = self.picture.get_paintable()
+        width, height = self.picture.get_width(), self.picture.get_height()
+        wide, tall = shown.get_intrinsic_width(), shown.get_intrinsic_height()
+        if not (wide and tall):
+            return None
+        scale = min(width / wide, height / tall)
+        return (width - wide * scale) / 2, (height - tall * scale) / 2, wide * scale, tall * scale
+
+    def point(self, x, y):
+        area = self.area()
+        if area:
+            left, top, width, height = area
+            at = lambda value: round(65535 * min(1, max(0, value)))
+            self.link.send(POINTER, struct.pack('>HH', at((x - left) / width), at((y - top) / height)))
+
+    def pressed(self, gesture, _count, x, y):
+        self.point(x, y)
+        self.press(BUTTON, BUTTONS.get(gesture.get_current_button()), True)
+
+    def press(self, kind, code, down):
+        # Sem repetições, e só se larga o que foi premido aqui.
+        if code is None or not 0 < code < 0x10000 or ((kind, code) in self.held) == down:
+            return
+        (self.held.add if down else self.held.discard)((kind, code))
+        self.link.send(kind, struct.pack('>HB', code, down))
+
+    def release(self):
+        if self.held:
+            self.held.clear()
+            self.link.send(LEAVE)
+
+    def scroll(self, controller, dx, dy):
+        unit = 120 if controller.get_unit() == Gdk.ScrollUnit.WHEEL else 1.2
+        self.link.send(SCROLL, struct.pack('>ii', round(dx * unit), round(dy * unit)))
+        return True
+
+    def focused(self, window, _spec):
+        if window.is_active():
+            self.link.send(CLIPBOARD)
+        else:
+            self.release()
+            self.link.send(CLIPBOARD_REQUEST)
+
+    def dropped(self, _target, value, _x, _y):
+        files = [file.get_path() for file in value.get_files()]
+        files = [path for path in files if path and os.path.isfile(path) and 0 < os.path.getsize(path) <= SIZE]
+        if not (self.key and files) or len(self.files) + len(files) > MOST:
+            self.say(f'Só ficheiros até 128 MB, {MOST} de cada vez.', 8)
+            return False
+        self.files += files
+        if not self.sending:
+            self.sending = True
+            threading.Thread(target=self.upload, daemon=True).start()
+        return True
+
+    def upload(self):
+        done, problems = 0, []
+        while self.files:
+            path = self.files.pop(0)
+            name = os.path.basename(path)
+            self.say(f'A enviar {name}…')
+            try:
+                server = http.client.HTTPConnection(ADDRESS.hostname, ADDRESS.port)
+                with open(path, 'rb') as body:
+                    headers = {'Origin': f'http://{ADDRESS.netloc}', 'X-Name': quote(name), 'Content-Length': str(os.path.getsize(path))}
+                    server.request('POST', f'/drop/{self.key}', body, headers)
+                    answer = server.getresponse()
+                    if answer.status == 200:
+                        done += 1
+                    else:
+                        problems.append(f'{name}: {answer.read().decode(errors="replace")}')
+            except (OSError, http.client.HTTPException):
+                problems.append(f'{name}: não foi possível enviar')
+        self.sending = False
+        sent = [f'Ficheiros entregues: {done}. Falta aceitar do outro lado.'] if done else []
+        self.say(' '.join(sent + problems), 10)

@@ -25,6 +25,17 @@ pub(super) fn missing() -> String {
     format!("Para mostrar este ecrã {}", gst::MISSING)
 }
 
+/// Como converter e reduzir a imagem: o que se pede à origem, o conversor e a memória onde a entrega.
+/// Com VA-API faz-se na placa, com menos processador e menos atraso. A origem entrega na memória do
+/// sistema: com DMABuf o `vapostproc` rebentou num ensaio.
+const ON_CARD: [&str; 3] = [" ! video/x-raw", "vapostproc", "video/x-raw(memory:VAMemory)"];
+const ON_PROCESSOR: [&str; 3] = ["", "videoconvertscale", "video/x-raw"];
+
+pub(super) async fn converter(encoder: &str) -> [&'static str; 3] {
+    // Só com um codificador da mesma placa: os outros não leem a memória dela.
+    if encoder.starts_with("va") && gst::has("vapostproc").await.unwrap_or(false) { ON_CARD } else { ON_PROCESSOR }
+}
+
 pub(super) async fn encoder(rate: u32, fps: u32) -> Result<String> {
     for (name, options) in ENCODERS {
         if gst::has(name).await.with_context(missing)? {

@@ -4,8 +4,8 @@ use crate::link::record_picture;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
-    AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO,
-    VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
+    AUDIO, BLOCKED, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED,
+    VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
 };
 use crate::wire::frames::{BUTTON, KEY, SCROLL};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
@@ -25,13 +25,15 @@ impl Hub {
                 }
             }
             ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.node.controls_me() => {
-                if !self.window_gesture(node, kind, &data) {
+                if !self.refuses_now(kind) && !self.window_gesture(node, kind, &data) {
                     self.gesture(node, kind, &data);
                 }
                 if kind == ENTER {
                     self.entered_through(node, &data);
+                    self.tell_blocked(node);
                 }
             }
+            BLOCKED => self.node_blocked(node, &data),
             WINDOW_OPEN => self.show_window(node, &data),
             WINDOW_RESIZE => self.resize_window(node, &data),
             // Com a área de transferência desligada para este nó, ele também não a lê.
@@ -55,6 +57,8 @@ impl Hub {
             CURSORS if read_cursors(&data).is_none() => {}
             // A imagem já vem do cabo: a do app, ainda a caminho, estragava-a.
             VIEW_INFO | VIDEO if peer.recording.is_some() => {}
+            // Um pedido sobre a janela é para o agente: nunca segue para a página.
+            VIEW_INFO if let Some(state) = super::windows::window_asked(&data) => self.apply_window_state(node, &state),
             VIEW_INFO | VIDEO | AUDIO | CROWD | CURSORS | UNLOCKED => {
                 if let Some((_, window)) = &peer.window {
                     if kind == VIDEO {

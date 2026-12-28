@@ -39,7 +39,7 @@ async fn an_external_display_session_needs_no_click() {
 #[tokio::test(start_paused = true)]
 async fn sound_goes_once_and_only_to_who_can_play_it() {
     let (events, _waiting) = unbounded_channel();
-    let node = Node { id: ID.into(), key: "07".repeat(32), display: "send".into(), ..Node::default() };
+    let node = Node { id: ID.into(), key: super::agreement::key(), display: "send".into(), ..Node::default() };
     let mut peer = Peer::new(node, std::path::Path::new("/nonexistent"), &events).unwrap();
     let mut sound = super::super::sound::Sound::default();
     sound.choose(crate::ipc::SoundGroup { enabled: true, nodes: vec![ID.into()], ..Default::default() });
@@ -65,7 +65,7 @@ async fn sound_goes_once_and_only_to_who_can_play_it() {
 #[tokio::test(start_paused = true)]
 async fn a_phone_is_told_that_its_monitor_ended() {
     let (events, _waiting) = unbounded_channel();
-    let node = Node { id: ID.into(), key: "07".repeat(32), display: "send".into(), mobile: true, ..Node::default() };
+    let node = Node { id: ID.into(), key: super::agreement::key(), display: "send".into(), mobile: true, ..Node::default() };
     let mut peer = Peer::new(node.clone(), std::path::Path::new("/nonexistent"), &events).unwrap();
     let link = crate::link::Link::new(Medium { kind: "network", name: "Cabo".into() }, "p".into(), "r".into(), true);
     assert!(peer.links.add(link.clone()));
@@ -85,7 +85,7 @@ async fn a_phone_is_told_that_its_monitor_ended() {
 #[tokio::test(start_paused = true)]
 async fn a_narrower_agreement_stops_the_running_image() {
     let (events, _waiting) = unbounded_channel();
-    let node = Node { id: ID.into(), key: "07".repeat(32), mode: "receive".into(), screen: true, ..Node::default() };
+    let node = Node { id: ID.into(), key: super::agreement::key(), mode: "receive".into(), screen: true, ..Node::default() };
     let mut peer = Peer::new(node.clone(), std::path::Path::new("/nonexistent"), &events).unwrap();
     let running = || Some(super::super::peer::Task::spawn(std::future::pending()));
     peer.showing = running();

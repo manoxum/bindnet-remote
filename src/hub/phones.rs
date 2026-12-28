@@ -43,6 +43,7 @@ impl super::Peer {
     pub fn tell_window(&self) {
         let Some((_, window)) = &self.window else { return };
         let why = match self.reachable() {
+            _ if self.blocked => super::blocked::THERE,
             Some(_) => "",
             None if self.asks() => "Escreva primeiro o PIN pedido na janela.",
             None => lacks_of(self, false).unwrap_or("O outro nó não se está a deixar controlar agora."),

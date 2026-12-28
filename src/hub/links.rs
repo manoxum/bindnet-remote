@@ -82,7 +82,7 @@ impl Hub {
         }
         (peer.entered, peer.last_gesture, peer.showing, peer.sent_home) = (false, None, None, None);
         (peer.entered_by, peer.frameless, peer.windowed) = (None, false, false);
-        (peer.offered, peer.lost, peer.awaiting_pin) = (false, true, false);
+        (peer.offered, peer.lost, peer.awaiting_pin, peer.blocked) = (false, true, false, false);
         // Um monitor pedido com o outro fora de vista nao segue depois da queda sem o PIN.
         peer.unsent = false;
         peer.links.watch(false);

@@ -29,7 +29,7 @@ impl Hub {
     }
 
     /// Diz se havia quem mandar para casa.
-    pub(super) fn send_home(&mut self) -> bool {
+    pub(in crate::hub) fn send_home(&mut self) -> bool {
         if self.room.arbiter.crowded(Instant::now()) {
             return false;
         }

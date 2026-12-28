@@ -107,6 +107,7 @@ impl Hub {
             Event::Ask(Ask::Send { id, node, path, name }) => self.send_file(id, &node, path, name),
             Event::Ask(Ask::Cancel { id }) => self.cancel_file(&id),
             Event::Ask(Ask::Extend { node }) => self.offer_monitor(&node),
+            Event::Ask(Ask::WindowState { node, state }) => self.ask_window_state(&node, &state),
             Event::Connected(link) => self.connect(*link),
             Event::Closed(node) => self.closed(&node),
             Event::Host { ready, problem } => {
@@ -155,6 +156,7 @@ impl Hub {
     fn input(&mut self, input: Input) {
         match input {
             Input::Problem(problem) => self.problems.capture = problem,
+            Input::Blocked(on) => self.blocked_here(on),
             Input::Screen(area) => {
                 self.size = (area.width as u32, area.height as u32);
                 self.pilot.area = Some(area);

@@ -80,6 +80,10 @@ pub struct Peer {
     pub unseated: Unseated,
     /// Aqui clicou-se «Usar como monitor extra»: vale enquanto ele não se desligar.
     pub offered: bool,
+    /// Quando se aplicou o último pedido de estado da janela do monitor extra.
+    pub stated: Option<tokio::time::Instant>,
+    /// Tem em foco uma janela que não aceita os nossos gestos.
+    pub blocked: bool,
     /// O pedido ainda não lhe chegou (o app está a abrir).
     pub unsent: bool,
     /// Ecrã deste computador a ser mostrado a ele.
@@ -135,6 +139,8 @@ impl Peer {
             awaiting_pin: false,
             unseated: Unseated::default(),
             offered: false,
+            stated: None,
+            blocked: false,
             unsent: false,
             showing: None,
             monitor: false,

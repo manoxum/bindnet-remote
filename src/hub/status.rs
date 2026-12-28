@@ -50,7 +50,7 @@ impl Hub {
             problem: problems
                 .into_iter()
                 .map(String::as_str)
-                .chain([crate::input::layout_notice()])
+                .chain([crate::input::layout_notice(), self.blocked_notice()])
                 .filter(|text| !text.is_empty())
                 .collect::<Vec<_>>()
                 .join(" "),
@@ -120,7 +120,9 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
     }
     let (width, height) = size.unwrap_or_default();
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);
-    let problem = if let Some(text) = super::phones::lacks_of(peer, served) {
+    let problem = if peer.blocked {
+        super::blocked::THERE
+    } else if let Some(text) = super::phones::lacks_of(peer, served) {
         text
     } else if refused {
         "O outro computador ainda não deu a permissão do sistema para ser controlado."
@@ -139,6 +141,7 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
         controlling: driving || peer.window.is_some(),
         controlled: peer.is_controlling_me(),
         projecting: peer.is_projecting(),
+        window_state: peer.takes_window_state(),
         width: width as u32,
         height: height as u32,
         problem: problem.into(),

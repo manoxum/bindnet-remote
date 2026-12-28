@@ -10,7 +10,7 @@ async fn the_mouse_walks_from_node_to_node() {
     // este (0) <-> perto (1) <-> longe (2)
     let node = |id: &str, issuer, x| Node {
         id: id.into(),
-        key: "07".repeat(32),
+        key: super::agreement::key(),
         name: id.into(),
         mode: if issuer { "send".into() } else { "receive".into() },
         enabled: issuer,
