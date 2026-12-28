@@ -8,7 +8,7 @@ $project = Join-Path $root 'bindnet-display.vcxproj'
 # O Visual Studio e o kit têm de ser da mesma linha que o setup-env.ps1 instala.
 $line = Get-Line
 $range = "[$($line.Major).0,$($line.Major + 1).0)"
-$find = @('-latest', '-version', $range, '-find', 'MSBuild\**\Bin\MSBuild.exe', '-requiresAny', '-requires') + $WdkVsIds
+$find = @('-latest', '-version', $range, '-find', 'MSBuild\**\Bin\amd64\MSBuild.exe', '-requiresAny', '-requires') + $WdkVsIds
 $msbuild = Invoke-VsWhere $find | Select-Object -First 1
 $kit = @(Get-KitVersions 'um\iddcx') | Where-Object { $_ -eq "10.0.$($line.Kit).0" }
 if (-not $msbuild -or -not $kit) { Write-Host 'Faltam ferramentas: corra setup-env.ps1.'; exit 1 }
