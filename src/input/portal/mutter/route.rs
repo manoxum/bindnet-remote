@@ -12,6 +12,7 @@ const CHECK: Duration = Duration::from_secs(2);
 
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
 static FAILED: AtomicBool = AtomicBool::new(false);
+static SEEN: AtomicBool = AtomicBool::new(false);
 
 /// A pasta do programa, onde a autorização fica.
 pub fn remember(folder: &Path) {
@@ -29,7 +30,16 @@ fn allowed_in(folder: &Path, desktop: &str) -> bool {
 /// Tenta-se a via direta? Pergunta-se de cada vez: a autorização pode ter sido retirada.
 pub fn direct() -> bool {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    FOLDER.get().is_some_and(|folder| allowed_in(folder, &desktop))
+    let allowed = FOLDER.get().is_some_and(|folder| allowed_in(folder, &desktop));
+    if allowed {
+        SEEN.store(true, Relaxed);
+    }
+    allowed
+}
+
+/// A autorização valeu desde que o agente arrancou e já não vale.
+pub fn withdrawn() -> bool {
+    SEEN.load(Relaxed) && !direct()
 }
 
 /// Abrir não vai perguntar nada à pessoa.

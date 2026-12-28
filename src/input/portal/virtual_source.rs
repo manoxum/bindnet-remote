@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
 use ashpd::desktop::{PersistMode, Session};
 
-use super::mutter::Cast;
+use super::mutter::{Cast, Watch};
 use crate::input::Keep;
 
 pub enum VirtualSource {
@@ -24,12 +24,14 @@ impl VirtualSource {
         Ok(VirtualSource::Portal(portal, session))
     }
 
-    /// Cria o monitor e devolve o nó do PipeWire. O portal pergunta, se ainda não tem resposta.
-    pub async fn start(&mut self, dir: &Path) -> Result<u32> {
+    /// Cria o monitor e devolve o nó do PipeWire, com quem vigia o fim dele quando é direto do
+    /// Mutter. O portal pergunta, se ainda não tem resposta.
+    pub async fn start(&mut self, dir: &Path) -> Result<(u32, Option<Watch>)> {
         let (portal, session) = match self {
             VirtualSource::Direct(cast) => {
+                let closed = cast.session.receive_signal("Closed").await?;
                 cast.session.call::<_, _, ()>("Start", &()).await?;
-                return cast.node().await;
+                return Ok((cast.node().await?, Some(Watch::over(vec![closed]))));
             }
             VirtualSource::Portal(portal, session) => (portal, session),
         };
@@ -46,7 +48,7 @@ impl VirtualSource {
         if let Some(token) = granted.restore_token() {
             crate::files::write_private(&saved, token.as_bytes())?;
         }
-        Ok(granted.streams().first().context("o sistema não criou o monitor extra")?.pipe_wire_node_id())
+        Ok((granted.streams().first().context("o sistema não criou o monitor extra")?.pipe_wire_node_id(), None))
     }
 
     /// Ligação ao PipeWire própria do portal; direto do Mutter vale a da pessoa.

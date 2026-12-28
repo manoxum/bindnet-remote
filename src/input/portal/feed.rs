@@ -49,7 +49,7 @@ impl Feed {
 
     /// O monitor ainda existe e há quem o leia?
     pub async fn alive(&mut self) -> bool {
-        matches!(self.keeper.try_wait(), Ok(None)) && mirror::virtual_monitors().await.is_ok_and(|all| all.contains(&self.name))
+        matches!(self.keeper.try_wait(), Ok(None)) && self.mirror.alive() && mirror::virtual_monitors().await.is_ok_and(|all| all.contains(&self.name))
     }
 
     /// Retira o monitor. Primeiro a captura, depois quem o mantém: ao contrário, o GNOME ficava

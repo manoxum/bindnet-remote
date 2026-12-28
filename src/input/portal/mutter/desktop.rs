@@ -1,20 +1,19 @@
 //! Injetar e partilhar o ecrã numa sessão RemoteDesktop do próprio Mutter.
 use anyhow::{Context, Result};
-use tokio::task::AbortHandle;
 use zbus::zvariant::OwnedObjectPath;
 use zbus::{Connection, Proxy};
 
 use super::super::session::Shared;
-use super::{Cast, proxy, root, route};
+use super::{Cast, End, Watch, proxy, root};
 use crate::wire::messages::Monitor;
 
-const SERVICE: &str = "org.gnome.Mutter.RemoteDesktop";
+pub const SERVICE: &str = "org.gnome.Mutter.RemoteDesktop";
 
 pub struct Desktop {
     pub(super) session: Proxy<'static>,
     pub(super) cast: Option<Cast>,
     pub shared: Option<Shared>,
-    watch: AbortHandle,
+    watch: Watch,
 }
 
 impl Desktop {
@@ -23,12 +22,15 @@ impl Desktop {
         let remote = root(&bus, SERVICE, "/org/gnome/Mutter/RemoteDesktop").await?;
         let path: OwnedObjectPath = remote.call("CreateSession", &()).await?;
         let session = proxy(&bus, SERVICE, path, "org.gnome.Mutter.RemoteDesktop.Session").await?;
+        let mut closed = vec![session.receive_signal("Closed").await?];
         let mut cast = None;
         if screen {
             let id: String = session.get_property("SessionId").await?;
             let monitors = super::super::screens::monitors().await;
             let connector = &chosen(&monitors).context("o GNOME não disse que monitores há")?.name;
-            cast = Some(Cast::monitor(&bus, &id, connector).await?);
+            let shown = Cast::monitor(&bus, &id, connector).await?;
+            closed.push(shown.session.receive_signal("Closed").await?);
+            cast = Some(shown);
         }
         session.call::<_, _, ()>("Start", &()).await?;
         let shared = match cast.as_mut() {
@@ -39,26 +41,17 @@ impl Desktop {
             }
             None => None,
         };
-        // Retirada a autorização, a sessão acaba sem esperar pelo fim de quem controla.
-        let revocable = session.clone();
-        let watch = tokio::spawn(async move {
-            route::revoked().await;
-            let _ = revocable.call::<_, _, ()>("Stop", &()).await;
-        })
-        .abort_handle();
-        Ok(Desktop { session, cast, shared, watch })
+        Ok(Desktop { session, cast, shared, watch: Watch::over(closed) })
+    }
+
+    /// Como acabou sem o agente pedir: o sistema fechou-a ou a autorização foi retirada.
+    pub fn ending(&self) -> impl Future<Output = Option<End>> + Send + use<> {
+        self.watch.ending()
     }
 
     pub async fn close(&self) {
-        self.watch.abort();
+        self.watch.stop();
         let _ = self.session.call::<_, _, ()>("Stop", &()).await;
-    }
-}
-
-impl Drop for Desktop {
-    fn drop(&mut self) {
-        // Sem isto a tarefa mantinha a ligação, e com ela a sessão.
-        self.watch.abort();
     }
 }
 

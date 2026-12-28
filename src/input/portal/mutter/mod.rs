@@ -7,11 +7,13 @@ use zbus::{Connection, Proxy};
 pub mod capture;
 mod cast;
 pub mod desktop;
+mod end;
 mod grabber;
 mod notify;
 pub mod route;
 
 pub use cast::Cast;
+pub use end::{End, Watch, by_choice, locked, locked_out};
 
 async fn proxy(bus: &Connection, service: &'static str, path: OwnedObjectPath, interface: &'static str) -> zbus::Result<Proxy<'static>> {
     Proxy::new(bus, service, path, interface).await

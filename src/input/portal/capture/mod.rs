@@ -21,14 +21,21 @@ const RETRY: Duration = Duration::from_secs(5);
 pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSender<Input>) {
     let mut edges = Borders::default();
     let mut found = jumps::watch();
+    let mut held = false;
     loop {
-        tokio::select! {
-            request = requests.recv() => match request {
-                None => return,
-                Some(Grab::Edges(wanted)) => edges = wanted,
-                Some(_) => {}
-            },
-            Ok(()) = found.changed() => {}
+        if std::mem::take(&mut held) {
+            if !asked_again(&mut requests, &mut edges).await {
+                return;
+            }
+        } else {
+            tokio::select! {
+                request = requests.recv() => match request {
+                    None => return,
+                    Some(Grab::Edges(wanted)) => edges = wanted,
+                    Some(_) => {}
+                },
+                Ok(()) = found.changed() => {}
+            }
         }
         while !edges.is_empty() || !found.borrow().is_empty() {
             match serve(&mut requests, &inputs, &mut edges).await {
@@ -40,11 +47,35 @@ pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSen
                     if refused(&problem) {
                         break;
                     }
+                    // «Parar» no GNOME ou autorização retirada: só volta com um pedido novo.
+                    if mutter::by_choice(&problem) {
+                        held = true;
+                        break;
+                    }
                     sleep(RETRY).await;
+                    // Revogada com o ecrã bloqueado: o portal não pergunta sem ninguém pedir.
+                    if mutter::locked_out(&problem) && !route::direct() {
+                        held = true;
+                        break;
+                    }
                 }
             }
         }
     }
+}
+
+/// Espera por um pedido novo: outras bordas a levar o rato. Soltar ou suspender não conta.
+async fn asked_again(requests: &mut UnboundedReceiver<Grab>, edges: &mut Borders) -> bool {
+    while let Some(request) = requests.recv().await {
+        if let Grab::Edges(wanted) = request {
+            let new = wanted.sides != edges.sides;
+            *edges = wanted;
+            if new {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 async fn serve(requests: &mut UnboundedReceiver<Grab>, inputs: &UnboundedSender<Input>, edges: &mut Borders) -> anyhow::Result<()> {
@@ -68,5 +99,24 @@ pub fn explain(problem: &anyhow::Error) -> String {
         Some(ashpd::Error::Response(_)) => "a permissão foi recusada. Desligue e volte a ligar o controle para o sistema perguntar outra vez.".into(),
         Some(ashpd::Error::PortalNotFound(_)) => "este ambiente de trabalho não tem o portal necessário (GNOME 45+ ou KDE Plasma 6.1+).".into(),
         _ => format!("{problem:#}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wire::frames::Side;
+
+    #[tokio::test]
+    async fn after_being_stopped_only_new_borders_count() {
+        let (send, mut requests) = tokio::sync::mpsc::unbounded_channel();
+        let mut edges = Borders::from(vec![Side::Right]);
+        for request in [Grab::Release(None), Grab::Suspend(false), Grab::Edges(edges.clone())] {
+            send.send(request).unwrap();
+        }
+        send.send(Grab::Edges(Borders::default())).unwrap();
+        assert!(asked_again(&mut requests, &mut edges).await && edges.is_empty());
+        drop(send);
+        assert!(!asked_again(&mut requests, &mut edges).await);
     }
 }

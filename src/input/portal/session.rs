@@ -33,9 +33,17 @@ pub enum Gesture {
     Point(f64, f64),
 }
 
-/// Onde o `pipewiresrc` vai buscar o nó: pela ligação do portal (descritor 3) ou pela da pessoa.
+/// Na ligação da pessoa vê-se tudo: se o nó morreu, o WirePlumber ligava a captura à fonte por
+/// omissão, que pode ser a câmara. Sem espaços, porque a linha se parte por eles.
+const ONLY_THIS_NODE: &str = "stream-properties=props,node.dont-fallback=(string)true,node.dont-reconnect=(string)true";
+
+/// Onde o `pipewiresrc` vai buscar o nó: pela ligação do portal (descritor 3, que só vê o que foi
+/// autorizado) ou pela da pessoa, e então só esse nó.
 pub fn pipewire_path(remote: &Keep, node: u32) -> String {
-    format!("{}path={node}", if remote.is_some() { "fd=3 " } else { "" })
+    match remote {
+        Some(_) => format!("fd=3 path={node}"),
+        None => format!("path={node} {ONLY_THIS_NODE}"),
+    }
 }
 
 fn state(down: bool) -> KeyState {
@@ -117,8 +125,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_portal_connection_uses_a_descriptor() {
-        assert_eq!(pipewire_path(&None, 42), "path=42");
+    fn without_the_portal_a_dead_node_never_falls_back() {
+        assert_eq!(pipewire_path(&None, 42), "path=42 stream-properties=props,node.dont-fallback=(string)true,node.dont-reconnect=(string)true");
         let socket = std::os::unix::net::UnixStream::pair().unwrap().0;
         assert_eq!(pipewire_path(&Some(socket.into()), 42), "fd=3 path=42");
     }

@@ -4,27 +4,29 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use tokio::sync::Mutex;
 use tokio::time::sleep;
 
 use super::feed::{CLOSED, Feed, arrange};
 use super::layout;
 use super::mirror::convert;
-use super::mutter::{self, route};
+use super::mutter::{self, End, Watch, route};
 use super::session::pipewire_path;
 use super::virtual_source::VirtualSource;
 use crate::input::span::Wanted;
 use crate::input::{Keep, Source};
 
 pub struct Extension {
-    origin: Option<VirtualSource>,
     node: u32,
+    /// Só na via direta: o sistema fechou o monitor ou a autorização foi retirada.
+    watch: Option<Watch>,
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
+    origin: Option<VirtualSource>,
     feed: Option<Feed>,
     /// Onde o monitor deve ficar; sem célula nem lado decide o sistema.
     wanted: Wanted,
@@ -47,9 +49,22 @@ impl Extension {
 
     async fn negotiate(dir: &Path, origin: Result<VirtualSource>) -> Result<Extension> {
         // Guardado desde já: se o resto falhar, a sessão fecha-se ao ser largada.
-        let mut extension = Extension { origin: Some(origin?), node: 0, state: Mutex::default() };
-        extension.node = extension.origin.as_mut().context("sem sessão")?.start(dir).await?;
+        let state = State { origin: Some(origin?), ..State::default() };
+        let mut extension = Extension { node: 0, watch: None, state: Mutex::new(state) };
+        (extension.node, extension.watch) = extension.state.get_mut().origin.as_mut().context("sem sessão")?.start(dir).await?;
         Ok(extension)
+    }
+
+    /// Como acabou sem o agente pedir; `None` se não há o que vigiar ou foi largado antes.
+    pub fn ending(&self) -> impl Future<Output = Option<End>> + Send + use<> {
+        let ending = self.watch.as_ref().map(Watch::ending);
+        async move { ending?.await }
+    }
+
+    /// Fecha já, mesmo que ainda haja quem a tenha na mão.
+    pub async fn retire(&self) {
+        let mut state = self.state.lock().await;
+        dismantle(state.origin.take(), state.feed.take()).await;
     }
 
     /// A célula da grelha mudou: muda o monitor que já existe.
@@ -70,6 +85,8 @@ impl Extension {
 
     async fn ensure(&self, width: u32, height: u32) -> Result<Source> {
         let mut state = self.state.lock().await;
+        // Depois de fechado, o número do nó pode já ser de outra coisa.
+        ensure!(state.origin.is_some(), "o monitor extra foi fechado");
         let usable = match state.feed.as_mut() {
             Some(feed) => feed.size == (width, height) && feed.alive().await,
             None => false,
@@ -79,7 +96,7 @@ impl Extension {
                 let _turn = layout::turn().await;
                 old.close().await;
             }
-            match Feed::open(self.node, self.remote().await?, (width, height), &state.wanted).await {
+            match Feed::open(self.node, state.remote().await?, (width, height), &state.wanted).await {
                 Ok(opened) => state.feed = Some(opened),
                 // Sem a API do GNOME envia-se o próprio monitor virtual.
                 Err(problem) => {
@@ -89,9 +106,9 @@ impl Extension {
             }
         }
         let (path, keep, mirrored) = match state.feed.as_ref() {
-            Some(feed) => (format!("path={}", feed.mirror.node), None, true),
+            Some(feed) => (pipewire_path(&None, feed.mirror.node), None, true),
             None => {
-                let keep = self.remote().await?;
+                let keep = state.remote().await?;
                 (pipewire_path(&keep, self.node), keep, false)
             }
         };
@@ -99,24 +116,33 @@ impl Extension {
         let element = format!("pipewiresrc {path} do-timestamp=true keepalive-time=500 ! {}", convert(&size, mirrored).await);
         Ok(Source { element, width: width.into(), height: height.into(), keep })
     }
+}
 
+impl State {
     async fn remote(&self) -> Result<Keep> {
         self.origin.as_ref().context("o monitor extra foi fechado")?.remote().await
     }
 }
 
+/// Primeiro a captura e só depois a origem do monitor.
+async fn dismantle(origin: Option<VirtualSource>, feed: Option<Feed>) {
+    let _turn = layout::turn().await;
+    if let Some(feed) = feed {
+        feed.close().await;
+    }
+    if let Some(origin) = origin {
+        origin.close().await;
+    }
+    sleep(CLOSED).await;
+}
+
 impl Drop for Extension {
     fn drop(&mut self) {
-        let (origin, feed) = (self.origin.take(), self.state.get_mut().feed.take());
-        tokio::spawn(async move {
-            let _turn = layout::turn().await;
-            if let Some(feed) = feed {
-                feed.close().await;
-            }
-            if let Some(origin) = origin {
-                origin.close().await;
-            }
-            sleep(CLOSED).await;
-        });
+        let state = self.state.get_mut();
+        let (origin, feed) = (state.origin.take(), state.feed.take());
+        // Já fechado não há nada a fazer.
+        if origin.is_some() || feed.is_some() {
+            tokio::spawn(dismantle(origin, feed));
+        }
     }
 }

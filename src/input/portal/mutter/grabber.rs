@@ -84,9 +84,11 @@ impl Grabber {
     pub async fn release(&mut self, at: Option<(f64, f64)>) -> Result<()> {
         if self.active.take().is_some() {
             let options: HashMap<&str, Value> = at.map(|at| ("cursor_position", Value::from(at))).into_iter().collect();
-            // Pode o sistema tê-la acabado entretanto; não é motivo para recomeçar.
-            if let Err(problem) = self.session.call::<_, _, ()>("Release", &(options,)).await {
-                eprintln!("o sistema já tinha largado o rato: {problem}");
+            // Se o rato ficou preso, recomeça-se: fechar a sessão solta-o.
+            if let Err(problem) = self.session.call::<_, _, ()>("Release", &(options,)).await
+                && !released_already(&problem.to_string())
+            {
+                return Err(problem.into());
             }
         }
         Ok(())
@@ -103,5 +105,22 @@ impl Grabber {
         } else {
             self.enable(edges).await
         }
+    }
+}
+
+/// O sistema já tinha acabado a captura entretanto: não há nada preso.
+fn released_already(problem: &str) -> bool {
+    problem.contains("Capture not active")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_ended_capture_is_ignored_on_release() {
+        assert!(released_already("org.freedesktop.DBus.Error.AccessDenied: Capture not active"));
+        assert!(!released_already("org.freedesktop.DBus.Error.AccessDenied: Permission denied"));
+        assert!(!released_already("org.freedesktop.DBus.Error.NoReply: timeout"));
     }
 }

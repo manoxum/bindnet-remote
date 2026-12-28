@@ -1,4 +1,6 @@
 //! A captura numa sessão InputCapture do próprio Mutter.
+use std::time::Duration;
+
 use anyhow::Result;
 use futures_util::StreamExt;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -9,12 +11,15 @@ use zbus::zvariant::{OwnedFd, OwnedObjectPath};
 use super::super::super::{Grab, Input};
 use super::super::capture::eis;
 use super::super::layout::jumps;
+use super::end::{self, End};
 use super::grabber::Grabber;
 use super::{proxy, root, route};
 use crate::input::edge::borders::Borders;
 
 const SERVICE: &str = "org.gnome.Mutter.InputCapture";
 const KEYBOARD_AND_POINTER: u32 = 3;
+/// Quanto se espera pelo sinal que explica uma falha.
+const CLOSING: Duration = Duration::from_millis(500);
 
 pub struct Live {
     grabber: Grabber,
@@ -45,9 +50,17 @@ impl Live {
     }
 
     pub async fn serve(mut self, requests: &mut UnboundedReceiver<Grab>, inputs: &UnboundedSender<Input>, edges: &mut Borders) -> Result<()> {
-        let result = self.run(requests, inputs, edges).await;
+        let mut result = self.run(requests, inputs, edges).await;
+        // O fluxo de eventos pode acabar antes de o sinal ser lido.
+        if result.as_ref().is_err_and(|problem| problem.downcast_ref::<End>().is_none()) && self.was_closed().await {
+            result = Err(end::why().await.into());
+        }
         let _ = self.grabber.session.call::<_, _, ()>("Close", &()).await;
         result
+    }
+
+    async fn was_closed(&mut self) -> bool {
+        tokio::time::timeout(CLOSING, self.closed.next()).await.is_ok_and(|signal| signal.is_some())
     }
 
     async fn run(&mut self, requests: &mut UnboundedReceiver<Grab>, inputs: &UnboundedSender<Input>, edges: &mut Borders) -> Result<()> {
@@ -66,8 +79,8 @@ impl Live {
                     self.grabber.arrange(edges, inputs).await?;
                 },
                 Some(_) = self.zones_changed.next() => self.grabber.arrange(edges, inputs).await?,
-                Some(_) = self.closed.next() => anyhow::bail!("o sistema fechou a captura"),
-                () = &mut revoked => anyhow::bail!("a autorização direta do GNOME foi retirada"),
+                Some(_) = self.closed.next() => return Err(end::why().await.into()),
+                () = &mut revoked => return Err(End::Revoked.into()),
                 request = requests.recv() => match request {
                     None => return Ok(()),
                     Some(Grab::Edges(wanted)) => {

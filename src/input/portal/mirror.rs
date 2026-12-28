@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use anyhow::{Context, Result};
 use futures_util::StreamExt;
+use tokio::task::JoinHandle;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, Proxy};
 
@@ -38,6 +39,8 @@ pub struct Mirror {
     session: OwnedObjectPath,
     /// A sessão dura enquanto esta ligação estiver aberta.
     bus: Connection,
+    /// Espera pelo `Closed`: acabada, o nó já não é o deste monitor.
+    closed: JoinHandle<()>,
 }
 
 impl Mirror {
@@ -50,15 +53,28 @@ impl Mirror {
         let stream: OwnedObjectPath = session.call("RecordMonitor", &(monitor, options)).await?;
         let stream = Proxy::new(&bus, CAST, stream, "org.gnome.Mutter.ScreenCast.Stream").await?;
         let mut added = stream.receive_signal("PipeWireStreamAdded").await?;
+        let mut closed = session.receive_signal("Closed").await?;
         session.call::<_, _, ()>("Start", &()).await?;
         let signal = tokio::time::timeout(std::time::Duration::from_secs(5), added.next()).await.context("o GNOME não entregou a imagem")?;
         let node = signal.context("o GNOME fechou a captura")?.body().deserialize()?;
-        Ok(Mirror { node, session: path, bus })
+        let closed = tokio::spawn(async move { drop(closed.next().await) });
+        Ok(Mirror { node, session: path, bus, closed })
+    }
+
+    pub fn alive(&self) -> bool {
+        !self.closed.is_finished()
     }
 
     /// Acaba a captura e espera pelo GNOME, em vez de lhe desaparecer a meio.
     pub async fn close(self) {
         let _ = self.bus.call_method(Some(CAST), &self.session, Some("org.gnome.Mutter.ScreenCast.Session"), "Stop", &()).await;
+    }
+}
+
+impl Drop for Mirror {
+    fn drop(&mut self) {
+        // O sinal segura a ligação, e com ela a sessão.
+        self.closed.abort();
     }
 }
 

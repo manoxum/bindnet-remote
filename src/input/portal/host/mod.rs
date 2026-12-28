@@ -8,11 +8,12 @@ use tokio::sync::{Mutex, watch};
 
 mod act;
 mod backend;
+mod ending;
 mod entrance;
 
 use super::Extension;
 use super::capture::explain;
-use super::mutter::route;
+use super::mutter::{self, End, route};
 use super::session::{pipewire_path, saved_token};
 use crate::input::Source;
 use backend::Backend;
@@ -23,7 +24,11 @@ pub struct Host {
     pub(super) dir: PathBuf,
     /// Nunca se espera pelo sistema com isto preso: a imagem e o rato dependem dele.
     now: watch::Sender<Option<(bool, Arc<Backend>)>>,
-    pub(super) monitors: Mutex<HashMap<String, Arc<Extension>>>,
+    pub(super) monitors: Arc<Mutex<HashMap<String, Arc<Extension>>>>,
+    /// Nós cujo monitor extra a pessoa parou ou revogou: só volta com uma sessão nova.
+    pub(super) halted: Arc<std::sync::Mutex<HashMap<String, End>>>,
+    /// Porque é que não há sessão, quando foi o sistema que a tirou ou não a deu.
+    ended: watch::Sender<Option<End>>,
 }
 
 /// O sistema pode não responder a um fecho; ninguém fica à espera disso.
@@ -32,12 +37,13 @@ const CLOSING: Duration = Duration::from_secs(10);
 impl Host {
     pub fn new(dir: PathBuf) -> Host {
         route::remember(&dir);
-        Host { dir, now: watch::channel(None).0, monitors: Mutex::default() }
+        Host { dir, now: watch::channel(None).0, monitors: Arc::default(), halted: Arc::default(), ended: watch::channel(None).0 }
     }
 
-    /// Abrir não vai perguntar nada: autorizado na instalação ou já antes.
+    /// Não se abre só para perguntar: autorizado na instalação ou já antes. Depois de revogar,
+    /// a pergunta também espera por quem se ligue.
     pub fn allowed(&self, screen: bool) -> bool {
-        route::silent() || saved_token(&self.dir, screen).exists()
+        route::silent() || route::withdrawn() || saved_token(&self.dir, screen).exists()
     }
 
     pub async fn open(&self, screen: bool) -> Result<()> {
@@ -45,12 +51,20 @@ impl Host {
             return Ok(());
         }
         self.close();
-        let desktop = Backend::open(&self.dir, screen).await.map_err(|problem| anyhow::anyhow!(explain(&problem)))?;
-        self.now.send_replace(Some((screen, Arc::new(desktop))));
+        let desktop = Backend::open(&self.dir, screen).await.map_err(|problem| {
+            if mutter::inhibited(&problem) {
+                self.ended.send_replace(Some(End::Locked));
+            }
+            anyhow::anyhow!(explain(&problem))
+        })?;
+        let desktop = Arc::new(desktop);
+        self.now.send_replace(Some((screen, desktop.clone())));
+        self.supervise(&desktop);
         Ok(())
     }
 
     pub fn close(&self) {
+        self.ended.send_replace(None);
         if let Some((_, desktop)) = self.now.send_replace(None) {
             tokio::spawn(async move { tokio::time::timeout(CLOSING, desktop.close()).await.is_ok() });
         }

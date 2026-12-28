@@ -3,7 +3,7 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use super::super::mutter::{self, desktop, route};
+use super::super::mutter::{self, End, desktop, route};
 use super::super::session::{Desktop, Gesture, Shared};
 use crate::input::Keep;
 
@@ -37,6 +37,14 @@ impl Backend {
         match self {
             Backend::Portal(desktop) => Ok(Some(desktop.pipewire().await?)),
             Backend::Direct(_) => Ok(None),
+        }
+    }
+
+    /// Só a via direta se vigia: o portal dá uma ligação própria, que não vê mais nada.
+    pub fn ending(&self) -> Option<impl Future<Output = Option<End>> + Send + use<>> {
+        match self {
+            Backend::Portal(_) => None,
+            Backend::Direct(desktop) => Some(desktop.ending()),
         }
     }
 
