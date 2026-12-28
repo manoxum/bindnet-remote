@@ -11,9 +11,9 @@ use tokio::time::timeout;
 use super::rendezvous::Site;
 use crate::link::Medium;
 use crate::net::{Connected, interfaces};
-use crate::udp::session::beside;
 use crate::wire::conn::{self, DIRECT};
 use crate::wire::frames::ROUTES;
+use bindnet_p2p::near::session::beside;
 
 pub const MEDIUM: &str = "p2p";
 /// Quanto se espera pelo ROUTES do outro: ele também tem de descobrir os endereços dele.

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::link::Frame;
+use super::Frame;
 
 /// Tudo o que está por confirmar tem de caber num pacote; o resto espera na fila, onde os
 /// movimentos se juntam.

@@ -2,10 +2,10 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::quic::bond::Bond;
+use crate::quic::keys::{Fingerprint, GESTURES, Own};
+use crate::quic::transport::server;
 use anyhow::Result;
-use bindnet_p2p::quic::bond::Bond;
-use bindnet_p2p::quic::keys::{Fingerprint, GESTURES, Own};
-use bindnet_p2p::quic::transport::server;
 use quinn::{AsyncUdpSocket, Connection, Endpoint, EndpointConfig, TokioRuntime, VarInt};
 
 /// Duas ligações no mesmo par de portas: a imagem pode encher a sua sem tirar a vez aos gestos.

@@ -2,17 +2,13 @@
 //! perdido não atrasa o que vem atrás. Sem resposta por UDP, tudo continua pelo TCP.
 #[cfg(test)]
 mod bench;
-mod drip;
-mod gestures;
-mod offer;
-mod pictures;
-mod run;
-pub mod session;
+mod side;
 mod socket;
-mod sound;
 #[cfg(test)]
 mod tests;
 mod upgrade;
 
-pub use session::Session;
+#[cfg(test)]
+use bindnet_p2p::near::session;
+pub use bindnet_p2p::near::session::Session;
 pub use upgrade::{Ends, Inbox, Upgrade, plain, serve};

@@ -1,7 +1,7 @@
 //! Cada imagem sai aos poucos quando, de rajada, fazia os gestos esperar por ela no router.
 use std::time::Duration;
 
-use bindnet_p2p::quic::rhythm::base::Base;
+use crate::quic::rhythm::base::Base;
 use tokio::time::{Instant, sleep_until};
 
 /// O que os gestos podem demorar além do percurso sem se mexer na imagem.

@@ -93,10 +93,10 @@ pub fn is_own(target: &IpAddr) -> bool {
     target.is_loopback() || known().iter().any(|i| i.ip() == *target)
 }
 
-/// Nome da placa que tem este endereço.
+/// A placa por onde passam os pacotes entre os dois.
 #[cfg(target_os = "linux")]
-pub fn name_of(local: &IpAddr) -> Option<String> {
-    physical().into_iter().find(|i| i.ip() == *local).map(|i| i.name)
+pub fn name_between(local: &IpAddr, remote: &IpAddr) -> Option<String> {
+    carrier(&physical(), local, remote).map(|i| i.name.clone())
 }
 
 /// A placa por onde se fala com `remote`. Quem está no hotspot também chega pelo endereço da placa de

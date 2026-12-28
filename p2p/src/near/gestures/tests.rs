@@ -1,5 +1,6 @@
 use super::*;
-use crate::wire::frames::{BUTTON, KEY};
+const BUTTON: u8 = 13;
+const KEY: u8 = 15;
 
 #[tokio::test(start_paused = true)]
 async fn the_next_packet_brings_what_was_lost_and_nothing_arrives_twice() {

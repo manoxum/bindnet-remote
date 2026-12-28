@@ -4,16 +4,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::quic::stream::follow;
 use anyhow::{Result, ensure};
-use bindnet_p2p::quic::stream::follow;
 use quinn::{Connection, RecvStream, SendStream};
 use tokio::sync::mpsc::Sender;
 use tokio::task::JoinSet;
 use tokio::time::sleep;
 
 use super::drip::Drip;
-use crate::link::{Frame, Link, is_whole};
-use crate::wire::frames::{MAX_FRAME, VIDEO};
+use super::{Frame, MAX_FRAME, Side, VIDEO, is_whole};
 
 const PICTURES: u8 = 1;
 const HEAVY: u8 = 2;
@@ -21,7 +20,7 @@ const HEAVY: u8 = 2;
 const LOOK: Duration = Duration::from_millis(4);
 
 /// Escreve ao ritmo da rede; `false` se a ligação ou o fluxo acabaram.
-async fn pour(link: &Link, connection: &Connection, stream: &mut SendStream, bytes: &[u8]) -> bool {
+async fn pour(link: &impl Side, connection: &Connection, stream: &mut SendStream, bytes: &[u8]) -> bool {
     let mut at = 0;
     while at < bytes.len() {
         follow(connection);
@@ -40,7 +39,7 @@ async fn pour(link: &Link, connection: &Connection, stream: &mut SendStream, byt
 }
 
 /// Uma imagem que não é completa, aos poucos se for preciso.
-async fn drip(link: &Link, connection: &Connection, stream: &mut SendStream, bytes: &[u8], drip: &mut Drip) -> bool {
+async fn drip(link: &impl Side, connection: &Connection, stream: &mut SendStream, bytes: &[u8], drip: &mut Drip) -> bool {
     for piece in bytes.chunks(drip.piece()) {
         if !pour(link, connection, stream, piece).await {
             return false;
@@ -59,10 +58,10 @@ async fn start(connection: &Connection, purpose: u8) -> Option<SendStream> {
 
 /// Envia as imagens e, sem elas, os ficheiros, até a ligação cair. `gestures`: a ligação que não pode
 /// ficar à espera delas.
-pub async fn send(link: &Link, connection: &Connection, gestures: &Connection) {
+pub async fn send(link: &impl Side, connection: &Connection, gestures: &Connection) {
     let (mut picture, mut heavy, mut pace) = (None, None, Drip::new());
     loop {
-        let frame = link.queue.heavy().await;
+        let frame = link.heavy().await;
         let (kind, data) = &frame;
         link.carried(*kind, data);
         let mut head = (1 + data.len() as u32).to_be_bytes().to_vec();
@@ -87,7 +86,7 @@ pub async fn send(link: &Link, connection: &Connection, gestures: &Connection) {
         let whole = is_whole(&frame);
         let done = tokio::select! {
             biased;
-            _ = link.queue.superseded() => None,
+            _ = link.superseded() => None,
             done = async {
                 pour(link, connection, stream, &head).await
                     && if whole { pour(link, connection, stream, data).await } else { drip(link, connection, stream, data, &mut pace).await }

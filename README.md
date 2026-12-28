@@ -25,7 +25,7 @@ src/ipc/         conversa com o bindnet-desktop, uma linha JSON por mensagem
 src/wire/        formato da ligação: molduras, aperto de mão e cifra
 src/link/        canais até outro nó: prioridades, medição e escolha
 src/net/         redes em comum, Bluetooth e USB
-src/udp/         imagem, som e controle por UDP, ao lado de um canal TCP
+src/udp/         imagem, som e controle por UDP, ao lado de um canal TCP (protocolo em p2p/src/near)
 src/direct/      internet direta: quando tentar e com quem
 p2p/             biblioteca da internet direta (STUN, NAT, QUIC), também para o app Android
 src/input/       capturar e injetar rato e teclado; grelha de ecrãs
@@ -83,7 +83,7 @@ Não tem ficheiro de configuração nem variáveis próprias: tudo chega pela en
 `bindnet-desktop`, e o estado sai pela saída. Quando ele fecha, o agente termina.
 
 - Porta **8533/TCP**. A firewall tem de a deixar entrar em pelo menos um dos lados.
-- Entre computadores, a imagem e o controle passam depois para UDP, numa porta escolhida pelo
+- Entre computadores, e com o celular, a imagem e o controle passam depois para UDP, numa porta escolhida pelo
   sistema para cada canal e presa ao outro nó. Uma firewall que aceite respostas não precisa de regra; se
   não deixar passar UDP, fica tudo em TCP.
 - Internet direta (`p2p`): os dois nós trocam endereços por um gateway, que não leva mais nada, e ligam-se

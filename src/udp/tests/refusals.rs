@@ -6,12 +6,13 @@ use bindnet_p2p::quic::keys::Own;
 use tokio::time::{sleep, timeout};
 
 use super::{HERE, over_udp, pair, sides, until};
-use crate::udp::offer::Offer;
-use crate::udp::pictures;
 use crate::udp::session::meet;
-use crate::udp::socket::{Wire, open};
+use crate::udp::socket::open;
 use crate::wire::frames::{KEY, UDP_ANSWER, UDP_OFFER, VIDEO};
 use crate::wire::messages::encode;
+use bindnet_p2p::near::offer::Offer;
+use bindnet_p2p::near::pictures;
+use bindnet_p2p::near::socket::Wire;
 
 #[tokio::test]
 async fn a_node_that_does_not_know_stays_on_tcp() {
@@ -25,7 +26,7 @@ async fn a_node_that_does_not_know_stays_on_tcp() {
 /// Respostas partidas, ou de uma porta onde ninguém responde (UDP bloqueado): fica tudo em TCP.
 #[tokio::test]
 async fn a_blocked_or_broken_answer_stays_on_tcp() {
-    let (silent, key) = (open(HERE, 0).unwrap(), Own::new().unwrap().public);
+    let (silent, key) = (open(HERE, &HERE, 0).unwrap(), Own::new().unwrap().public);
     let nobody = encode(&Offer::new(silent.local_addr().unwrap().port(), &key));
     for answer in [b"{".to_vec(), br#"{"port":80,"key":""}"#.to_vec(), vec![0xff; 4096], nobody] {
         let [(a, ..), (b, heard, _)] = sides(true, false).await;
@@ -42,7 +43,7 @@ async fn a_blocked_or_broken_answer_stays_on_tcp() {
 #[tokio::test]
 async fn a_broken_picture_stream_is_dropped() {
     let (one, two) = (Own::new().unwrap(), Own::new().unwrap());
-    let (a, b) = (open(HERE, 0).unwrap(), open(HERE, 0).unwrap());
+    let (a, b) = (open(HERE, &HERE, 0).unwrap(), open(HERE, &HERE, 0).unwrap());
     let ends = (a.local_addr().unwrap(), b.local_addr().unwrap());
     let (a, b) = (Wire::new(a, ends.1).await.unwrap(), Wire::new(b, ends.0).await.unwrap());
     let (rtt, for_a, for_b) = (Duration::from_millis(10), two.fingerprint(), one.fingerprint());
@@ -68,7 +69,7 @@ async fn a_broken_picture_stream_is_dropped() {
 async fn another_key_is_refused_both_ways() {
     for wrong in [true, false] {
         let (one, two, other) = (Own::new().unwrap(), Own::new().unwrap(), Own::new().unwrap());
-        let (a, b) = (open(HERE, 0).unwrap(), open(HERE, 0).unwrap());
+        let (a, b) = (open(HERE, &HERE, 0).unwrap(), open(HERE, &HERE, 0).unwrap());
         let ends: (SocketAddr, SocketAddr) = (a.local_addr().unwrap(), b.local_addr().unwrap());
         let (a, b) = (Wire::new(a, ends.1).await.unwrap(), Wire::new(b, ends.0).await.unwrap());
         let (for_a, for_b) = if wrong { (other.fingerprint(), one.fingerprint()) } else { (two.fingerprint(), other.fingerprint()) };

@@ -11,8 +11,7 @@ use super::gestures::Gestures;
 use super::pictures;
 use super::session::Session;
 use super::sound::{Hearing, Speaking};
-use crate::link::{Frame, Link};
-use crate::wire::frames::{AUDIO, SPEAKER};
+use super::{AUDIO, Frame, SPEAKER, Side};
 
 /// Primeiro byte de cada pacote solto.
 const GESTURES: u8 = 1;
@@ -28,7 +27,7 @@ const MAX_WAITING: usize = 4096;
 const LOSSY: Duration = Duration::from_secs(10);
 
 /// Serve o canal até cair; `receive` é chamado por ordem.
-pub async fn run(link: &Link, session: Session, mut receive: impl FnMut(u8, Vec<u8>)) {
+pub async fn run(link: &impl Side, session: Session, mut receive: impl FnMut(u8, Vec<u8>)) {
     let (gestures, news) = (Mutex::new(Gestures::default()), Notify::new());
     let ((long, longs), (arrived, arriving), (longer, long_ones)) = (unbounded_channel(), channel(16), channel(16));
     // Primeiro os gestos: a cada volta tudo isto se vê por ordem, e a imagem dá trabalho.
@@ -47,7 +46,7 @@ pub async fn run(link: &Link, session: Session, mut receive: impl FnMut(u8, Vec<
 }
 
 /// Envia gestos e som logo que há, e repete o que ficou por confirmar.
-async fn say(link: &Link, session: &Session, gestures: &Mutex<Gestures>, news: &Notify, long: impl Fn(Frame)) {
+async fn say(link: &impl Side, session: &Session, gestures: &Mutex<Gestures>, news: &Notify, long: impl Fn(Frame)) {
     let (mut speaking, mut card, mut lost, mut lossy) = (Speaking::default(), Speaking::default(), 0, None::<Instant>);
     let connection = &session.gestures;
     let send = |kind: u8, packet: Vec<u8>| {
@@ -61,7 +60,7 @@ async fn say(link: &Link, session: &Session, gestures: &Mutex<Gestures>, news: &
         };
         tokio::select! {
             biased;
-            (kind, data) = link.queue.urgent(full) => {
+            (kind, data) = link.urgent(full) => {
                 link.carried(kind, &data);
                 if kind == AUDIO || kind == SPEAKER {
                     let now = connection.stats().path.lost_packets + session.pictures.stats().path.lost_packets;
@@ -111,7 +110,7 @@ async fn read_long(connection: &Connection, arrived: tokio::sync::mpsc::Sender<F
 }
 
 async fn hear(
-    link: &Link,
+    link: &impl Side,
     session: &Session,
     gestures: &Mutex<Gestures>,
     news: &Notify,

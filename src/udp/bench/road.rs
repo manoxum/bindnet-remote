@@ -12,9 +12,9 @@ use tokio::time::sleep;
 
 use super::air::{Air, Plug, address, plugs};
 use crate::link::{Link, Medium, Set};
-use crate::udp::run::run;
 use crate::udp::session::meet;
 use crate::wire::conn::{self, NETWORK, Raw, Secret};
+use bindnet_p2p::near::run;
 
 const UNSENT: u64 = 16 << 10;
 
@@ -136,8 +136,8 @@ async fn fast(there: &Arc<Air>, back: &Arc<Air>, ends: &Ends) {
     ends.near.0.add(a.clone());
     ends.far.0.add(b.clone());
     tokio::select! {
-        _ = run(&a, sa, |kind, data| ends.near.1(kind, data)) => {}
-        _ = run(&b, sb, |kind, data| ends.far.1(kind, data)) => {}
+        _ = run(&*a, sa, |kind, data| ends.near.1(kind, data)) => {}
+        _ = run(&*b, sb, |kind, data| ends.far.1(kind, data)) => {}
     }
     ends.fallen.fetch_add(1, Ordering::Relaxed);
     a.close();

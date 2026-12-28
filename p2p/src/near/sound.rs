@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::link::Frame;
+use super::Frame;
 
 /// Com perdas, cada pacote leva também os dois sons anteriores (10 ms): o que falta chega com o
 /// seguinte, sem repetir pedidos nem esperar por eles.
