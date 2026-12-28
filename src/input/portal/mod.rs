@@ -21,4 +21,5 @@ pub use host::Host;
 pub use identity::identify;
 pub use idle::Idle;
 pub use layout::apply as apply_layout;
+pub use layout::notice as layout_notice;
 pub use screens::{monitors, screen_size};

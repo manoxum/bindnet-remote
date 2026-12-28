@@ -26,7 +26,13 @@ pub use acts::{inject, next_act};
 pub use presence::{Presence, watch_person};
 pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_size};
 #[cfg(target_os = "linux")]
-pub use system::identify;
+pub use system::{identify, layout_notice};
+
+/// Só o GNOME tem esta proteção.
+#[cfg(not(target_os = "linux"))]
+pub fn layout_notice() -> &'static str {
+    ""
+}
 
 use crate::wire::frames::Side;
 use edge::Area;

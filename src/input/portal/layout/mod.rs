@@ -7,4 +7,4 @@ mod place;
 
 pub use arrange::apply;
 pub use intact::{claim, spoil};
-pub use place::{Rect, beside, turn};
+pub use place::{Rect, beside, notice, turn};

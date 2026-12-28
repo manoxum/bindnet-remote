@@ -1,6 +1,7 @@
 //! Põe o monitor virtual do lado escolhido na grelha, só enquanto a sessão durar
 //! (configuração temporária do GNOME, que não fica gravada).
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -28,6 +29,21 @@ static TURN: Mutex<()> = Mutex::const_new(());
 
 pub async fn turn() -> MutexGuard<'static, ()> {
     TURN.lock().await
+}
+
+/// Ficou por arrumar o que a grelha pede.
+static STUCK: AtomicBool = AtomicBool::new(false);
+
+/// O aviso para o painel; vazio se a disposição está como se pediu.
+pub fn notice() -> &'static str {
+    said(STUCK.load(Ordering::Relaxed))
+}
+
+fn said(stuck: bool) -> &'static str {
+    match stuck {
+        true => "Os ecrãs não mudam de sítio: um monitor extra já saiu nesta sessão do GNOME. Termine a sessão do GNOME e volte a entrar; a passagem do rato já segue a grelha.",
+        false => "",
+    }
 }
 
 /// x, y, largura e altura no ambiente de trabalho.
@@ -91,6 +107,7 @@ pub async fn rearrange(steady: Duration, decide: impl FnOnce(&[Vec<String>], &[R
     let (names, rects, primary) = read(&monitors, &logical)?;
     let Some(spots) = decide(&names, &rects, primary) else { return Ok(()) };
     if spots.iter().zip(&rects).all(|(spot, rect)| *spot == (rect.0, rect.1)) {
+        STUCK.store(false, Ordering::Relaxed);
         return Ok(());
     }
     let layout = logical
@@ -103,6 +120,7 @@ pub async fn rearrange(steady: Duration, decide: impl FnOnce(&[Vec<String>], &[R
         .collect::<Result<Vec<_>>>()?;
     if !intact::intact().await {
         eprintln!("os ecrãs ficam como estão: já saiu um monitor extra nesta sessão do GNOME");
+        STUCK.store(true, Ordering::Relaxed);
         return Ok(());
     }
     bus.call_method(Some(DISPLAY), PATH, Some(DISPLAY), "ApplyMonitorsConfig", &(serial, TEMPORARY, layout, HashMap::<&str, Value>::new())).await?;
@@ -120,4 +138,12 @@ fn rect(screen: &Logical, monitors: &[Monitor]) -> Result<Rect> {
     let (width, height) = ((f64::from(mode.1) / scale).round() as i32, (f64::from(mode.2) / scale).round() as i32);
     // Transformações ímpares são rotações de um quarto de volta.
     Ok(if transform % 2 == 1 { (*x, *y, height, width) } else { (*x, *y, width, height) })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_screens_left_in_place_are_reported() {
+        assert!(super::said(false).is_empty() && super::said(true).contains("GNOME"));
+    }
 }
