@@ -27,7 +27,7 @@ impl Hub {
         tokio::spawn(interfaces::watch());
         let host = Arc::new(Host::new(first.dir.clone()));
         let (acts, waiting) = unbounded_channel();
-        let (shared, crowded) = watch::channel(false);
+        let (shared, crowded) = watch::channel(Default::default());
         let presence = Arc::new(Presence::default());
         tokio::spawn(input::watch_person(presence.clone(), crowded, events::forward(&events, |()| Event::Person)));
         tokio::spawn(input::inject(host.clone(), waiting, presence, events::forward(&events, host_event)));

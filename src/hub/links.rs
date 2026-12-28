@@ -80,7 +80,7 @@ impl Hub {
         if peer.by_adb().is_none() {
             self.pilot.forget(node);
         }
-        (peer.entered, peer.last_gesture, peer.showing) = (false, None, None);
+        (peer.entered, peer.last_gesture, peer.showing, peer.sent_home) = (false, None, None, None);
         (peer.offered, peer.lost, peer.awaiting_pin) = (false, true, false);
         // Um monitor pedido com o outro fora de vista nao segue depois da queda sem o PIN.
         peer.unsent = false;
@@ -148,6 +148,7 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         udp: true,
         can: Abilities::MINE,
         cursors: true,
+        yields: true,
         ..Greeting::default()
     }
 }

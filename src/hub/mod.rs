@@ -29,6 +29,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+use crate::input::Watching;
 use crate::input::{Act, Grab, Host};
 use crate::ipc::{Cells, Config, Status};
 use crate::net::listener::Secrets;
@@ -93,7 +94,7 @@ struct System {
     acts: UnboundedSender<Act>,
     grab: UnboundedSender<Grab>,
     wanted: watch::Sender<Option<bool>>,
-    shared: watch::Sender<bool>,
+    shared: watch::Sender<Watching>,
 }
 
 #[derive(Default)]

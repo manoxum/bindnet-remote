@@ -120,3 +120,25 @@ async fn each_side_can_cross_even_if_the_other_left_its_pointer_here() {
     settle().await;
     assert!(matches!(b.grabbed()[..], [Grab::Release(None), Grab::Suspend(true)]));
 }
+
+#[tokio::test(start_paused = true)]
+async fn whoever_moves_their_own_mouse_takes_it_at_once() {
+    let (mut a, mut b) = pair(("both", "both")).await;
+    b.change(|node| (node.enabled, node.side) = (true, "left".into()));
+    settle().await;
+    b.input(Input::Activated { side: Side::Left, x: 0.0, y: 500.0 });
+    settle().await;
+    (a.grabbed(), b.grabbed(), a.did());
+    // Sem esperar: quem está em `a` mexe no seu rato e o de `b` volta para casa.
+    let _ = a.events.send(Event::Person);
+    settle().await;
+    assert_eq!(a.grabbed(), [Grab::Suspend(false)]);
+    assert!(matches!(b.grabbed()[..], [Grab::Release(_)]));
+    // O que vinha a caminho já não mexe em nada; atravessar outra vez volta a valer.
+    b.input(Input::Motion(-10.0, 0.0));
+    settle().await;
+    assert_eq!(a.did(), []);
+    b.input(Input::Activated { side: Side::Left, x: 0.0, y: 500.0 });
+    settle().await;
+    assert!(matches!(a.did()[..], [Act::Enter(..)]));
+}

@@ -87,7 +87,7 @@ async fn the_app_stops_recording_when_the_cable_shows_the_screen() {
         acts: unbounded_channel().0,
         grab: unbounded_channel().0,
         wanted: watch::channel(None).0,
-        shared: watch::channel(false).0,
+        shared: watch::channel(Default::default()).0,
     };
     let mut hub = Hub::assemble(&config, events, system, viewer);
     let (peer, link) = phone("network", shares());

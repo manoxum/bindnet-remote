@@ -9,8 +9,8 @@ use crate::link::record_picture;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
-    AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW,
-    VIEW_INFO, VIEW_STOP,
+    AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO,
+    VIEW, VIEW_INFO, VIEW_STOP,
 };
 use crate::wire::frames::{BUTTON, KEY, MAX_CLIPBOARD, SCROLL};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
@@ -25,6 +25,13 @@ impl Hub {
         match kind {
             HELLO => self.greeted(node, &data),
             LEAVE => self.let_go(node),
+            SENT_HOME => {
+                let before = self.pilot.target();
+                self.pilot.yield_to(peer);
+                if self.pilot.target() != before {
+                    self.crossed(before, None);
+                }
+            }
             ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.node.controls_me() => self.gesture(node, kind, &data),
             // Com a área de transferência desligada para este nó, ele também não a lê.
             CLIPBOARD_REQUEST if peer.node.drives_me() && peer.node.clipboard => self.copy_to(node),

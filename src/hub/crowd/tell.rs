@@ -3,6 +3,7 @@ use tokio::time::Instant;
 
 use super::arbiter::Refusal;
 use super::{CURSORS_EVERY, Hub, WARN_EVERY};
+use crate::input::Watching;
 use crate::wire::crowd::{ACTING, Crowd, Cursor, MAX_PEOPLE, NOWHERE, Person, TYPING, cursors, short};
 use crate::wire::frames::{CROWD, CURSORS};
 use crate::wire::messages::encode;
@@ -45,7 +46,7 @@ impl Hub {
             controls: self.peers[id].node.drives_me(),
         };
         let people = self.peers.iter().filter(|(_, peer)| self.is_inside(peer)).map(|(id, _)| person(id)).take(MAX_PEOPLE).collect();
-        Crowd { people, me: self.number(node), shared: *self.room.shared.borrow(), seated: self.room.arbiter.seated(now), refused }
+        Crowd { people, me: self.number(node), shared: *self.room.shared.borrow() == Watching::Many, seated: self.room.arbiter.seated(now), refused }
     }
 
     /// Conta a quem cá está quem são os outros, se mudou.
@@ -79,7 +80,7 @@ impl Hub {
             return;
         }
         self.room.moved = false;
-        if !*self.room.shared.borrow() {
+        if *self.room.shared.borrow() != Watching::Many {
             return;
         }
         let arbiter = &self.room.arbiter;

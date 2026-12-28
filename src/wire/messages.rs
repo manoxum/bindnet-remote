@@ -41,6 +41,9 @@ pub struct Greeting {
     /// Desenha o cursor de cada pessoa (CROWD e CURSORS).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cursors: bool,
+    /// Volta para casa quando lho pedem (SENT_HOME).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub yields: bool,
     #[serde(flatten)]
     pub can: Abilities,
 }

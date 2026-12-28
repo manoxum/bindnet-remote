@@ -5,6 +5,7 @@ mod arbiter;
 #[cfg(all(test, target_os = "linux"))]
 mod bench;
 mod colors;
+mod owner;
 mod tell;
 #[cfg(test)]
 mod tests;
@@ -18,6 +19,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::Hub;
+use crate::input::Watching;
 use crate::wire::frames::{BUTTON, ENTER, HELD, KEY, SCROLL, TEXT};
 use arbiter::Arbiter;
 use colors::Colors;
@@ -35,7 +37,7 @@ pub(super) struct Room {
     /// 0 = sem limite.
     pub max: usize,
     /// Há mais do que um a controlar: só então se procura saber da pessoa sentada.
-    shared: watch::Sender<bool>,
+    shared: watch::Sender<Watching>,
     /// A última lista que cada um recebeu.
     told: BTreeMap<String, Vec<u8>>,
     warned: BTreeMap<String, Instant>,
@@ -46,7 +48,7 @@ pub(super) struct Room {
 }
 
 impl Room {
-    pub fn new(shared: watch::Sender<bool>) -> Room {
+    pub fn new(shared: watch::Sender<Watching>) -> Room {
         let (arbiter, colors, now) = (Arbiter::default(), Colors::default(), Instant::now());
         let (told, warned) = (BTreeMap::new(), BTreeMap::new());
         Room { arbiter, colors, max: 0, shared, told, warned, tried: now, cursors: vec![], cursors_at: now, moved: false }
@@ -87,6 +89,10 @@ impl Hub {
             }
             return;
         }
+        if owner::still_home(peer, kind, now) {
+            return;
+        }
+        peer.sent_home = None;
         // Mudar de canal não é um gesto.
         if kind == ENTER {
             self.pilot.yield_to(peer);
@@ -119,7 +125,7 @@ impl Hub {
             let why = self.explain(&refusal);
             self.warn(&node, why);
         }
-        let shared = self.room.arbiter.crowded(now);
+        let shared = self.watching(now);
         if self.room.shared.send_if_modified(|before| std::mem::replace(before, shared) != shared) {
             self.tell_room();
         }
@@ -128,6 +134,9 @@ impl Hub {
 
     /// Quem está sentado ao computador mexeu nele.
     pub(super) fn person_here(&mut self) {
+        if self.send_home() {
+            return self.tell_room();
+        }
         self.room.arbiter.person(Instant::now());
         self.settle_room();
         self.tell_room();

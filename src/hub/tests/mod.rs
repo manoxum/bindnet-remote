@@ -56,8 +56,12 @@ impl Computer {
             restore_with_pin: false,
         };
         let viewer = Viewer::start(events::forward(&events, Event::Viewer), |_| Ok(())).await.unwrap();
-        let mut hub =
-            Hub::assemble(&config, events.clone(), System { host, acts, grab, wanted: watch::channel(None).0, shared: watch::channel(false).0 }, viewer);
+        let mut hub = Hub::assemble(
+            &config,
+            events.clone(),
+            System { host, acts, grab, wanted: watch::channel(None).0, shared: watch::channel(Default::default()).0 },
+            viewer,
+        );
         (hub.size, hub.ready) = ((width as u32, 1000), true);
         hub.pilot.area = Some(Area { x: 0.0, y: 0.0, width, height: 1000.0 });
         hub.casts = Casts::blank(hub.host.clone());

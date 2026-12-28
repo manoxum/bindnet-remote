@@ -57,29 +57,51 @@ impl Presence {
     }
 }
 
+/// Quem cá está a controlar, para saber se é preciso vigiar a pessoa sentada.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Watching {
+    #[default]
+    Nobody,
+    One,
+    Many,
+}
+
 /// Avisa enquanto a pessoa estiver a usar o rato ou o teclado, se `wanted`.
-pub async fn watch_person(presence: Arc<Presence>, mut wanted: watch::Receiver<bool>, here: UnboundedSender<()>) {
+pub async fn watch_person(presence: Arc<Presence>, mut wanted: watch::Receiver<Watching>, here: UnboundedSender<()>) {
     let mut idle = Idle::default();
-    while wanted.wait_for(|on| *on).await.is_ok() {
+    // A atividade da leitura anterior.
+    let mut seen: Option<Instant> = None;
+    loop {
+        if *wanted.borrow() == Watching::Nobody {
+            seen = None;
+        }
+        let Ok(many) = wanted.wait_for(|who| *who != Watching::Nobody).await.map(|who| *who == Watching::Many) else { return };
         sleep(EVERY).await;
         let mut after = activity(&presence, &mut idle).await;
-        if after.is_some_and(|after| after > SLACK && after <= SURE) {
+        // Com um só não se atrasa nenhum gesto dele: decide-se só pelo que é claro.
+        if many && after.is_some_and(|(_, after)| after > SLACK && after <= SURE) {
             presence.pause(Instant::now() + PAUSE);
             sleep(PAUSE - Duration::from_millis(10)).await;
             after = activity(&presence, &mut idle).await;
         }
-        if after.is_some_and(|after| after > SURE) && here.send(()).is_err() {
+        let active = after.filter(|(_, after)| *after > SURE).map(|(at, _)| at);
+        // Com um só, a pessoa tem de continuar a mexer: um gesto dele que chegou tarde fica igual.
+        let sure = active.is_some_and(|at| many || seen.is_some_and(|before| at > before + SURE));
+        seen = active;
+        if sure && here.send(()).is_err() {
             return;
         }
     }
 }
 
-async fn activity(presence: &Presence, idle: &mut Idle) -> Option<Duration> {
+/// Quando foi a última atividade e quanto depois do nosso último gesto.
+async fn activity(presence: &Presence, idle: &mut Idle) -> Option<(Instant, Duration)> {
     let asked = Instant::now();
     let quiet = idle.read().await?;
     // Já lá vai: quem mexeu parou.
     (quiet < EVERY * 2).then_some(())?;
-    presence.after_ours(asked.checked_sub(quiet)?)
+    let at = asked.checked_sub(quiet)?;
+    Some((at, presence.after_ours(at)?))
 }
 
 #[cfg(test)]

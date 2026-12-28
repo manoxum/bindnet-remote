@@ -25,7 +25,7 @@ mod system;
 use mac as system;
 
 pub use acts::{inject, next_act};
-pub use presence::{Presence, watch_person};
+pub use presence::{Presence, Watching, watch_person};
 pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_size};
 #[cfg(target_os = "linux")]
 pub use system::{identify, layout_notice};

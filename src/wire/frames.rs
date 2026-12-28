@@ -60,6 +60,8 @@ pub const LOCKED: u8 = 125;
 /// Só para a janela daqui: 1 se a imagem não traz ponteiro nenhum (um celular pelo cabo).
 pub const BLIND: u8 = 126;
 
+/// Quem está sentado mexeu no seu rato: o ponteiro do outro volta para casa. Só a quem disse `yields`.
+pub const SENT_HOME: u8 = 127;
 /// Por onde se chega a este nó pela internet, sem passar pelo gateway (ver direct/).
 pub const ROUTES: u8 = 140;
 
