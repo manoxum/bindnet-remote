@@ -34,6 +34,11 @@ pub enum Event {
         screen: Screen,
     },
     Viewer(viewer::Event),
+    /// Um envio de imagem a um nó acabou por si.
+    Shown {
+        node: String,
+        task: tokio::task::Id,
+    },
     /// As saídas de som deste computador, lidas de novo.
     Outputs(crate::sound::Found),
     /// Como a câmara e o micro de um celular podem aparecer aqui.
@@ -122,6 +127,7 @@ impl Hub {
                 self.arrange();
             }
             Event::Viewer(event) => self.window(event),
+            Event::Shown { node, task } => self.view_ended(&node, task),
             Event::Outputs(found) => {
                 self.sound.found(found);
                 self.tell(false);

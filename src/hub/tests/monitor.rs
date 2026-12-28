@@ -99,3 +99,20 @@ async fn a_narrower_agreement_stops_the_running_image() {
     peer.update(Node { screen: false, ..node });
     assert!(peer.showing.is_some());
 }
+
+/// Um Windows não cria monitores: o pedido falha e o rato tem de voltar a passar a borda.
+#[tokio::test(start_paused = true)]
+async fn a_view_that_ends_by_itself_gives_the_edge_back() {
+    let (mut a, mut b) = pair(("send", "receive")).await;
+    a.grabbed();
+    let events = a.events.clone();
+    let _ = a.events.send(Event::Look(Box::new(move |hub| {
+        let peer = hub.peers.get_mut(ID).unwrap();
+        peer.monitor = true;
+        peer.showing = Some(super::super::screens::follow(&events, ID, async {}));
+        hub.arrange();
+    })));
+    settle().await;
+    assert_eq!(a.grabbed().last(), Some(&Grab::Edges(vec![Side::Right].into())));
+    b.did();
+}

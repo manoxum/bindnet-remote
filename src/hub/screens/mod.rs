@@ -1,4 +1,7 @@
 //! Os monitores deste computador na grelha: onde o rato os deixa e onde o sistema os põe.
+use tokio::sync::mpsc::UnboundedSender;
+
+use super::peer::Task;
 use super::{Event, Hub};
 use crate::input::grid::{Cell, HOME};
 use crate::input::{self, edge::Area};
@@ -10,7 +13,27 @@ pub(super) fn physical(monitors: Vec<Monitor>) -> Vec<Monitor> {
     monitors.into_iter().filter(|monitor| !monitor.name.starts_with("Meta-")).collect()
 }
 
+/// Um envio de imagem a um nó, que avisa quando acaba sozinho (falhou ou a captura parou).
+pub(super) fn follow(events: &UnboundedSender<Event>, node: &str, work: impl Future<Output = ()> + Send + 'static) -> Task {
+    let (events, node) = (events.clone(), node.to_string());
+    Task::spawn(async move {
+        work.await;
+        let _ = events.send(Event::Shown { node, task: tokio::task::id() });
+    })
+}
+
 impl Hub {
+    /// Sem envio não há monitor: sem isto a borda ficava fechada até o programa ser reiniciado.
+    pub fn view_ended(&mut self, node: &str, task: tokio::task::Id) {
+        let Some(peer) = self.peers.get_mut(node) else { return };
+        // Um envio já substituído por outro não mexe no novo.
+        if peer.showing.as_ref().is_some_and(|showing| showing.is(task)) {
+            peer.showing = None;
+            peer.links.watch(peer.window.is_some());
+            self.arrange();
+        }
+    }
+
     /// O sistema mudou de ecrãs: volta a lê-los.
     pub fn refresh_monitors(&self) {
         let events = self.events.clone();

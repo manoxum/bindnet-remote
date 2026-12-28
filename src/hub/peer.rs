@@ -40,6 +40,10 @@ impl Task {
     pub fn running(&self) -> bool {
         !self.0.is_finished()
     }
+
+    pub fn is(&self, id: tokio::task::Id) -> bool {
+        self.0.id() == id
+    }
 }
 
 impl Drop for Task {

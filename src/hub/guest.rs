@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use super::screens::follow;
 use super::{Event, Hub};
 use crate::clipboard;
 use crate::input::span::Wanted;
@@ -98,7 +99,8 @@ impl Hub {
         let cell = (peer.node.monitor_x, peer.node.monitor_y);
         let size = (peer.node.monitor_w, peer.node.monitor_h);
         let wanted = Wanted { side: Side::from_name(&peer.node.monitor_side), cell, size, saved: self.cells.clone() };
-        peer.showing = Some(super::peer::Task::spawn(screen::stream(self.casts.clone(), node.to_string(), request, wanted, peer.links.clone())));
+        let work = screen::stream(self.casts.clone(), node.to_string(), request, wanted, peer.links.clone());
+        peer.showing = Some(follow(&self.events, node, work));
         // Uma janela nova ainda não sabe quem cá está.
         self.room.forget(node);
         // A borda deixa de levar o rato a um nó que passou a ser monitor.
