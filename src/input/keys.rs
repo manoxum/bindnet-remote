@@ -80,8 +80,12 @@ pub fn scan(code: u16) -> Option<(u16, bool)> {
 }
 
 #[cfg(any(windows, test))]
+const RIGHT_SHIFT_SCAN: u16 = 0x36;
+
+#[cfg(any(windows, test))]
 pub fn from_scan(scan: u16, extended: bool) -> Option<u16> {
-    if extended {
+    // O Windows marca o Shift direito como estendido, sem que o seu código mude.
+    if extended && scan != RIGHT_SHIFT_SCAN {
         return EXTENDED.iter().find(|(_, code)| *code == scan).map(|(evdev, _)| *evdev);
     }
     (1..=88).contains(&scan).then_some(scan)
@@ -100,5 +104,10 @@ mod tests {
             let (scan, extended) = scan(code).unwrap();
             assert_eq!(from_scan(scan, extended), Some(code));
         }
+    }
+
+    #[test]
+    fn windows_sends_the_right_shift_as_extended() {
+        assert_eq!([from_scan(0x36, true), from_scan(0x36, false), from_scan(0x2A, false)], [Some(54), Some(54), Some(42)]);
     }
 }
