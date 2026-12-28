@@ -1,5 +1,6 @@
 //! Ver e ouvir o outro nó: quem mostra codifica, quem vê abre uma janela do navegador.
 mod browser;
+mod cable;
 mod cast;
 #[cfg(any(not(target_os = "macos"), test))]
 pub(crate) mod gdp;

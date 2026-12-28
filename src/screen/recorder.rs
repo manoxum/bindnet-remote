@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use tokio::io::AsyncReadExt;
 use tokio::time::{Instant, sleep, timeout};
 
-use super::{Media, Output, nal::Splitter};
+use super::{Media, Output, cable, nal::Splitter};
 use crate::phone::adb;
 use crate::wire::messages::ViewRequest;
 
@@ -32,8 +32,16 @@ pub async fn record(serial: String, request: ViewRequest, output: Output) {
     let first = usize::from(serial.contains(':'));
     let mut level = first;
     let mut empty: Option<Instant> = None;
+    let mut ours = true;
     while !output.is_closed() {
         let since = Instant::now();
+        if ours {
+            ours = matches!(cable::session(&serial, request, LEVELS[first].0, &output, started).await, Ok(true));
+            if ours && since.elapsed() < Duration::from_secs(2) {
+                sleep(Duration::from_secs(2)).await;
+            }
+            continue;
+        }
         match session(&serial, request, LEVELS[level], &output, started).await {
             Ok(true) => empty = None,
             Ok(false) if empty.get_or_insert(since).elapsed() < if level == first { BUSY } else { REFUSED } => {
