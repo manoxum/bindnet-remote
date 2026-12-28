@@ -8,14 +8,14 @@ use super::displays;
 use super::rules::pointer::Wheel;
 use super::rules::{edges, keys, modifiers};
 use crate::input::edge::Area;
+use crate::input::edge::borders::Borders;
 use crate::input::{Grab, Input};
-use crate::wire::frames::Side;
 
 /// O que o fio da captura e quem a pede partilham.
 pub struct Watch {
     pub inputs: UnboundedSender<Input>,
     screens: Vec<Area>,
-    pub edges: Vec<Side>,
+    pub edges: Borders,
     suspended: bool,
     /// O rato e o teclado estão a ir para outro nó.
     away: Option<Awake>,
@@ -30,7 +30,7 @@ pub fn attach(on: bool) {
 
 impl Watch {
     pub fn new(inputs: UnboundedSender<Input>) -> Watch {
-        Watch { inputs, screens: vec![], edges: vec![], suspended: false, away: None, wheels: Default::default(), running: false }
+        Watch { inputs, screens: vec![], edges: Borders::default(), suspended: false, away: None, wheels: Default::default(), running: false }
     }
 
     pub fn apply(&mut self, request: Grab) {

@@ -5,7 +5,7 @@ use crate::clipboard::{COPIED, PASTED};
 async fn the_mouse_crosses_works_and_returns() {
     COPIED.set("olá".into());
     let (mut a, mut b) = pair(("send", "receive")).await;
-    assert_eq!(a.grabbed(), [Grab::Edges(vec![Side::Right])]);
+    assert_eq!(a.grabbed(), [Grab::Edges(vec![Side::Right].into())]);
     a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
     a.input(Input::Motion(300.0, 10.0));
     a.input(Input::Key(29, true));
@@ -61,7 +61,7 @@ async fn switching_off_and_on_needs_no_one_else() {
     assert_eq!(b.did(), [Act::Key(30, false)], "a tecla não pode ficar presa");
     a.change(|node| node.enabled = true);
     settle().await;
-    assert_eq!(a.grabbed(), [Grab::Edges(vec![Side::Right])]);
+    assert_eq!(a.grabbed(), [Grab::Edges(vec![Side::Right].into())]);
 }
 
 #[tokio::test(start_paused = true)]

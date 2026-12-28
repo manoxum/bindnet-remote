@@ -8,6 +8,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::super::super::{Area, Input};
 use super::super::layout::jumps::{self, Jump};
+use crate::input::edge::borders::Borders;
 use crate::wire::frames::Side;
 
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
@@ -33,7 +34,7 @@ impl<'a> Grabber<'a> {
     }
 
     /// Põe barreiras nas bordas exteriores; as que ficam entre dois ecrãs são recusadas pelo sistema.
-    pub async fn arrange(&mut self, edges: &[Side], inputs: &UnboundedSender<Input>) -> Result<()> {
+    pub async fn arrange(&mut self, edges: &Borders, inputs: &UnboundedSender<Input>) -> Result<()> {
         let zones = self.portal.zones(&self.session, Default::default()).await?.response()?;
         if let Some(area) = Area::around(zones.regions().iter().map(|zone| Area {
             x: zone.x_offset() as f64,
@@ -58,7 +59,7 @@ impl<'a> Grabber<'a> {
         Ok(())
     }
 
-    fn wanted(&self, edges: &[Side]) -> bool {
+    fn wanted(&self, edges: &Borders) -> bool {
         !edges.is_empty() || !self.jumps.is_empty()
     }
 
@@ -83,7 +84,7 @@ impl<'a> Grabber<'a> {
         Ok(())
     }
 
-    pub async fn suspend(&mut self, on: bool, edges: &[Side]) -> Result<()> {
+    pub async fn suspend(&mut self, on: bool, edges: &Borders) -> Result<()> {
         if self.suspended == on {
             return Ok(());
         }
@@ -109,12 +110,13 @@ fn line((x, y, w, h): (i32, i32, i32, i32), side: Side) -> (i32, i32, i32, i32) 
 
 /// Nas bordas dos nós, o resto da divisão do número por 4 diz a borda. Numa borda com salto
 /// vale o salto.
-fn barriers(zones: &Zones, edges: &[Side], jumps: &[Jump]) -> Vec<Barrier> {
+fn barriers(zones: &Zones, edges: &Borders, jumps: &[Jump]) -> Vec<Barrier> {
     let number = |id: u32| NonZeroU32::new(id).expect("nunca é zero");
     let mut found: Vec<Barrier> = jumps.iter().enumerate().map(|(n, jump)| Barrier::new(number(JUMPS + n as u32), line(jump.from, jump.side))).collect();
     for (n, zone) in zones.regions().iter().enumerate() {
         let rect = (zone.x_offset(), zone.y_offset(), zone.width() as i32, zone.height() as i32);
-        for &side in edges {
+        let middle = (f64::from(rect.0) + f64::from(rect.2) / 2.0, f64::from(rect.1) + f64::from(rect.3) / 2.0);
+        for side in edges.at(middle.0, middle.1) {
             if !jumps.iter().any(|jump| jump.from == rect && jump.side == side) {
                 found.push(Barrier::new(number((n as u32 + 1) * 4 + side as u32), line(rect, side)));
             }

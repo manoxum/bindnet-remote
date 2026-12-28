@@ -2,9 +2,11 @@ use std::sync::Mutex;
 
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use super::desktop;
+use super::{desktop, monitors};
+use crate::input::edge::borders::Borders;
 use crate::input::{Grab, Input, keys};
 use crate::wire::frames::Side;
 
@@ -13,14 +15,14 @@ static NOW: Mutex<Option<State>> = Mutex::new(None);
 
 struct State {
     inputs: UnboundedSender<Input>,
-    edges: Vec<Side>,
+    edges: Borders,
     suspended: bool,
     active: bool,
 }
 
 pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSender<Input>) {
     let _ = inputs.send(Input::Screen(desktop()));
-    *NOW.lock().unwrap() = Some(State { inputs, edges: vec![], suspended: false, active: false });
+    *NOW.lock().unwrap() = Some(State { inputs, edges: Borders::default(), suspended: false, active: false });
     let mut hooked = false;
     while let Some(request) = requests.recv().await {
         // Só com bordas em uso é que os gestos passam por aqui.
@@ -75,6 +77,20 @@ unsafe extern "system" fn on_mouse(code: i32, message: WPARAM, data: LPARAM) -> 
     unsafe { CallNextHookEx(std::ptr::null_mut(), code, message, data) }
 }
 
+/// A borda empurrada no monitor onde está o cursor, e o cursor. O ponto vem por cortar: fora de todos os
+/// monitores é um empurrão, e a passagem de um para outro não é borda.
+fn pushed(edges: &Borders, to: POINT) -> Option<(Side, f64, f64)> {
+    if !unsafe { MonitorFromPoint(to, MONITOR_DEFAULTTONULL) }.is_null() {
+        return None;
+    }
+    let mut at = POINT { x: 0, y: 0 };
+    unsafe { GetCursorPos(&mut at) };
+    let (x, y) = (f64::from(at.x), f64::from(at.y));
+    let screen = monitors::list().iter().map(monitors::area).find(|screen| screen.holds(x, y))?;
+    let crossed: Vec<Side> = screen.beyond(to.x.into(), to.y.into()).collect();
+    edges.at(x, y).find(|side| crossed.contains(side)).map(|side| (side, x, y))
+}
+
 fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
     let mut now = NOW.lock().unwrap();
     let Some(state) = now.as_mut() else { return false };
@@ -83,15 +99,7 @@ fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
         if message != WM_MOUSEMOVE || state.suspended {
             return false;
         }
-        // O ponto vem por cortar: para lá do ecrã é um empurrão à borda.
-        let (area, x, y) = (desktop(), f64::from(event.pt.x), f64::from(event.pt.y));
-        let pushed = |side: &Side| match side {
-            Side::Left => x < area.x,
-            Side::Right => x >= area.x + area.width,
-            Side::Top => y < area.y,
-            Side::Bottom => y >= area.y + area.height,
-        };
-        let Some(&side) = state.edges.iter().find(|side| pushed(side)) else { return false };
+        let Some((side, x, y)) = pushed(&state.edges, event.pt) else { return false };
         state.active = true;
         let _ = state.inputs.send(Input::Activated { side, x, y });
         return true;

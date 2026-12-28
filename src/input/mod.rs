@@ -56,7 +56,7 @@ pub enum Input {
 #[derive(Debug, PartialEq)]
 pub enum Grab {
     /// Bordas que levam a algum lado.
-    Edges(Vec<Side>),
+    Edges(edge::borders::Borders),
     /// Devolve o rato, com o cursor neste ponto.
     Release(Option<(f64, f64)>),
     /// Enquanto este computador é controlado, as bordas não contam.

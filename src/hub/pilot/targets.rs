@@ -1,12 +1,12 @@
 //! O que há em cada célula: um nó inteiro, um dos seus monitores ou um daqui.
 use std::collections::BTreeMap;
 
-use super::Pilot;
+use super::{Pilot, SIDES};
 use crate::hub::Peer;
 use crate::input::edge::Area;
+use crate::input::edge::borders::Borders;
 use crate::input::grid::{self, Cell, HOME};
 use crate::input::span::Span;
-use crate::wire::frames::Side;
 
 pub struct Target<'a> {
     pub peer: &'a Peer,
@@ -51,9 +51,19 @@ impl Pilot {
         if self.home.is_empty() { vec![(HOME, whole)] } else { self.home.clone() }
     }
 
-    /// Há algum nó a seguir a um monitor daqui, por este lado?
-    pub(super) fn reaches(&self, peers: &BTreeMap<String, Peer>, side: Side) -> bool {
-        let found = cells(peers);
-        self.screens().iter().any(|(cell, _)| grid::next(found.keys().copied(), *cell, side, 0.5).is_some())
+    /// Por que bordas dos monitores daqui se chega a algum nó.
+    pub(super) fn borders(&self, peers: &BTreeMap<String, Peer>) -> Borders {
+        let found: Vec<Cell> = cells(peers).into_keys().collect();
+        let screens = self.screens();
+        let taken: Vec<Cell> = screens.iter().map(|(cell, _)| *cell).collect();
+        let mut borders = Borders::default();
+        for side in SIDES {
+            let (open, dead): (Vec<_>, Vec<_>) = screens.iter().partition(|(cell, _)| grid::leads(&found, &taken, *cell, side));
+            if !open.is_empty() {
+                borders.sides.push(side);
+                borders.dead.extend(dead.into_iter().map(|(_, area)| (area, side)));
+            }
+        }
+        borders
     }
 }

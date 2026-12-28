@@ -14,14 +14,14 @@ mod grabber;
 
 use super::super::{Grab, Input};
 use super::layout::jumps;
-use crate::wire::frames::Side;
+use crate::input::edge::borders::Borders;
 use grabber::Grabber;
 
 const RETRY: Duration = Duration::from_secs(5);
 
 /// Captura até o canal de pedidos fechar. O sistema pergunta à pessoa na primeira borda.
 pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSender<Input>) {
-    let mut edges = vec![];
+    let mut edges = Borders::default();
     let mut found = jumps::watch();
     loop {
         tokio::select! {
@@ -61,7 +61,7 @@ pub fn explain(problem: &anyhow::Error) -> String {
     }
 }
 
-async fn serve(requests: &mut UnboundedReceiver<Grab>, inputs: &UnboundedSender<Input>, edges: &mut Vec<Side>) -> Result<()> {
+async fn serve(requests: &mut UnboundedReceiver<Grab>, inputs: &UnboundedSender<Input>, edges: &mut Borders) -> Result<()> {
     let portal = InputCapture::new().await?;
     let options = CreateSessionOptions::default().set_capabilities(Capabilities::Keyboard | Capabilities::Pointer);
     let (session, _) = portal.create_session(None, options).await?;

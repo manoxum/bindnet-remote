@@ -1,5 +1,6 @@
 //! Quando é que o cursor está a empurrar uma borda que leva a outro nó.
 use crate::input::edge::Area;
+use crate::input::edge::borders::Borders;
 use crate::wire::frames::Side;
 
 /// O sistema para o cursor um pouco antes do fim do ecrã.
@@ -11,14 +12,14 @@ fn inside(screens: &[Area], x: f64, y: f64) -> bool {
 
 /// A borda empurrada por um movimento (`dx`, `dy`) com o cursor já parado em (`x`, `y`).
 /// A passagem de um monitor para outro não é borda.
-pub fn pushed(edges: &[Side], screens: &[Area], (x, y): (f64, f64), (dx, dy): (f64, f64)) -> Option<Side> {
+pub fn pushed(edges: &Borders, screens: &[Area], (x, y): (f64, f64), (dx, dy): (f64, f64)) -> Option<Side> {
     let beyond = |side: &Side| match side {
         Side::Left => dx < 0.0 && !inside(screens, x - NEAR, y),
         Side::Right => dx > 0.0 && !inside(screens, x + NEAR, y),
         Side::Top => dy < 0.0 && !inside(screens, x, y - NEAR),
         Side::Bottom => dy > 0.0 && !inside(screens, x, y + NEAR),
     };
-    edges.iter().copied().find(beyond)
+    edges.at(x, y).find(beyond)
 }
 
 /// O ponto permitido mais perto: o cursor nunca fica fora dos ecrãs.
@@ -36,16 +37,16 @@ mod tests {
     use super::*;
 
     const SCREENS: [Area; 2] = [Area { x: 0.0, y: 0.0, width: 1440.0, height: 900.0 }, Area { x: 1440.0, y: -180.0, width: 1920.0, height: 1080.0 }];
-    const ALL: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
 
     #[test]
     fn only_the_outside_counts() {
-        assert_eq!(pushed(&ALL, &SCREENS, (1439.9, 400.0), (5.0, 0.0)), None, "aqui começa o outro monitor");
-        assert_eq!(pushed(&ALL, &SCREENS, (3359.9, 400.0), (5.0, 0.0)), Some(Side::Right));
-        assert_eq!(pushed(&ALL, &SCREENS, (3359.9, 400.0), (-5.0, 0.0)), None);
-        assert_eq!(pushed(&ALL, &SCREENS, (700.0, 0.0), (0.0, -3.0)), Some(Side::Top));
-        assert_eq!(pushed(&[Side::Left], &SCREENS, (700.0, 0.0), (0.0, -3.0)), None, "esta borda não leva a lado nenhum");
-        assert_eq!(pushed(&ALL, &SCREENS, (700.0, 400.0), (900.0, 0.0)), None);
+        let all = Borders::from(vec![Side::Left, Side::Right, Side::Top, Side::Bottom]);
+        assert_eq!(pushed(&all, &SCREENS, (1439.9, 400.0), (5.0, 0.0)), None, "aqui começa o outro monitor");
+        assert_eq!(pushed(&all, &SCREENS, (3359.9, 400.0), (5.0, 0.0)), Some(Side::Right));
+        assert_eq!(pushed(&all, &SCREENS, (3359.9, 400.0), (-5.0, 0.0)), None);
+        assert_eq!(pushed(&all, &SCREENS, (700.0, 0.0), (0.0, -3.0)), Some(Side::Top));
+        assert_eq!(pushed(&vec![Side::Left].into(), &SCREENS, (700.0, 0.0), (0.0, -3.0)), None, "esta borda não leva a lado nenhum");
+        assert_eq!(pushed(&all, &SCREENS, (700.0, 400.0), (900.0, 0.0)), None);
     }
 
     #[test]

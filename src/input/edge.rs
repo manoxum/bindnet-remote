@@ -1,6 +1,8 @@
 //! Geometria: onde o cursor entra num ecrã e por que borda sai dele.
 use crate::wire::frames::Side;
 
+pub mod borders;
+
 /// Retângulo que envolve os ecrãs de um computador.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Area {
@@ -18,6 +20,17 @@ impl Area {
             let (x, y) = (a.x.min(b.x), a.y.min(b.y));
             Area { x, y, width: (a.x + a.width).max(b.x + b.width) - x, height: (a.y + a.height).max(b.y + b.height) - y }
         })
+    }
+
+    pub fn holds(&self, x: f64, y: f64) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
+    }
+
+    /// Os lados por onde um ponto está fora deste ecrã.
+    #[cfg(any(windows, test))]
+    pub fn beyond(&self, x: f64, y: f64) -> impl Iterator<Item = Side> {
+        let out = [(Side::Left, x < self.x), (Side::Right, x >= self.x + self.width), (Side::Top, y < self.y), (Side::Bottom, y >= self.y + self.height)];
+        out.into_iter().filter(|(_, out)| *out).map(|(side, _)| side)
     }
 
     /// Posição ao longo de uma borda, de 0 a 1.
@@ -97,6 +110,15 @@ mod tests {
         visit.step(0.0, 60.0);
         visit.step(0.0, -5.0);
         assert_eq!(visit.step(0.0, 60.0), None);
+    }
+
+    #[test]
+    fn a_point_is_beyond_the_sides_it_crossed() {
+        let area = Area { x: 100.0, y: 0.0, width: 100.0, height: 50.0 };
+        assert!(area.holds(100.0, 49.0) && !area.holds(200.0, 49.0));
+        assert_eq!(area.beyond(150.0, 50.0).collect::<Vec<_>>(), [Side::Bottom]);
+        assert_eq!(area.beyond(99.0, -1.0).collect::<Vec<_>>(), [Side::Left, Side::Top]);
+        assert_eq!(area.beyond(150.0, 20.0).count(), 0);
     }
 
     #[test]

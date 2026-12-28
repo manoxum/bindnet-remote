@@ -10,6 +10,7 @@ use targets::cells;
 
 use super::Peer;
 use crate::input::Grab;
+use crate::input::edge::borders::Borders;
 use crate::input::edge::{Area, Visit};
 use crate::input::grid::Cell;
 use crate::input::held::Held;
@@ -25,7 +26,9 @@ pub struct Pilot {
     /// Monitores daqui e a sua célula; vazio quando contam como um só.
     pub home: Vec<(Cell, Area)>,
     grab: UnboundedSender<Grab>,
-    edges: Vec<Side>,
+    edges: Borders,
+    /// Só mudaram as bordas mortas: esperam que o rato volte, porque refazer a captura larga-o.
+    late: bool,
     suspended: bool,
     held: Held,
     away: Option<Away>,
@@ -45,7 +48,7 @@ struct Away {
 
 impl Pilot {
     pub fn new(grab: UnboundedSender<Grab>) -> Pilot {
-        Pilot { area: None, home: vec![], grab, edges: vec![], suspended: false, held: Held::default(), away: None }
+        Pilot { area: None, home: vec![], grab, edges: Borders::default(), late: false, suspended: false, held: Held::default(), away: None }
     }
 
     pub fn driving(&self) -> bool {
@@ -64,11 +67,22 @@ impl Pilot {
                 None => self.forget(&node),
             }
         }
-        let edges: Vec<Side> = SIDES.into_iter().filter(|side| may_grab && self.reaches(peers, *side)).collect();
+        let edges = if may_grab { self.borders(peers) } else { Borders::default() };
         if edges != self.edges {
-            eprintln!("bordas que levam o rato: {edges:?}");
-            self.edges.clone_from(&edges);
-            let _ = self.grab.send(Grab::Edges(edges));
+            let later = self.driving() && edges.sides == self.edges.sides;
+            self.edges = edges;
+            self.late = true;
+            if !later {
+                self.announce();
+            }
+        }
+    }
+
+    /// Diz à captura as bordas que ainda não sabe.
+    fn announce(&mut self) {
+        if std::mem::take(&mut self.late) {
+            eprintln!("bordas que levam o rato: {:?}; sem saída noutro ecrã: {}", self.edges.sides, self.edges.dead.len());
+            let _ = self.grab.send(Grab::Edges(self.edges.clone()));
         }
     }
 
@@ -91,5 +105,6 @@ impl Pilot {
     fn release(&mut self, at: Option<(f64, f64)>) {
         self.held.release();
         let _ = self.grab.send(Grab::Release(at));
+        self.announce();
     }
 }

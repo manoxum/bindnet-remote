@@ -34,7 +34,7 @@ async fn the_mouse_walks_from_node_to_node() {
     let _ = a.events.send(Event::Ask(crate::ipc::Ask::Config(config)));
     connect(&a, &near).await;
     link(&a, &far).await;
-    assert_eq!(a.grabbed().last(), Some(&Grab::Edges(vec![Side::Right])));
+    assert_eq!(a.grabbed().last(), Some(&Grab::Edges(vec![Side::Right].into())));
 
     a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
     a.input(Input::Motion(2000.0, 0.0));

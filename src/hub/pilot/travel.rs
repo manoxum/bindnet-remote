@@ -62,6 +62,7 @@ impl Pilot {
                 peer.drive(LEAVE, vec![]);
                 self.held.release();
                 self.away = None;
+                self.announce();
             }
             Input::Motion(..) | Input::Activated { .. } | Input::Screen(_) | Input::Problem(_) => {}
         }
@@ -79,7 +80,9 @@ impl Pilot {
         let at = area.along(side, x, y);
         let back = area.inside(side, at);
         let found = cells(peers);
-        let chosen = grid::step(found.keys().copied(), from, side, at).map(|(cell, entry)| (cell, entry, Place::of(&found[&cell])));
+        let nodes: Vec<Cell> = found.keys().copied().collect();
+        let screens: Vec<Cell> = self.screens().into_iter().map(|(cell, _)| cell).collect();
+        let chosen = grid::step(&nodes, &screens, from, side, at).map(|(cell, entry)| (cell, entry, Place::of(&found[&cell])));
         match chosen.filter(|_| !self.suspended) {
             Some((cell, entry, place)) => self.visit(peers, place, cell, side, entry, back),
             None => self.release(Some(back)),
@@ -120,8 +123,8 @@ impl Pilot {
             let (from, at) = span.leave(side, at);
             // As células do próprio ladrilho não são vizinhas dele.
             let own: Vec<Cell> = span.cells().collect();
-            let all = found.keys().copied().chain(screens.iter().map(|screen| screen.0)).filter(|cell| !own.contains(cell));
-            let (there, entry) = grid::step(all, from, side, at)?;
+            let all: Vec<Cell> = found.keys().copied().chain(screens.iter().map(|screen| screen.0)).filter(|cell| !own.contains(cell)).collect();
+            let (there, entry) = grid::step(&all, &[], from, side, at)?;
             let home = screens.iter().find(|screen| screen.0 == there).map(|screen| screen.1);
             Some((side, entry, there, home, found.get(&there).map(Place::of)))
         });
