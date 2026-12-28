@@ -25,6 +25,8 @@ use mac as system;
 pub use acts::{inject, next_act};
 pub use presence::{Presence, watch_person};
 pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_size};
+#[cfg(target_os = "linux")]
+pub use system::identify;
 
 use crate::wire::frames::Side;
 use edge::Area;

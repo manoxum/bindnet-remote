@@ -30,6 +30,10 @@ async fn main() -> anyhow::Result<()> {
 }
 
 async fn serve() -> anyhow::Result<()> {
+    // Antes de qualquer pedido ao sistema: o GNOME guarda as permissões por aplicação, e sem
+    // um nome fixo voltava a perguntar conforme a forma como o programa foi aberto.
+    #[cfg(target_os = "linux")]
+    input::identify().await;
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     // Sem configuração não há nada a fazer.
     let first = loop {
