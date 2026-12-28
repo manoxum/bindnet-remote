@@ -4,7 +4,7 @@ use crate::ipc::Ask;
 /// Corta a ligação no computador `a`, volta a ligar e diz se ele voltou a pedir o monitor.
 async fn comes_back(a: &Computer, b: &Computer) -> bool {
     let _ = a.events.send(Event::Look(Box::new(|hub| hub.lose(ID))));
-    connect(a, b).await;
+    connect_by(a, b, "usb").await;
     let (tell, told) = tokio::sync::oneshot::channel();
     let _ = a.events.send(Event::Look(Box::new(move |hub| drop(tell.send(hub.peers[ID].offered)))));
     told.await.unwrap()
