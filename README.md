@@ -69,7 +69,7 @@ docker build --output <pasta de saída> .
 
 A biblioteca `libbindnet_p2p.so` do app faz-se com `p2p/android/build.sh` (ver o início do ficheiro).
 
-No repositório principal, `make remote-agent` faz o mesmo e deixa-os onde o
+No repositório principal, `kaxf bin build remote-agent` faz o mesmo e deixa-os onde o
 `bindnet-desktop` os vai buscar. Os testes não tocam no rato nem na área de transferência.
 
 Para macOS liga-se a partir do Linux com o zig. `apple/symbols.txt` diz em que biblioteca do

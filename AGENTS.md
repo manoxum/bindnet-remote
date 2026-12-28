@@ -162,5 +162,5 @@ Este repositório é o submódulo `services/bindnet-remote` de [bindnet](https:/
 - mudanças que tocam em vários serviços são um commit em cada submódulo e um só no principal;
 - `docker compose up`, `down` e `restart` mexem na rede de uma máquina real, com pessoas
   ligadas: **nunca sem confirmação do utilizador**.
-- depois de mudar o agente, `make remote-agent` e uma nova compilação do programa de
+- depois de mudar o agente, `kaxf bin build remote-agent` e uma nova compilação do programa de
   computador são precisos para a mudança chegar a alguém.
