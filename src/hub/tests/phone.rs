@@ -4,7 +4,7 @@ use crate::hub::peer::Peer;
 use crate::link::{Link, Media, Rules};
 use crate::phone::Phone;
 use crate::screen::viewer;
-use crate::wire::frames::{KEY, LEAVE, VIEW, VIEW_STOP};
+use crate::wire::frames::{KEY, LEAVE, VIDEO, VIEW, VIEW_STOP};
 use crate::wire::messages::Greeting;
 
 fn phone(kind: &'static str, greeting: Greeting) -> (Peer, Arc<Link>) {
@@ -91,14 +91,19 @@ async fn the_app_stops_recording_when_the_cable_shows_the_screen() {
     let mut hub = Hub::assemble(&config, events, system, viewer);
     let (peer, link) = phone("network", shares());
     hub.peers.insert(ID.into(), peer);
-    hub.window(viewer::Event::Opened { node: ID.into(), window: 1, screen: viewer::Screen::blank() });
+    let (screen, mut shown) = viewer::Screen::blank();
+    hub.window(viewer::Event::Opened { node: ID.into(), window: 1, screen });
     let view = br#"{"width":1920,"height":1080,"fps":60,"audio":false}"#.to_vec();
     hub.window(viewer::Event::Frame { node: ID.into(), kind: VIEW, data: view });
     until(&link, VIEW, "o pedido").await;
+    hub.frame(ID, VIDEO, vec![0; 9]);
+    assert!(shown.try_recv().is_ok(), "sem cabo, a imagem é a do app");
     let peer = hub.peers.get_mut(ID).unwrap();
     (peer.phone, peer.phone_screen) = (Some(Phone::fake("nenhum", unbounded_channel().0)), Some((1080, 2400)));
     hub.view_again(ID);
     until(&link, VIEW_STOP, "a imagem passou para o cabo").await;
+    hub.frame(ID, VIDEO, vec![0; 9]);
+    assert!(shown.try_recv().is_err(), "as duas imagens misturavam-se");
     hub.window(viewer::Event::Closed { node: ID.into(), window: 1 });
     until(&link, VIEW_STOP, "a janela fechou-se").await;
 }

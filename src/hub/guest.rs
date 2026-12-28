@@ -39,6 +39,8 @@ impl Hub {
             // Vem de outro nó e segue para uma página: só passa inteiro.
             CROWD if read_crowd(&data).is_none() => {}
             CURSORS if read_cursors(&data).is_none() => {}
+            // A imagem já vem do cabo: a do app, ainda a caminho, estragava-a.
+            VIEW_INFO | VIDEO if peer.recording.is_some() => {}
             VIEW_INFO | VIDEO | AUDIO | CROWD | CURSORS => {
                 if let Some((_, window)) = &peer.window {
                     window.send(kind, &data);

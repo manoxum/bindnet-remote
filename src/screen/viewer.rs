@@ -32,10 +32,11 @@ pub struct Screen {
 }
 
 impl Screen {
-    /// Uma janela que não mostra nada.
+    /// Uma janela só para ensaios, e o que lhe chega.
     #[cfg(test)]
-    pub fn blank() -> Screen {
-        Screen { frames: tokio::sync::mpsc::channel(1).0, stuck: Arc::default() }
+    pub fn blank() -> (Screen, tokio::sync::mpsc::Receiver<Message>) {
+        let (frames, shown) = tokio::sync::mpsc::channel(8);
+        (Screen { frames, stuck: Arc::default() }, shown)
     }
 
     pub fn send(&self, kind: u8, data: &[u8]) {
