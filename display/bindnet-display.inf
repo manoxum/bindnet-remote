@@ -1,0 +1,66 @@
+; Controlador do monitor virtual do Bindnet. Base: IddSampleDriver da Microsoft (MS-PL).
+
+[Version]
+PnpLockDown=1
+Signature="$Windows NT$"
+ClassGUID={4D36E968-E325-11CE-BFC1-08002BE10318}
+Class=Display
+ClassVer=2.0
+Provider=%Manufacturer%
+CatalogFile=bindnet-display.cat
+DriverVer=
+
+[Manufacturer]
+%Manufacturer%=Standard,NT$ARCH$.10.0...18362
+
+[Standard.NT$ARCH$.10.0...18362]
+%DeviceName%=Install, Root\BindnetDisplay
+
+[SourceDisksFiles]
+bindnet-display.dll=1
+
+[SourceDisksNames]
+1=%DiskName%
+
+[Install.NT]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT
+CopyFiles=DriverCopy
+
+[Install.NT.hw]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.HW
+AddReg=HardwareSettings
+
+[HardwareSettings]
+HKR,,"UpperFilters",%REG_MULTI_SZ%,"IndirectKmd"
+HKR,"WUDF","DeviceGroupId",%REG_SZ%,"BindnetDisplayGroup"
+; Só o sistema, administradores e quem tem sessão no computador; nunca pela rede.
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
+
+[Install.NT.Services]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.Services
+
+[Install.NT.Wdf]
+UmdfService=BindnetDisplay,Service
+UmdfServiceOrder=BindnetDisplay
+UmdfKernelModeClientPolicy=AllowKernelModeClients
+
+[Service]
+UmdfLibraryVersion=$UMDFVERSION$
+ServiceBinary=%12%\UMDF\bindnet-display.dll
+UmdfExtensions=IddCx0102
+
+[DestinationDirs]
+DriverCopy=12,UMDF
+
+[DriverCopy]
+bindnet-display.dll
+
+[Strings]
+Manufacturer="Bindnet"
+DiskName="Bindnet Display"
+DeviceName="Bindnet Virtual Display"
+REG_MULTI_SZ=0x00010000
+REG_SZ=0x00000000
