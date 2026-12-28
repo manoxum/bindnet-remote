@@ -90,7 +90,7 @@ async fn the_agreement_decides_not_the_other_side() {
         sound: Default::default(),
         tunnels: vec![],
         max_guests: 0,
-        restore: false,
+        restore_with_pin: false,
     })));
     settle().await;
     assert_eq!(b.did(), [Act::Key(30, false)]);

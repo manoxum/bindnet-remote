@@ -118,6 +118,9 @@ pub struct ViewInfo {
     pub height: u32,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// A janela deixou de ter razão de ser: a página fecha-a.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub close: bool,
 }
 
 /// Serve OFFER, ANSWER e END.

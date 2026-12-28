@@ -129,6 +129,7 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
     };
     NodeStatus {
         connected: peer.connected() || size.is_some(),
+        awaiting_pin: peer.awaiting_pin,
         controlling: driving || peer.window.is_some(),
         controlled: peer.is_controlling_me(),
         projecting: peer.is_projecting(),

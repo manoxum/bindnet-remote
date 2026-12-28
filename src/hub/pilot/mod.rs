@@ -62,7 +62,7 @@ impl Pilot {
     pub fn arrange(&mut self, peers: &mut BTreeMap<String, Peer>, may_grab: bool) {
         if let Some(node) = self.target() {
             match peers.get_mut(&node) {
-                Some(peer) if peer.node.enabled && peer.reachable().is_some() && !peer.is_my_monitor() => {}
+                Some(peer) if peer.node.enabled && !peer.unseated.view && peer.reachable().is_some() && !peer.is_my_monitor() => {}
                 Some(peer) => self.come_home(peer, None),
                 None => self.forget(&node),
             }

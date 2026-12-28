@@ -57,9 +57,10 @@ pub struct Config {
     /// Quantas pessoas podem ver e controlar este computador ao mesmo tempo; 0 = sem limite.
     #[serde(default)]
     pub max_guests: usize,
-    /// Repor o que estava aberto com um nó quando ele volta.
+    /// Repor o que estava aberto com um nó quando ele volta, pedindo o PIN dele. O nome é novo de
+    /// propósito: um agente que repunha sem PIN não o lê.
     #[serde(default)]
-    pub restore: bool,
+    pub restore_with_pin: bool,
 }
 
 /// Para onde vai o que se toca na placa «Bindnet»; sem nada escolhido, para todos os nós ligados.
@@ -120,6 +121,8 @@ pub struct Node {
     pub display: String,
     /// Cresce a cada «Projetar».
     pub project: i64,
+    /// Carimbo novo: o outro computador conferiu o PIN e pode repor-se.
+    pub restore_approved: u64,
     /// Lado deste ecrã onde o monitor extra deve ficar.
     pub monitor_side: String,
     /// Célula da grelha onde o monitor extra foi posto; (0, 0) = sem célula.

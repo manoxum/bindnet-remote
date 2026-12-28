@@ -1,13 +1,13 @@
 //! Repor o que estava aberto com um nó quando ele volta: o monitor extra e a janela do ecrã dele.
-//! Cada computador guarda só o que ele próprio abriu; fechar à mão apaga. Ao repor valem as mesmas
-//! permissões de sempre, e nada vai pela rede que um clique não levasse.
+//! Cada computador guarda só o que ele próprio abriu; fechar à mão apaga. Nada reabre sozinho:
+//! pede-se o PIN ou a senha do outro computador, que é quem os confere e quem decide se está
+//! perto. Aqui só chega um carimbo novo quando ele aceitou. Só entre computadores.
 use std::collections::BTreeMap;
-use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::Hub;
+use super::{Hub, Peer};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
@@ -31,8 +31,12 @@ impl Memory {
         Memory { path, on: false, open }
     }
 
+    pub fn open(&self, node: &str) -> Open {
+        self.open.get(node).copied().unwrap_or_default()
+    }
+
     pub fn note(&mut self, node: &str, change: impl FnOnce(&mut Open)) {
-        let before = self.open.get(node).copied().unwrap_or_default();
+        let before = self.open(node);
         let mut now = before;
         change(&mut now);
         if now == before {
@@ -52,45 +56,44 @@ impl Memory {
     }
 }
 
-/// Só se repõe com o outro ao alcance: cabo, Bluetooth ou um endereço da rede local. Pela internet,
-/// nunca; o mesmo IP público ainda não se sabe aqui.
-fn near(kind: &str, remote: &str) -> bool {
-    let private = |ip: IpAddr| match ip.to_canonical() {
-        IpAddr::V4(ip) => ip.is_private() || ip.is_link_local(),
-        IpAddr::V6(ip) => ip.is_unique_local() || ip.is_unicast_link_local(),
-    };
-    let address = remote.parse().map(|at: SocketAddr| at.ip()).or_else(|_| remote.parse());
-    matches!(kind, "usb" | "bluetooth") || kind == "network" && address.is_ok_and(private)
-}
-
-impl Hub {
-    /// O nó acabou de voltar: reabre o que estava aberto e o acordo ainda permite.
-    pub fn reopen(&mut self, node: &str) {
-        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.lost && peer.connected()) else { return };
-        // Fica por repor: o canal de perto pode chegar depois.
-        if !peer.links.links().iter().any(|link| near(link.medium.kind, &link.remote)) {
-            return;
-        }
-        peer.lost = false;
-        let Some(open) = self.restore.open.get(node).copied().filter(|_| self.restore.on) else { return };
-        let monitor = open.monitor && peer.node.shows_mine() && peer.showing.is_none();
-        let view = open.view && peer.window.is_none();
-        if monitor {
-            self.offer_monitor(node);
-        }
-        if view {
-            self.show(node);
-        }
+/// Do que ficou anotado, o que o acordo ainda permite e não está já aberto.
+fn pending(peer: &Peer, open: Open) -> Open {
+    Open {
+        monitor: open.monitor && peer.node.shows_mine() && peer.showing.is_none(),
+        view: open.view && peer.node.screen && peer.node.is_mine_to_control() && peer.window.is_none(),
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::near;
+impl Hub {
+    /// O interruptor do painel; desligado, nada fica à espera.
+    pub fn restore_switch(&mut self, on: bool) {
+        self.restore.on = on;
+        self.peers.values_mut().for_each(|peer| peer.awaiting_pin &= on);
+    }
 
-    #[test]
-    fn only_what_is_within_reach() {
-        assert!(near("network", "192.168.12.148:61090") && near("network", "[::ffff:10.0.0.2]:8533") && near("usb", ""));
-        assert!(!near("network", "41.79.10.2:8533") && !near("p2p", "192.168.1.2:1") && !near("gateway", "10.0.0.1:1") && !near("network", "r"));
+    /// O nó acabou de voltar: se há o que repor, pede-se o PIN. Não se abre nada.
+    pub fn reopen(&mut self, node: &str) {
+        let open = self.restore.open(node);
+        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.lost && peer.connected()) else { return };
+        peer.lost = false;
+        // Um celular não é um computador de confiança com PIN daqui: abre-se à mão.
+        peer.awaiting_pin = self.restore.on && !peer.node.mobile && pending(peer, open) != Open::default();
+        self.tell(false);
+    }
+
+    /// O outro computador conferiu o PIN: reabre-se, uma só vez.
+    pub fn restore_approved(&mut self, node: &str) {
+        let open = self.restore.open(node);
+        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.connected()) else { return };
+        if !std::mem::take(&mut peer.awaiting_pin) {
+            return;
+        }
+        let open = pending(peer, open);
+        if open.monitor {
+            self.offer_monitor(node);
+        }
+        if open.view {
+            self.show(node);
+        }
     }
 }

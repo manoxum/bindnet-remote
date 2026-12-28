@@ -81,7 +81,7 @@ impl Hub {
             self.pilot.forget(node);
         }
         (peer.entered, peer.last_gesture, peer.showing) = (false, None, None);
-        (peer.offered, peer.lost) = (false, true);
+        (peer.offered, peer.lost, peer.awaiting_pin) = (false, true, false);
         peer.links.watch(false);
         // O gateway que os apresenta pode continuar: ele não se volta a apresentar por ali.
         if peer.links.forget() {

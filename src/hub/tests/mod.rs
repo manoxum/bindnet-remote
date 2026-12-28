@@ -19,6 +19,8 @@ pub(super) struct Computer {
     acts: UnboundedReceiver<Act>,
     grabs: UnboundedReceiver<Grab>,
     node: Node,
+    /// «Repor a sessão» ligado, mantido entre mudanças de configuração.
+    pub(super) restore: bool,
 }
 
 mod below;
@@ -31,6 +33,7 @@ mod monitor;
 mod phone;
 mod restore;
 mod unlock;
+mod unseat;
 mod usage;
 
 pub(super) const ID: &str = "00112233-4455-6677-8899-aabbccddeeff";
@@ -50,7 +53,7 @@ impl Computer {
             sound: Default::default(),
             tunnels: vec![],
             max_guests: 0,
-            restore: false,
+            restore_with_pin: false,
         };
         let viewer = Viewer::start(events::forward(&events, Event::Viewer), |_| Ok(())).await.unwrap();
         let mut hub =
@@ -60,7 +63,7 @@ impl Computer {
         hub.casts = Casts::blank(hub.host.clone());
         hub.configure(config);
         tokio::spawn(hub.run(waiting));
-        Computer { events, acts: did, grabs, node }
+        Computer { events, acts: did, grabs, node, restore: false }
     }
 
     pub(super) fn input(&self, input: Input) {
@@ -78,7 +81,7 @@ impl Computer {
             sound: Default::default(),
             tunnels: vec![],
             max_guests: 0,
-            restore: false,
+            restore_with_pin: self.restore,
         };
         let _ = self.events.send(Event::Ask(crate::ipc::Ask::Config(config)));
     }

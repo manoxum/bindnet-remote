@@ -64,8 +64,12 @@ impl Hub {
 
     /// Acabada a sessão de ecrã externo, o monitor dela sai. Perder a ligação não a acaba.
     pub fn keep_monitors(&self) {
-        let nodes: Vec<String> =
-            self.peers.values().filter(|peer| peer.offered || peer.monitor || peer.node.shows_mine()).map(|peer| peer.node.id.clone()).collect();
+        let nodes: Vec<String> = self
+            .peers
+            .values()
+            .filter(|peer| !peer.unseated.monitor && (peer.offered || peer.monitor || peer.node.shows_mine()))
+            .map(|peer| peer.node.id.clone())
+            .collect();
         let host = self.host.clone();
         tokio::spawn(async move { host.keep_monitors(&nodes).await });
     }
@@ -83,6 +87,11 @@ impl Hub {
                 "O acordo de controle não inclui ver o ecrã.".into()
             };
             peer.links.send(VIEW_INFO, encode(&ViewInfo { error, ..ViewInfo::default() }));
+            return;
+        }
+        // Retirado da grelha: a imagem que a janela ainda pede não o volta a abrir.
+        if request.extend && peer.unseated.monitor {
+            peer.links.send(VIEW_INFO, encode(&ViewInfo { error: "O monitor extra foi retirado no outro computador.".into(), ..ViewInfo::default() }));
             return;
         }
         if !request.extend && !self.admits(node) {

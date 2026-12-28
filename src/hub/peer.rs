@@ -7,6 +7,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
+use super::screens::Unseated;
 use super::{Event, files, usage::Usage};
 use crate::bulk::{Receiver, Sender};
 use crate::input::held::Held;
@@ -72,6 +73,9 @@ pub struct Peer {
     pub last_gesture: Option<Instant>,
     /// Ainda não voltou desde que se ligou o programa ou se perdeu a ligação.
     pub lost: bool,
+    /// Voltou e há o que repor: espera o PIN ou a senha dele, conferidos por ele.
+    pub awaiting_pin: bool,
+    pub unseated: Unseated,
     /// Aqui clicou-se «Usar como monitor extra»: vale enquanto ele não se desligar.
     pub offered: bool,
     /// O pedido ainda não lhe chegou (o app está a abrir).
@@ -119,6 +123,8 @@ impl Peer {
             entered: false,
             last_gesture: None,
             lost: true,
+            awaiting_pin: false,
+            unseated: Unseated::default(),
             offered: false,
             unsent: false,
             showing: None,

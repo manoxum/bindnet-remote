@@ -6,7 +6,7 @@ use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
 pub(super) fn info(media: Media) -> Vec<u8> {
     encode(&match media {
-        Media::Info { width, height } => ViewInfo { width, height, error: String::new() },
+        Media::Info { width, height } => ViewInfo { width, height, ..ViewInfo::default() },
         Media::Problem(error) => ViewInfo { error, ..ViewInfo::default() },
         _ => ViewInfo::default(),
     })

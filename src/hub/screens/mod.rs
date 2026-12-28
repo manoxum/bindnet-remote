@@ -1,6 +1,10 @@
 //! Os monitores deste computador na grelha: onde o rato os deixa e onde o sistema os põe.
 use tokio::sync::mpsc::UnboundedSender;
 
+mod unseat;
+
+pub use unseat::Unseated;
+
 use super::peer::Task;
 use super::{Event, Hub};
 use crate::input::grid::{Cell, HOME};

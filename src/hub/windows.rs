@@ -8,7 +8,8 @@ use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 impl Hub {
     /// «Ver ecrã» no painel.
     pub fn show(&mut self, node: &str) {
-        let Some(peer) = self.peers.get(node).filter(|peer| peer.node.screen && peer.node.is_mine_to_control()) else { return };
+        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.node.screen && peer.node.is_mine_to_control()) else { return };
+        (peer.awaiting_pin, peer.unseated.view, peer.unseated.guest_window) = (false, false, false);
         match self.viewer.open(node, &peer.node.name, false) {
             Ok(()) => self.restore.note(node, |open| open.view = true),
             Err(problem) => self.problems.network = format!("Não foi possível abrir a janela do ecrã: {problem:#}"),
@@ -21,7 +22,7 @@ impl Hub {
             self.pending_monitor = Some(node.into());
             return;
         };
-        peer.offered = true;
+        (peer.offered, peer.awaiting_pin, peer.unseated.monitor) = (true, false, false);
         self.restore.note(node, |open| open.monitor = true);
         peer.unsent = !peer.connected() || peer.out_of_sight();
         if !peer.unsent {
@@ -37,7 +38,8 @@ impl Hub {
 
     /// Outro computador quer que este seja um monitor dele.
     pub fn show_monitor(&mut self, node: &str) {
-        let Some(peer) = self.peers.get(node).filter(|peer| peer.window.is_none()) else { return };
+        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.window.is_none()) else { return };
+        peer.unseated.guest_window = true;
         if let Err(problem) = self.viewer.open(node, &peer.node.name, true) {
             self.problems.network = format!("Não foi possível abrir o monitor extra: {problem:#}");
         }
@@ -48,6 +50,10 @@ impl Hub {
         match event {
             Event::Opened { node, window, screen } => {
                 let Some(peer) = self.peers.get_mut(&node) else { return };
+                // Retirado da grelha enquanto a janela abria: largada, ela fecha-se.
+                if peer.unseated.view && !peer.unseated.guest_window {
+                    return;
+                }
                 // Um monitor extra não controla o outro: basta estar ligado.
                 if !peer.visible() && (peer.node.is_mine_to_control() || !peer.connected()) {
                     let error = "O outro nó não está ligado agora. Feche esta janela e volte a tentar.".into();

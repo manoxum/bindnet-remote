@@ -67,6 +67,9 @@ pub struct Cable {
 #[derive(Default, PartialEq, Serialize)]
 pub struct NodeStatus {
     pub connected: bool,
+    /// Há o que repor com ele, à espera do PIN ou da senha dele.
+    #[serde(rename = "awaitingPin")]
+    pub awaiting_pin: bool,
     pub controlling: bool,
     pub controlled: bool,
     /// Um dos dois está a ser monitor do outro neste momento.

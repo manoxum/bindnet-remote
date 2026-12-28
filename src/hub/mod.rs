@@ -111,7 +111,7 @@ impl Hub {
         self.sound.choose(config.sound);
         *self.stun.lock().unwrap() = config.stun;
         self.room.max = config.max_guests;
-        self.restore.on = config.restore;
+        self.restore_switch(config.restore_with_pin);
         let kept = |id: &str, key: &str| config.nodes.iter().any(|node| node.id == id && node.key == key);
         let gone: Vec<String> = self.peers.iter().filter(|(id, peer)| !kept(id, &peer.node.key)).map(|(id, _)| id.clone()).collect();
         for id in gone {
@@ -122,7 +122,7 @@ impl Hub {
         self.deck.keep(&mut config.tunnels, &self.events);
         self.keep_lanes(config.tunnels);
         let (mut to_show, mut to_project, mut to_quiet) = (vec![], vec![], vec![]);
-        let mut to_move = vec![];
+        let (mut to_move, mut to_unseat, mut to_restore) = (vec![], vec![], vec![]);
         for node in config.nodes {
             // Sessão de ecrã externo acabada no painel: o monitor não volta.
             if self.peers.get(&node.id).is_some_and(|peer| peer.node.shows_mine() && !node.shows_mine()) {
@@ -130,6 +130,10 @@ impl Hub {
             }
             match self.peers.get_mut(&node.id) {
                 Some(peer) => {
+                    to_unseat.push((node.id.clone(), peer.node.lost_cells(&node)));
+                    if node.restore_approved > peer.node.restore_approved {
+                        to_restore.push(node.id.clone());
+                    }
                     if node.view > peer.node.view {
                         to_show.push(node.id.clone());
                     }
@@ -154,6 +158,9 @@ impl Hub {
         for id in to_quiet {
             self.let_go(&id);
         }
+        for (id, lost) in to_unseat {
+            self.unseat(&id, lost);
+        }
         self.yield_to_control();
         self.keep_monitors();
         for id in to_show {
@@ -164,6 +171,9 @@ impl Hub {
         }
         if let Some(node) = self.pending_monitor.take() {
             self.offer_monitor(&node);
+        }
+        for id in to_restore {
+            self.restore_approved(&id);
         }
         let phones = self.peers.values().any(|peer| peer.node.mobile && (peer.node.is_mine_to_control() || peer.node.shows_mine()));
         if !self.watching_adb && (phones || self.serves_phones()) {
