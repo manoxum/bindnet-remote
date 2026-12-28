@@ -4,29 +4,42 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const FILE: &str = "latency.log";
 /// Um ficheiro esquecido não enche o disco.
 const LARGEST: u64 = 4 << 20;
 
-static PLACE: OnceLock<PathBuf> = OnceLock::new();
+static PLACE: OnceLock<(PathBuf, Instant)> = OnceLock::new();
 
 pub fn open(dir: &Path) {
-    let _ = PLACE.set(dir.join(FILE));
+    let _ = PLACE.set((dir.join(FILE), Instant::now()));
 }
 
 /// Uma linha por medida: meio, microssegundos e se o canal estava em uso.
 pub fn add(label: &str, sample: Duration, busy: bool) {
-    if let Some(place) = PLACE.get() {
+    if let Some((place, _)) = PLACE.get() {
         write(place, label, sample, busy);
     }
 }
 
+/// Uma imagem de outro nó, tal como vem no VIDEO: quando chegou e o relógio de quem a fez, em
+/// microssegundos, o tamanho e se é completa. A diferença entre os dois relógios mostra o atraso a crescer.
+pub fn picture(data: &[u8]) {
+    let (Some((place, start)), Some((head, _))) = (PLACE.get(), data.split_first_chunk::<9>()) else { return };
+    let made = head[1..].iter().fold(0, |made: u64, byte| made << 8 | u64::from(*byte));
+    line(place, format_args!("picture {} {made} {} {}", start.elapsed().as_micros(), data.len(), head[0] & 1));
+}
+
 fn write(place: &Path, label: &str, sample: Duration, busy: bool) {
+    line(place, format_args!("{label} {} {}", sample.as_micros(), u8::from(busy)));
+}
+
+fn line(place: &Path, text: std::fmt::Arguments) {
     let Ok(mut file) = OpenOptions::new().append(true).open(place) else { return };
     if file.metadata().is_ok_and(|about| about.len() < LARGEST) {
-        let _ = writeln!(file, "{label} {} {}", sample.as_micros(), u8::from(busy));
+        // De uma só vez: há vários fios a escrever, e as linhas misturavam-se.
+        let _ = file.write_all(format!("{text}\n").as_bytes());
     }
 }
 

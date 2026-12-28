@@ -5,6 +5,7 @@ use tokio::time::Instant;
 use super::{Event, Hub};
 use crate::clipboard;
 use crate::input::span::Wanted;
+use crate::link::record_picture;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
@@ -43,6 +44,9 @@ impl Hub {
             VIEW_INFO | VIDEO if peer.recording.is_some() => {}
             VIEW_INFO | VIDEO | AUDIO | CROWD | CURSORS | UNLOCKED => {
                 if let Some((_, window)) = &peer.window {
+                    if kind == VIDEO {
+                        record_picture(&data);
+                    }
                     window.send(kind, &data);
                     if kind == AUDIO && peer.usage.hear() {
                         self.tell(false);
