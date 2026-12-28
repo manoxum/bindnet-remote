@@ -45,7 +45,7 @@ pub fn consumer(code: u16) -> Option<u16> {
 
 /// evdev → código de varrimento com o prefixo E0; os outros são iguais nos dois lados.
 #[cfg(any(windows, test))]
-const EXTENDED: [(u16, u16); 22] = [
+const EXTENDED: [(u16, u16); 24] = [
     (96, 0x1C),
     (97, 0x1D),
     (98, 0x35),
@@ -68,6 +68,8 @@ const EXTENDED: [(u16, u16); 22] = [
     (126, 0x5C),
     (127, 0x5D),
     (164, 0x22),
+    (163, 0x19),
+    (165, 0x10),
 ];
 
 /// Código de varrimento e se leva o prefixo E0.
@@ -80,15 +82,19 @@ pub fn scan(code: u16) -> Option<(u16, bool)> {
 }
 
 #[cfg(any(windows, test))]
-const RIGHT_SHIFT_SCAN: u16 = 0x36;
-
-#[cfg(any(windows, test))]
 pub fn from_scan(scan: u16, extended: bool) -> Option<u16> {
-    // O Windows marca o Shift direito como estendido, sem que o seu código mude.
-    if extended && scan != RIGHT_SHIFT_SCAN {
-        return EXTENDED.iter().find(|(_, code)| *code == scan).map(|(evdev, _)| *evdev);
+    // O que o gancho do Windows relata nem sempre é o par que a tecla tem no teclado.
+    match (scan, extended) {
+        // Shift direito: vem marcado como estendido.
+        (0x36, _) => Some(54),
+        // NumLock vem estendido; o mesmo código sem a marca é a tecla Pause.
+        (0x45, true) => Some(69),
+        (0x45, false) | (0x46, true) => Some(119),
+        // Alt com PrintScreen.
+        (0x54, false) => Some(99),
+        (_, true) => EXTENDED.iter().find(|(_, code)| *code == scan).map(|(evdev, _)| *evdev),
+        (_, false) => (1..=88).contains(&scan).then_some(scan),
     }
-    (1..=88).contains(&scan).then_some(scan)
 }
 
 #[cfg(test)]
@@ -100,14 +106,20 @@ mod tests {
         // A, espaço, seta para cima, F12, Ctrl direito.
         assert_eq!([30, 57, 103, 88, 97].map(|code| hid(code).unwrap()), [0x04, 0x2C, 0x52, 0x45, 0xE4]);
         assert_eq!((hid(84), hid(500)), (None, None));
-        for code in (1..=88).chain([96, 100, 111, 125]) {
+        // O NumLock (69) tem o teste próprio abaixo; o 84 não é tecla.
+        for code in (1..=88).filter(|&code| code != 69 && code != 84).chain([96, 100, 111, 125, 163, 165]) {
             let (scan, extended) = scan(code).unwrap();
             assert_eq!(from_scan(scan, extended), Some(code));
         }
     }
 
     #[test]
-    fn windows_sends_the_right_shift_as_extended() {
-        assert_eq!([from_scan(0x36, true), from_scan(0x36, false), from_scan(0x2A, false)], [Some(54), Some(54), Some(42)]);
+    fn what_the_windows_hook_reports_for_special_keys() {
+        let told = [(0x2A, false), (0x36, true), (0x1D, false), (0x1D, true), (0x38, false), (0x38, true), (0x5B, true), (0x5D, true)];
+        assert_eq!(told.map(|(scan, extended)| from_scan(scan, extended).unwrap()), [42, 54, 29, 97, 56, 100, 125, 127]);
+        let odd = [(0x45, true), (0x45, false), (0x46, true), (0x37, true), (0x54, false), (0x3A, false)];
+        assert_eq!(odd.map(|(scan, extended)| from_scan(scan, extended).unwrap()), [69, 119, 119, 99, 99, 58]);
+        // O Ctrl falso que acompanha o AltGr e os Shifts falsos das setas não são teclas.
+        assert_eq!((from_scan(0x21D, false), from_scan(0x2A, true)), (None, None));
     }
 }
