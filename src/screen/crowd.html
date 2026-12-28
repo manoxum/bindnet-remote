@@ -42,9 +42,10 @@ function crowd(list) {
     watching = !watching;
     if (controlling === watching && !extend) $('control').onclick();
     $('control').disabled = watching || extend; $('control').title = watching ? 'O outro computador só o deixa ver' : '';
+    offer();
   }
   for (const [id, node] of arrows) if (!shared || !people.has(id)) { node.remove(); arrows.delete(id); }
-  names();
+  names(); drawMine();
 }
 
 function own() {
@@ -95,9 +96,9 @@ function place() {
 addEventListener('resize', () => requestAnimationFrame(place));
 
 let hiding = 0;
-function hint(text) {
+function hint(text, stay = 2500) {
   $('hint').textContent = text; clearTimeout(hiding);
-  hiding = setTimeout(() => { $('hint').textContent = ''; }, 2500);
+  hiding = setTimeout(() => { $('hint').textContent = ''; }, stay);
 }
 
 // Tirar o rato da janela dá a vez aos outros. Com um só a controlar não muda nada.

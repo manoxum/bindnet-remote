@@ -4,7 +4,7 @@ use crate::hub::peer::Peer;
 use crate::link::{Link, Media, Rules};
 use crate::phone::Phone;
 use crate::screen::viewer;
-use crate::wire::frames::{KEY, LEAVE, VIDEO, VIEW, VIEW_STOP};
+use crate::wire::frames::{KEY, LEAVE, MAY_CONTROL, VIDEO, VIEW, VIEW_STOP};
 use crate::wire::messages::Greeting;
 
 fn phone(kind: &'static str, greeting: Greeting) -> (Peer, Arc<Link>) {
@@ -93,6 +93,7 @@ async fn the_app_stops_recording_when_the_cable_shows_the_screen() {
     hub.peers.insert(ID.into(), peer);
     let (screen, mut shown) = viewer::Screen::blank();
     hub.window(viewer::Event::Opened { node: ID.into(), window: 1, screen });
+    assert_eq!(shown.try_recv().unwrap().into_data()[..], [MAY_CONTROL], "o telefone aceita ser controlado");
     let view = br#"{"width":1920,"height":1080,"fps":60,"audio":false}"#.to_vec();
     hub.window(viewer::Event::Frame { node: ID.into(), kind: VIEW, data: view });
     until(&link, VIEW, "o pedido").await;
@@ -106,6 +107,22 @@ async fn the_app_stops_recording_when_the_cable_shows_the_screen() {
     assert!(shown.try_recv().is_err(), "as duas imagens misturavam-se");
     hub.window(viewer::Event::Closed { node: ID.into(), window: 1 });
     until(&link, VIEW_STOP, "a janela fechou-se").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_window_knows_whether_the_phone_can_be_controlled() {
+    let told = |greeting: Greeting| {
+        let (mut peer, _link) = phone("network", greeting);
+        let (screen, mut shown) = viewer::Screen::blank();
+        peer.window = Some((1, screen));
+        peer.tell_window();
+        let said = shown.try_recv().unwrap().into_data();
+        assert_eq!(said[0], MAY_CONTROL);
+        String::from_utf8(said[1..].to_vec()).unwrap()
+    };
+    assert_eq!(told(shares()), "");
+    let why = told(Greeting { accepts: false, lacks: "accessibility".into(), ..shares() });
+    assert!(why.contains("Acessibilidade"), "{why}");
 }
 
 async fn until(link: &Link, kind: u8, what: &str) {

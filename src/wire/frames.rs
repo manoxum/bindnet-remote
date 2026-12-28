@@ -49,6 +49,8 @@ pub const UDP_ANSWER: u8 = 61;
 /// Quem está cá, em JSON, e onde está o cursor de cada um (ver crowd.rs). Só para quem os anuncia.
 pub const CROWD: u8 = 120;
 pub const CURSORS: u8 = 121;
+/// Só daqui para a janela aberta neste computador: vazio se o nó se deixa controlar, senão porquê.
+pub const MAY_CONTROL: u8 = 122;
 
 /// Por onde se chega a este nó pela internet, sem passar pelo gateway (ver direct/).
 pub const ROUTES: u8 = 140;

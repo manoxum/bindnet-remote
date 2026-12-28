@@ -1,0 +1,73 @@
+<style>
+  #bar.open { transform: translate(-50%, 0); }
+  #interact { background: #2f5bd8; }
+  #interact:hover, #interact:focus-visible { background: #4670e6; }
+  #interact[aria-disabled=true] { background: none; opacity: .6; }
+  #mine { position: fixed; left: 0; top: 0; pointer-events: none; will-change: transform; }
+</style>
+<div id="mine" aria-hidden="true" hidden></div>
+<script>
+'use strict';
+// «Interagir»: o rato deste computador passa já para o outro nó, sem atravessar a borda. A janela
+// prende-o e soma os movimentos; Esc, que é do navegador, devolve-o sempre.
+const MAY_CONTROL = 122;
+const interact = $('interact');
+let refusal = '', inside = false, spot = [.5, .5], before = true;
+
+// Sem nada feito ainda, a barra fica à vista: escondida, ninguém dava pelo botão.
+$('bar').classList.add('open');
+canvas.addEventListener('pointerdown', () => $('bar').classList.remove('open'));
+
+function may(data) {
+  refusal = new TextDecoder().decode(data.slice(1));
+  interact.setAttribute('aria-disabled', !!refusal); interact.title = refusal;
+  if (refusal && inside) { document.exitPointerLock(); hint(refusal, 6000); }
+}
+// Só a ver, ou como monitor extra, não há o que controlar.
+function offer() {
+  interact.hidden = watching || extend;
+  if (interact.hidden && inside) document.exitPointerLock();
+}
+
+interact.onclick = async () => {
+  if (refusal) return hint(refusal, 6000);
+  if (inside || socket.readyState !== 1) return;
+  try { await canvas.requestPointerLock(); } catch { hint('O navegador ainda não deixa prender o rato. Tente outra vez.'); }
+};
+document.addEventListener('pointerlockchange', () => {
+  const now = document.pointerLockElement === canvas;
+  if (now === inside) return;
+  inside = now;
+  if (inside) {
+    before = controlling;
+    if (!controlling) $('control').onclick();
+    $('bar').classList.remove('open');
+    canvas.focus(); move(0, 0);
+    hint(document.fullscreenElement ? 'O rato está no outro nó. Mantenha Esc premido para o trazer de volta.' : 'O rato está no outro nó. Esc traz-o de volta.', 4000);
+  } else {
+    held.clear(); send(LEAVE);
+    if (!before && controlling) $('control').onclick();
+    $('bar').classList.add('open');
+  }
+  drawMine();
+});
+socket.addEventListener('close', () => { if (inside) document.exitPointerLock(); interact.hidden = true; });
+
+/** Os mesmos milímetros de rato andam o mesmo na imagem, seja qual for o tamanho da janela. */
+function move(dx, dy) {
+  const { width, height } = area();
+  spot = [spot[0] + dx / width, spot[1] + dy / height].map(at => Math.min(1, Math.max(0, at || 0)));
+  send(POINTER, spot.flatMap(at => u16(Math.round(at * 65535))));
+  drawMine();
+}
+/** Com várias pessoas, o ponteiro próprio não vem na imagem, e preso o sistema não o desenha. */
+function drawMine() {
+  const color = people.get(me)?.color, node = $('mine');
+  node.hidden = !(inside && shared && color);
+  if (node.hidden) return;
+  if (node.dataset.color !== color) { node.dataset.color = color; node.replaceChildren(arrow(color)); }
+  const { left, top, width, height } = area();
+  node.style.transform = `translate(${left + spot[0] * width - 1}px, ${top + spot[1] * height - 1}px)`;
+}
+addEventListener('resize', () => requestAnimationFrame(drawMine));
+</script>

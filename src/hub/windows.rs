@@ -54,6 +54,7 @@ impl Hub {
                 peer.links.watch(true);
                 peer.window = Some((window, screen));
                 peer.usage.opened();
+                peer.tell_window();
             }
             Event::Closed { node, window } => {
                 let Some(peer) = self.peers.get_mut(&node).filter(|peer| peer.window.as_ref().is_some_and(|(id, _)| *id == window)) else { return };

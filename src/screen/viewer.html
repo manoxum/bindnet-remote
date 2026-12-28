@@ -19,6 +19,7 @@
 </style>
 <canvas id="screen" tabindex="0" aria-label="Ecrã do outro nó"></canvas>
 <div id="bar">
+  <button id="interact" title="">Interagir</button>
   <button id="control" aria-pressed="true">Controlar</button>
   <button id="sound" aria-pressed="false">Som</button>
   <button id="extend" aria-pressed="false" title="Este ecrã passa a ser um monitor a mais do outro computador">Monitor extra</button>
@@ -134,6 +135,7 @@ socket.onmessage = ({ data }) => {
   else if (kind === AUDIO && audio) audio.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Number(view.getBigUint64(1)), data: new Uint8Array(data, 9) }));
   else if (kind === CROWD) crowd(JSON.parse(new TextDecoder().decode(data.slice(1))));
   else if (kind === CURSORS) cursors(view);
+  else if (kind === MAY_CONTROL) may(data);
   else if (kind === INFO) { const info = JSON.parse(new TextDecoder().decode(data.slice(1))); if (info.error) note(info.error); }
 };
 
@@ -151,7 +153,7 @@ $('extend').onclick = () => {
   $('control').disabled = extend;
   $('sound').title = extend ? 'Este ecrã passa a ser também uma saída de som do outro computador' : '';
   $('control').setAttribute('aria-pressed', controlling); canvas.classList.toggle('look', !controlling);
-  $('extend').setAttribute('aria-pressed', extend);
+  $('extend').setAttribute('aria-pressed', extend); offer();
   note(extend ? 'A criar o monitor extra… autorize no outro computador, se ele perguntar.' : ''); ask(); canvas.focus();
 };
 $('full').onclick = async () => {
@@ -160,10 +162,17 @@ $('full').onclick = async () => {
   // Em ecrã inteiro também Alt+Tab e a tecla Super vão para o outro nó.
   await navigator.keyboard?.lock?.().catch(() => {}); canvas.focus();
 };
-function point(event) {
+/** Onde a imagem está na janela, sem as margens. */
+function area() {
   const box = canvas.getBoundingClientRect(), scale = Math.min(box.width / canvas.width, box.height / canvas.height);
-  const at = (value, start, size, real) => Math.round(65535 * Math.min(1, Math.max(0, (value - start - (size - real * scale) / 2) / (real * scale))));
-  send(POINTER, [...u16(at(event.clientX, box.left, box.width, canvas.width)), ...u16(at(event.clientY, box.top, box.height, canvas.height))]);
+  const [width, height] = [canvas.width * scale, canvas.height * scale];
+  return { left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height };
+}
+function point(event) {
+  if (inside) return move(event.movementX, event.movementY);
+  const { left, top, width, height } = area();
+  const at = value => Math.round(65535 * Math.min(1, Math.max(0, value)));
+  send(POINTER, [...u16(at((event.clientX - left) / width)), ...u16(at((event.clientY - top) / height))]);
 }
 function press(kind, code, down) {
   if (down) held.add(code); else held.delete(code);
@@ -172,7 +181,8 @@ function press(kind, code, down) {
 canvas.onpointermove = event => { if (controlling) point(event); };
 canvas.onpointerdown = event => {
   canvas.focus(); if (!controlling) return;
-  canvas.setPointerCapture(event.pointerId); point(event);
+  if (!inside) canvas.setPointerCapture(event.pointerId);
+  point(event);
 };
 // Os eventos de rato dizem cada botão, mesmo com outro premido.
 const BUTTONS = [272, 274, 273, 275, 276];
@@ -200,6 +210,8 @@ canvas.onkeydown = canvas.onkeyup = event => {
   const code = CODES[event.code];
   if (!controlling || !code) return;
   event.preventDefault();
+  // O mesmo atalho que traz o rato de volta quando atravessa a borda.
+  if (inside && event.code === 'Home' && event.ctrlKey && event.altKey) return document.exitPointerLock();
   if (!event.repeat) press(KEY, code, event.type === 'keydown');
 };
 // O que se copiou de um lado cola-se do outro.

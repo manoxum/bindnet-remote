@@ -1,5 +1,6 @@
 use super::{Event, Hub};
 use crate::phone::{Phone, lacks};
+use crate::wire::frames::MAY_CONTROL;
 
 impl Hub {
     /// Liga cada celular emparelhado ao seu aparelho adb. Com um só de cada, não é preciso
@@ -34,6 +35,18 @@ impl Hub {
         }
         // Sem o cabo, a janela aberta continua pelo app.
         changed.iter().for_each(|node| self.view_again(node));
+    }
+}
+
+impl super::Peer {
+    /// Diz à janela aberta se o botão «Interagir» serve agora.
+    pub fn tell_window(&self) {
+        let Some((_, window)) = &self.window else { return };
+        let why = match self.reachable() {
+            Some(_) => "",
+            None => lacks_of(self, false).unwrap_or("O outro nó não se está a deixar controlar agora."),
+        };
+        window.send(MAY_CONTROL, why.as_bytes());
     }
 }
 

@@ -172,6 +172,7 @@ impl Hub {
         // Uma pergunta do sistema de cada vez: a de captar espera pela de ser controlado.
         let asking = self.wanted.borrow().is_some() && !self.ready && self.problems.host.is_empty();
         self.pilot.arrange(&mut self.peers, !asking);
+        self.peers.values().for_each(Peer::tell_window);
         self.tell(false);
     }
 
