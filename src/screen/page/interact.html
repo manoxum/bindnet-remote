@@ -10,9 +10,9 @@
 'use strict';
 // «Interagir»: o rato deste computador passa já para o outro nó, sem atravessar a borda. A janela
 // prende-o e soma os movimentos; Esc, que é do navegador, devolve-o sempre.
-const MAY_CONTROL = 122;
+const MAY_CONTROL = 122, BLIND = 126;
 const interact = $('interact');
-let refusal = '', inside = false, spot = [.5, .5], before = true;
+let refusal = '', inside = false, spot = [.5, .5], before = true, blind = false;
 
 // Sem nada feito ainda, a barra fica à vista: escondida, ninguém dava pelo botão.
 $('bar').classList.add('open');
@@ -60,10 +60,10 @@ function move(dx, dy) {
   send(POINTER, spot.flatMap(at => u16(Math.round(at * 65535))));
   drawMine();
 }
-/** Com várias pessoas, o ponteiro próprio não vem na imagem, e preso o sistema não o desenha. */
+/** Com várias pessoas, ou num celular pelo cabo, o ponteiro próprio não vem na imagem, e preso o sistema não o desenha. */
 function drawMine() {
-  const color = people.get(me)?.color, node = $('mine');
-  node.hidden = !(inside && shared && color);
+  const color = shared && people.get(me)?.color || blind && '#111', node = $('mine');
+  node.hidden = !(inside && color);
   if (node.hidden) return;
   if (node.dataset.color !== color) { node.dataset.color = color; node.replaceChildren(arrow(color)); }
   const { left, top, width, height } = area();

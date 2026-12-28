@@ -57,6 +57,8 @@ pub const UNLOCK: u8 = 123;
 pub const UNLOCKED: u8 = 124;
 /// Só para a janela daqui: o que falta escrever (`Step`), ou `null`.
 pub const LOCKED: u8 = 125;
+/// Só para a janela daqui: 1 se a imagem não traz ponteiro nenhum (um celular pelo cabo).
+pub const BLIND: u8 = 126;
 
 /// Por onde se chega a este nó pela internet, sem passar pelo gateway (ver direct/).
 pub const ROUTES: u8 = 140;

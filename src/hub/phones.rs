@@ -1,6 +1,6 @@
 use super::{Event, Hub};
 use crate::phone::{Phone, lacks};
-use crate::wire::frames::MAY_CONTROL;
+use crate::wire::frames::{BLIND, MAY_CONTROL};
 
 impl Hub {
     /// Liga cada celular emparelhado ao seu aparelho adb. Com um só de cada, não é preciso
@@ -48,6 +48,7 @@ impl super::Peer {
             None => lacks_of(self, false).unwrap_or("O outro nó não se está a deixar controlar agora."),
         };
         window.send(MAY_CONTROL, why.as_bytes());
+        window.send(BLIND, &[self.by_adb().is_some().into()]);
         self.tell_step();
     }
 }

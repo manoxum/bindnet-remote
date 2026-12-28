@@ -4,7 +4,7 @@ use crate::hub::peer::Peer;
 use crate::link::{Link, Media, Rules};
 use crate::phone::Phone;
 use crate::screen::viewer;
-use crate::wire::frames::{KEY, LEAVE, MAY_CONTROL, VIDEO, VIEW, VIEW_STOP};
+use crate::wire::frames::{BLIND, KEY, LEAVE, MAY_CONTROL, VIDEO, VIEW, VIEW_STOP};
 use crate::wire::messages::Greeting;
 
 pub(super) fn phone(kind: &'static str, greeting: Greeting) -> (Peer, Arc<Link>) {
@@ -94,6 +94,7 @@ async fn the_app_stops_recording_when_the_cable_shows_the_screen() {
     let (screen, mut shown) = viewer::Screen::blank();
     hub.window(viewer::Event::Opened { node: ID.into(), window: 1, screen });
     assert_eq!(shown.try_recv().unwrap().into_data()[..], [MAY_CONTROL], "o telefone aceita ser controlado");
+    assert_eq!(shown.try_recv().unwrap().into_data()[..], [BLIND, 0], "o app desenha o ponteiro na imagem");
     assert_eq!(shown.try_recv().unwrap().into_data()[..], *b"\x7dnull", "não falta PIN nenhum");
     let view = br#"{"width":1920,"height":1080,"fps":60,"audio":false}"#.to_vec();
     hub.window(viewer::Event::Frame { node: ID.into(), kind: VIEW, data: view });

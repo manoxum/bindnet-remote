@@ -51,7 +51,7 @@ function crowd(list) {
 function own() {
   const color = people.get(me)?.color;
   canvas.style.cursor = shared && controlling && color
-    ? `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='18' height='22'><path d='${ARROW}' fill='${color}' stroke='white' stroke-width='1.5'/></svg>`)}") 1 1, default` : '';
+    ? `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='18' height='22'><path d='${ARROW}' fill='${color}' stroke='white' stroke-width='1.5'/></svg>`)}") 1 1, default` : blind && controlling ? 'default' : '';
 }
 
 function names() {
