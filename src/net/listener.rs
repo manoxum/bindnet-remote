@@ -90,7 +90,9 @@ async fn accept(stream: TcpStream, entry: Entry, secrets: Secrets, doors: Doors)
         cable::medium()
     } else {
         let all = interfaces::read().await;
-        if interfaces::is_virtual(&all, &local) && gateway::announced(&stream).await {
+        // Sem Docker (Windows, macOS) o painel chega por 127.0.0.1. Quem assim chega prova quem é, no
+        // aperto de mão ou no pedido dos serviços, como por uma ponte.
+        if (local.is_loopback() || interfaces::is_virtual(&all, &local)) && gateway::announced(&stream).await {
             if entrance::wanted(&stream).await {
                 entrance::attend(stream, &doors).await?;
                 return Ok(None);

@@ -120,3 +120,15 @@ async fn the_loopback_alone_is_not_a_cable() {
         assert!(!matches!(timeout(Duration::from_millis(300), links.recv()).await, Ok(Some(_))), "declarou {medium}");
     }
 }
+
+/// Numa instalação sem Docker o painel traz por 127.0.0.1 o que vem da internet.
+#[tokio::test]
+async fn the_panel_on_the_same_computer_brings_the_gateway() {
+    let (address, mut links) = serving_at(Entry::Network).await;
+    let mut stream = from("127.0.0.1", address).await;
+    tokio::io::AsyncWriteExt::write_all(&mut stream, b"BNGW\x00").await.unwrap();
+    let (_reader, mut writer) = conn::dial(Box::new(stream), NETWORK, &secret(true)).await.unwrap();
+    writer.write(1, b"{}").await.unwrap();
+    let link = timeout(Duration::from_secs(2), links.recv()).await.unwrap().unwrap();
+    assert_eq!(link.medium.kind, "gateway");
+}
