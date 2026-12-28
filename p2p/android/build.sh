@@ -5,7 +5,8 @@
 # «build.sh check» faz a do próprio computador e ensaia-a com o Java que houver.
 set -eu
 make() { cargo rustc -p bindnet-p2p --lib --release --features android --crate-type cdylib "$@"; }
-target=${CARGO_TARGET_DIR:-target}
+# A pasta de compilação pode ser partilhada entre projetos (~/.cargo/config.toml): pergunta-se ao cargo.
+target=${CARGO_TARGET_DIR:-$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')}
 if [ "${1:-}" = check ]; then
     make
     classes=$(mktemp -d)
