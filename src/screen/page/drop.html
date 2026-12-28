@@ -1,0 +1,65 @@
+<style>
+  #drop { position: fixed; inset: 12px; display: grid; place-items: center; text-align: center; padding: 24px; border: 2px dashed #4670e6;
+    border-radius: 12px; background: #0c0d0fcc; pointer-events: none; }
+  #drop[hidden], #sent:empty { display: none; }
+  #sent { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 90vw; padding: 8px 14px; background: #1b1d21;
+    border-radius: 10px; pointer-events: none; overflow-wrap: anywhere; }
+</style>
+<div id="drop" hidden>Largue para enviar. Do outro lado perguntam antes de guardar.</div>
+<div id="sent" role="status"></div>
+<script>
+'use strict';
+// Ficheiros largados na janela: um POST por ficheiro ao agente local, um de cada vez. O navegador nunca
+// os abre aqui. Tudo num bloco, para os nomes não colidirem com os das outras partes da página.
+{
+  const DROP_KEY = 128, DROP_SENT = 129, MOST = 20, SIZE = 128 * 1024 * 1024;
+  const zone = $('drop'), line = $('sent');
+  let key = '', queue = [], busy = false, doing = '', clear = 0;
+  const say = (text, gone) => { clearTimeout(clear); line.textContent = text; if (gone) clear = setTimeout(() => { line.textContent = ''; }, gone); };
+  socket.addEventListener('message', ({ data }) => {
+    const bytes = new Uint8Array(data);
+    if (bytes[0] === DROP_KEY) key = new TextDecoder().decode(bytes.subarray(1));
+    else if (bytes[0] === DROP_SENT && busy) say(`${doing} ${bytes[1]}%`);
+  });
+  socket.addEventListener('close', () => { key = ''; queue = []; });
+
+  const carries = event => !!key && !!event.dataTransfer?.types.includes('Files');
+  // Sem isto o navegador abria o ficheiro e a janela do outro computador desaparecia.
+  for (const kind of ['dragenter', 'dragover']) addEventListener(kind, event => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = carries(event) ? 'copy' : 'none';
+    zone.hidden = !carries(event);
+  });
+  addEventListener('dragleave', event => { if (!event.relatedTarget) zone.hidden = true; });
+  addEventListener('drop', event => {
+    event.preventDefault(); zone.hidden = true;
+    if (!carries(event)) return;
+    if ([...event.dataTransfer.items].some(item => item.webkitGetAsEntry?.()?.isDirectory)) return say('Pastas não se enviam por aqui: largue só ficheiros.', 8000);
+    const files = [...event.dataTransfer.files];
+    if (queue.length + files.length > MOST) return say(`No máximo ${MOST} ficheiros de cada vez.`, 8000);
+    const fit = files.filter(file => file.size > 0 && file.size <= SIZE);
+    queue.push(...fit);
+    if (fit.length < files.length) say('Ficheiros vazios ou acima de 128 MB ficam de fora.', 8000);
+    pump();
+  });
+
+  async function pump() {
+    if (busy) return;
+    busy = true;
+    let done = 0;
+    const problems = [];
+    while (queue.length && key) {
+      const file = queue.shift();
+      doing = `A enviar ${file.name}${queue.length ? ` (faltam ${queue.length})` : ''}…`;
+      say(doing);
+      try {
+        const reply = await fetch(`/drop/${key}`, { method: 'POST', headers: { 'X-Name': encodeURIComponent(file.name) }, body: file });
+        if (reply.ok) done++; else problems.push(`${file.name}: ${await reply.text()}`);
+      } catch { problems.push(`${file.name}: não foi possível enviar`); }
+    }
+    busy = false;
+    const sent = done ? `${done === 1 ? 'Ficheiro entregue' : `${done} ficheiros entregues`}: falta aceitar do outro lado.` : '';
+    say([sent, ...problems].filter(Boolean).join(' '), 10000);
+  }
+}
+</script>

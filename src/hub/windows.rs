@@ -1,8 +1,11 @@
-use super::{Hub, peer::Peer, peer::Task, phones::again};
-use crate::ipc::Node;
+use super::{Hub, peer::Task, phones::again};
+
+mod drop;
+mod withdraw;
+use crate::appwindow::protocol;
 use crate::phone::adb;
 use crate::screen::{self, viewer::Event};
-use crate::wire::frames::{BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, UNLOCK, VIEW, VIEW_INFO, VIEW_STOP};
+use crate::wire::frames::{BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, UNLOCK, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_RESIZE};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
 impl Hub {
@@ -60,19 +63,24 @@ impl Hub {
                     return screen.send(VIEW_INFO, &encode(&ViewInfo { error, ..ViewInfo::default() }));
                 }
                 peer.links.watch(true);
+                if peer.frameless {
+                    screen.send(VIEW_INFO, protocol::FRAMELESS);
+                }
                 peer.window = Some((window, screen));
                 peer.usage.opened();
                 peer.tell_window();
+                self.allow_drop(&node, window);
             }
             Event::Closed { node, window } => {
                 let Some(peer) = self.peers.get_mut(&node).filter(|peer| peer.window.as_ref().is_some_and(|(id, _)| *id == window)) else { return };
-                (peer.window, peer.recording) = (None, None);
+                (peer.window, peer.recording, peer.frameless) = (None, None, false);
                 self.restore.note(&node, |open| open.view = false);
                 peer.links.watch(peer.showing.is_some());
                 peer.drive(LEAVE, vec![]);
                 peer.links.send(VIEW_STOP, vec![]);
             }
             Event::Frame { node, kind, data } => self.window_frame(&node, kind, data),
+            Event::Dropped(dropped) => self.dropped(*dropped),
         }
     }
 
@@ -99,6 +107,10 @@ impl Hub {
         }
         match (kind, peer.phone.as_ref().filter(|_| peer.by_adb().is_some())) {
             (POINTER | BUTTON | KEY | SCROLL | LEAVE, _) => peer.drive(kind, data),
+            // Só a janela solta, e só a uma origem que o saiba fazer.
+            (WINDOW_RESIZE, _) if peer.frameless && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.window_resizes) => {
+                peer.links.send(WINDOW_RESIZE, data);
+            }
             (VIEW, None) if !peer.node.mobile => {
                 if let Some(why) = again(&data) {
                     eprintln!("a janela pediu a imagem outra vez: {why}");
@@ -128,32 +140,9 @@ impl Hub {
                 peer.recording = Some(Task::spawn(screen::show_phone(serial, request, window)));
             }
             // A janela ganhou e perdeu o foco.
-            (CLIPBOARD, None) if peer.node.clipboard && !peer.node.mobile => self.copy_to(node),
+            (CLIPBOARD, None) if peer.node.syncs() && !peer.node.mobile => self.copy_to(node),
             (CLIPBOARD_REQUEST, _) => self.request_clipboard(node),
             _ => {}
         }
-    }
-}
-
-impl Peer {
-    /// O acordo encolheu com a sessão aberta: a imagem que ele deixou de cobrir acaba já.
-    pub fn withdraw(&mut self, node: &Node) {
-        let gives = |node: &Node| node.controls_me() && node.screen;
-        let takes = |node: &Node| node.is_mine_to_control() && node.screen;
-        let told = || encode(&ViewInfo { error: "O acordo de controle já não inclui ver o ecrã.".into(), ..ViewInfo::default() });
-        if gives(&self.node) && !gives(node) && !self.monitor && self.showing.take().is_some() {
-            self.links.send(VIEW_INFO, told());
-        }
-        if takes(&self.node) && !takes(node) {
-            self.recording = None;
-            // Com ecrã externo, a janela pode ser o monitor extra dele.
-            if !node.uses_mine()
-                && let Some((_, window)) = self.window.take()
-            {
-                window.send(VIEW_INFO, &told());
-                self.links.send(VIEW_STOP, vec![]);
-            }
-        }
-        self.links.watch(self.showing.is_some() || self.window.is_some());
     }
 }

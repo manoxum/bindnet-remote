@@ -18,7 +18,10 @@ impl Host {
         let desktop = self.desktop()?;
         match act {
             Act::Motion(dx, dy) => desktop.send(Gesture::Motion(dx.into(), dy.into())).await?,
-            Act::Button(code, down) => desktop.send(Gesture::Button(code.into(), down)).await?,
+            Act::Button(code, down) => {
+                crate::appwindow::linux::remote_button(code, down);
+                desktop.send(Gesture::Button(code.into(), down)).await?;
+            }
             Act::Key(code, down) => desktop.send(Gesture::Key(code.into(), down)).await?,
             Act::Scroll(dx, dy) if dx % 120 == 0 && dy % 120 == 0 => {
                 for (axis, steps) in [(VERTICAL, dy / 120), (HORIZONTAL, dx / 120)] {

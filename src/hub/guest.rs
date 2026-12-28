@@ -1,22 +1,14 @@
-use std::time::Duration;
-
-use tokio::time::Instant;
-
+use super::Hub;
 use super::screens::{follow, wanted};
-use super::{Event, Hub};
-use crate::clipboard;
 use crate::link::record_picture;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
     AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO,
-    VIEW, VIEW_INFO, VIEW_STOP,
+    VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
 };
-use crate::wire::frames::{BUTTON, KEY, MAX_CLIPBOARD, SCROLL};
+use crate::wire::frames::{BUTTON, KEY, SCROLL};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
-
-/// Só se aceita texto que se pediu há pouco.
-const ASKED: Duration = Duration::from_secs(5);
 
 impl Hub {
     /// O que chega de outro nó. O acordo decide o que vale.
@@ -32,9 +24,18 @@ impl Hub {
                     self.crossed(before, None);
                 }
             }
-            ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.node.controls_me() => self.gesture(node, kind, &data),
+            ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.node.controls_me() => {
+                if !self.window_gesture(node, kind, &data) {
+                    self.gesture(node, kind, &data);
+                }
+                if kind == ENTER {
+                    self.entered_through(node, &data);
+                }
+            }
+            WINDOW_OPEN => self.show_window(node, &data),
+            WINDOW_RESIZE => self.resize_window(node, &data),
             // Com a área de transferência desligada para este nó, ele também não a lê.
-            CLIPBOARD_REQUEST if peer.node.drives_me() && peer.node.clipboard => self.copy_to(node),
+            CLIPBOARD_REQUEST if peer.node.drives_me() && peer.node.syncs() => self.copy_to(node),
             CLIPBOARD => self.paste(node, data),
             VIEW => self.share_with(node, &data),
             SHOW_MONITOR => self.show_monitor(node),
@@ -44,8 +45,9 @@ impl Hub {
                 if peer.monitor {
                     self.restore.note(node, |open| open.monitor = false);
                 }
-                peer.showing = None;
+                (peer.showing, peer.windowed) = (None, false);
                 peer.links.watch(peer.window.is_some());
+                self.end_window(node);
                 self.arrange();
             }
             // Vem de outro nó e segue para uma página: só passa inteiro.
@@ -96,6 +98,11 @@ impl Hub {
             peer.links.send(VIEW_INFO, encode(&ViewInfo { error, ..ViewInfo::default() }));
             return;
         }
+        // O visor é de uma janela solta: nunca passa a ver o ecrã inteiro.
+        if self.view_window(node, request, agreed) {
+            return;
+        }
+        let Some(peer) = self.peers.get_mut(node) else { return };
         // Retirado da grelha: a imagem que a janela ainda pede não o volta a abrir.
         if request.extend && peer.unseated.monitor {
             peer.links.send(VIEW_INFO, encode(&ViewInfo { error: "O monitor extra foi retirado no outro computador.".into(), ..ViewInfo::default() }));
@@ -111,7 +118,7 @@ impl Hub {
         peer.usage.heard = request.audio;
         // Largar a anterior primeiro: cada pedido começa por uma imagem inteira.
         peer.showing = None;
-        peer.monitor = request.extend;
+        (peer.monitor, peer.windowed) = (request.extend, false);
         peer.hears = request.extend && request.audio;
         request.audio &= !request.extend;
         eprintln!("imagem pedida por um nó; monitor extra: {}", request.extend);
@@ -124,53 +131,13 @@ impl Hub {
         self.arrange();
     }
 
-    /// Lê o que está copiado aqui e oferece-o a um nó, se for novo para ele.
-    pub fn copy_to(&self, node: &str) {
-        let (node, events) = (node.to_string(), self.events.clone());
-        tokio::spawn(async move {
-            if let Some(text) = clipboard::read().await {
-                let _ = events.send(Event::Copied { node, text });
-            }
-        });
-    }
-
-    pub fn offer_clipboard(&mut self, node: &str, text: String) {
-        if let Some(peer) = self.peers.get_mut(node)
-            // Entre computadores não se repõe o que já lá está; num celular foi a pessoa que pediu.
-            && (peer.node.mobile || peer.clipboard != text)
-        {
-            peer.links.send(CLIPBOARD, text.clone().into_bytes());
-            peer.clipboard = text;
-        }
-    }
-
-    fn paste(&mut self, node: &str, data: Vec<u8>) {
-        let Some(peer) = self.peers.get_mut(node) else { return };
-        let asked = peer.asked_clipboard.take().is_some_and(|at| at.elapsed() < ASKED);
-        let Ok(text) = String::from_utf8(data) else { return };
-        if peer.node.clipboard && (peer.node.drives_me() || asked) && text.len() <= MAX_CLIPBOARD && text != peer.clipboard {
-            peer.clipboard.clone_from(&text);
-            tokio::spawn(async move { clipboard::write(&text).await });
-        }
-    }
-
-    pub fn request_clipboard(&mut self, node: &str) {
-        if let Some(peer) = self.peers.get_mut(node)
-            && peer.node.clipboard
-            && !peer.node.mobile
-        {
-            peer.asked_clipboard = Some(Instant::now());
-            peer.links.send(CLIPBOARD_REQUEST, vec![]);
-        }
-    }
-
     /// O cursor passou de um nó para outro (ou para este computador).
     pub fn crossed(&mut self, before: Option<String>, now: Option<String>) {
         if let Some(node) = before {
             self.request_clipboard(&node);
         }
         if let Some(node) = now
-            && self.peers.get(&node).is_some_and(|peer| peer.node.clipboard && !peer.node.mobile)
+            && self.peers.get(&node).is_some_and(|peer| peer.node.syncs() && !peer.node.mobile)
         {
             self.copy_to(&node);
         }

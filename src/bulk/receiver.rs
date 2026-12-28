@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
+use super::disk::Disk;
 use super::pace::MIN;
 use crate::link::{Link, Set};
 use crate::wire::frames::{self, ACK, ANSWER, CHUNK, END};
@@ -12,7 +13,7 @@ pub trait Target: Send {
     fn finish(self: Box<Self>) -> std::io::Result<()>;
 }
 
-type Open = Box<dyn Fn(&str, u64) -> Result<Box<dyn Target>, String> + Send + Sync>;
+pub(super) type Open = Box<dyn Fn(&FileNotice) -> Result<Box<dyn Target>, String> + Send + Sync>;
 
 struct Incoming {
     target: Option<Box<dyn Target>>,
@@ -22,7 +23,13 @@ struct Incoming {
 }
 
 /// Guarda o que o outro nó envia. `open` decide se aceita: o erro é a recusa que ele vê.
+/// Tudo o que toca no disco corre num fio próprio: um disco lento não atrasa o controle.
 pub struct Receiver {
+    core: Arc<Core>,
+    disk: Disk,
+}
+
+struct Core {
     links: Arc<Set>,
     open: Open,
     now: Mutex<Option<(u32, Incoming)>>,
@@ -32,20 +39,36 @@ const CANNOT_SAVE: &str = "o outro computador não conseguiu guardar o ficheiro"
 
 impl Receiver {
     pub fn new(links: Arc<Set>, open: Open) -> Receiver {
-        Receiver { links, open, now: Mutex::new(None) }
+        Receiver { core: Arc::new(Core { links, open, now: Mutex::new(None) }), disk: Disk::default() }
+    }
+
+    /// Grava no fio de quem chama: os ensaios com o relógio parado não esperam por outro fio.
+    #[cfg(test)]
+    pub fn inline(links: Arc<Set>, open: Open) -> Receiver {
+        Receiver { disk: Disk::inline(), ..Receiver::new(links, open) }
+    }
+
+    /// Trata OFFER, CHUNK e END; `from` é o canal por onde chegou, que leva a confirmação.
+    pub fn receive(&self, from: &Arc<Link>, kind: u8, data: &[u8]) {
+        let core = &self.core;
+        self.disk.run(from, kind, data, || {
+            let core = core.clone();
+            Box::new(move |from: &Arc<Link>, kind, data: &[u8]| core.receive(from, kind, data))
+        });
     }
 
     /// Está a chegar um ficheiro. Nunca espera pelo disco: trancado é porque está a gravar.
     pub fn busy(&self) -> bool {
-        self.now.try_lock().map_or(true, |now| now.as_ref().is_some_and(|(_, file)| file.target.is_some()))
+        self.core.now.try_lock().map_or(true, |now| now.as_ref().is_some_and(|(_, file)| file.target.is_some()))
     }
+}
 
+impl Core {
     fn tell(&self, kind: u8, id: u32, error: &str) {
         self.links.send(kind, encode(&FileNotice { id, error: error.into(), ..FileNotice::default() }));
     }
 
-    /// Trata OFFER, CHUNK e END; `from` é o canal por onde chegou, que leva a confirmação.
-    pub fn receive(&self, from: &Link, kind: u8, data: &[u8]) {
+    fn receive(&self, from: &Link, kind: u8, data: &[u8]) {
         let mut now = self.now.lock().unwrap();
         if kind == CHUNK {
             return self.chunk(&mut now, from, data);
@@ -61,7 +84,7 @@ impl Receiver {
         // Um pedido repetido é só para responder outra vez.
         if !same {
             *now = None;
-            match (self.open)(&notice.name, notice.size) {
+            match (self.open)(&notice) {
                 Ok(target) => *now = Some((notice.id, Incoming { target: Some(target), size: notice.size, received: HashSet::new(), total: 0 })),
                 Err(problem) => return self.tell(ANSWER, notice.id, &problem),
             }
@@ -98,36 +121,5 @@ impl Receiver {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::link::Medium;
-    use crate::wire::frames::OFFER;
-
-    struct Nowhere;
-
-    impl Target for Nowhere {
-        fn write_at(&mut self, _: &[u8], _: u64) -> std::io::Result<()> {
-            Ok(())
-        }
-        fn finish(self: Box<Self>) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    /// Blocos de um byte a meio do ficheiro não se guardam nem ocupam memória.
-    #[tokio::test]
-    async fn tiny_chunks_are_refused_before_the_end() {
-        const SIZE: u64 = 1 << 20;
-        let receiver = Receiver::new(Set::new(false), Box::new(|_, _| Ok(Box::new(Nowhere) as Box<dyn Target>)));
-        let link = Link::new(Medium { kind: "network", name: "t".into() }, "t".into(), "t".into(), false);
-        let held = || receiver.now.lock().unwrap().as_ref().map(|(_, file)| file.received.len());
-        receiver.receive(&link, OFFER, &encode(&FileNotice { id: 1, name: "f".into(), size: SIZE, ..FileNotice::default() }));
-        for offset in 0..10_000 {
-            receiver.receive(&link, CHUNK, &frames::chunk(1, offset, &[0]));
-        }
-        assert_eq!(held(), Some(0));
-        receiver.receive(&link, CHUNK, &frames::chunk(1, 0, &[0; MIN]));
-        receiver.receive(&link, CHUNK, &frames::chunk(1, SIZE - 1, &[0]));
-        assert_eq!(held(), Some(2), "o bloco inteiro e o resto do fim do ficheiro contam");
-    }
-}
+#[path = "receiver/tests.rs"]
+mod tests;

@@ -1,6 +1,7 @@
 //! Internet direta de ponta a ponta entre dois computadores, com sockets verdadeiros.
 use super::*;
 use crate::ipc::NodeStatus;
+use crate::wire::pacts::Pact;
 
 fn node(mode: &str, issuer: bool, media: &[&str]) -> Node {
     let media: Vec<String> = media.iter().map(|name| name.to_string()).collect();
@@ -34,6 +35,12 @@ async fn status(computer: &Computer) -> (Option<crate::ipc::DirectStatus>, Vec<&
     look(computer, read).await
 }
 
+/// Um acordo que já falou a versão nova: a internet direta só se oferece a esses. Sozinhos, estes
+/// ensaios dependiam de outro o ter feito primeiro.
+fn known(computer: &Computer) {
+    Pact::of(&computer.node.secret().unwrap()).settle();
+}
+
 /// Só pela internet direta aceite: o gateway apresenta, e pode fechar a seguir.
 #[tokio::test]
 async fn two_computers_meet_through_the_gateway_and_no_longer_need_it() {
@@ -42,6 +49,7 @@ async fn two_computers_meet_through_the_gateway_and_no_longer_need_it() {
     }
     let a = Computer::new(node("send", true, &["p2p"]), 2000.0).await;
     let mut b = Computer::new(node("receive", false, &["p2p"]), 1000.0).await;
+    known(&a);
     connect_by(&a, &b, "gateway").await;
     let (direct, links) = status(&a).await;
     assert!(links.is_empty() && direct.is_none_or(|direct| direct.state == "connecting"), "{direct:?} {links:?}");
@@ -75,6 +83,7 @@ async fn two_computers_meet_through_the_gateway_and_no_longer_need_it() {
 async fn an_old_version_goes_on_through_the_gateway() {
     let a = Computer::new(node("send", true, &["p2p", "gateway"]), 2000.0).await;
     let b = Computer::new(node("receive", false, &["gateway"]), 1000.0).await;
+    known(&a);
     connect_by(&a, &b, "gateway").await;
     sleep(Duration::from_millis(1500)).await;
     let (direct, links) = status(&a).await;

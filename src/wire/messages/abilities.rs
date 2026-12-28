@@ -1,0 +1,60 @@
+use serde::{Deserialize, Serialize};
+
+/// O que a ligação deste lado sabe fazer. Só se usa com quem também o disse; uma versão antiga não
+/// diz nada e fica como sempre esteve.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Abilities {
+    /// A versão mais nova do aperto de mão; ausente = 1.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub handshake: u8,
+    /// Junta molduras que chegam em pedaços (PIECE).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pieces: bool,
+    /// Aceita o Bluetooth de reserva quase sem medidas, com outro meio aberto.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub parks: bool,
+    /// Conta os gestos (RESUME): os que ficaram a meio podem repetir-se sem se fazerem duas vezes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub resumes: bool,
+    /// Recebe e envia a área de transferência de ficheiros (`FileNotice::clip`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub copies_files: bool,
+    /// Sabe mostrar uma janela solta de outro nó (WINDOW_OPEN).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub windows: bool,
+    /// Sabe ser a origem de uma janela solta.
+    #[serde(skip_serializing_if = "not_a_source")]
+    pub window_source: bool,
+    /// Como origem, muda o tamanho da janela quando o destino o pede (WINDOW_RESIZE).
+    #[serde(skip_serializing_if = "not_a_source")]
+    pub window_resizes: bool,
+}
+
+impl Abilities {
+    pub const MINE: Abilities = Abilities {
+        handshake: crate::wire::pacts::NEW,
+        pieces: true,
+        parks: true,
+        resumes: true,
+        copies_files: cfg!(any(target_os = "linux", windows)),
+        windows: true,
+        window_source: crate::appwindow::system::SOURCE,
+        window_resizes: crate::appwindow::system::SOURCE,
+    };
+
+    /// Lidas de um HELLO.
+    pub fn of(hello: &[u8]) -> Abilities {
+        serde_json::from_slice(hello).unwrap_or_default()
+    }
+}
+
+/// Só se anuncia o que este computador, agora, consegue fazer (no Linux depende do GNOME e da
+/// autorização dada na instalação).
+fn not_a_source(source: &bool) -> bool {
+    !*source || !crate::appwindow::system::available()
+}
+
+fn is_zero(value: &u8) -> bool {
+    *value == 0
+}

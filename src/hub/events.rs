@@ -48,6 +48,13 @@ pub enum Event {
     /// Os testes espreitam o centro por aqui.
     #[cfg(test)]
     Look(Box<dyn FnOnce(&mut Hub) + Send>),
+    /// O arrasto de uma janela daqui, ou o que lhe aconteceu depois de solta.
+    Window(crate::appwindow::system::Moved),
+    /// Ficheiros copiados aqui, ou um lote deles a chegar de um nó.
+    Clip {
+        node: String,
+        news: super::clipboard::News,
+    },
     /// Texto copiado neste computador, para um nó.
     Copied {
         node: String,
@@ -140,6 +147,8 @@ impl Hub {
             #[cfg(test)]
             Event::Look(look) => look(self),
             Event::Copied { node, text } => self.offer_clipboard(&node, text),
+            Event::Clip { node, news } => self.clip_news(&node, news),
+            Event::Window(moved) => self.window_moved(moved),
         }
     }
 

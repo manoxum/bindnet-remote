@@ -29,7 +29,7 @@ fn tools(selection: &str, write: bool, kind: &str) -> [Command; 2] {
     [x11, wayland]
 }
 
-async fn get(kind: &str) -> Option<Vec<u8>> {
+pub(super) async fn get(kind: &str) -> Option<Vec<u8>> {
     for mut tool in tools("clipboard", false, kind) {
         if let Ok(Ok(done)) = timeout(PATIENCE, tool.output()).await
             && done.status.success()
@@ -40,7 +40,29 @@ async fn get(kind: &str) -> Option<Vec<u8>> {
     None
 }
 
-async fn put(selection: &str, kind: &str, data: &[u8]) {
+/// O que as ferramentas dizem quando não há nada copiado: não é uma falha.
+const EMPTY: [&str; 3] = ["target TARGETS not available", "Nothing is copied", "No selection"];
+
+/// A lista dos tipos copiados; vazia se não há nada, `None` se não se conseguiu saber.
+pub(super) async fn targets() -> Option<Vec<u8>> {
+    listed(tools("clipboard", false, "TARGETS")).await
+}
+
+async fn listed(tools: [Command; 2]) -> Option<Vec<u8>> {
+    let mut empty = false;
+    for mut tool in tools {
+        if let Ok(Ok(done)) = timeout(PATIENCE, tool.output()).await {
+            if done.status.success() {
+                return Some(done.stdout);
+            }
+            let said = String::from_utf8_lossy(&done.stderr);
+            empty |= EMPTY.iter().any(|text| said.contains(text));
+        }
+    }
+    empty.then(Vec::new)
+}
+
+pub(super) async fn put(selection: &str, kind: &str, data: &[u8]) {
     for mut tool in tools(selection, true, kind) {
         // Fica a servir o conteúdo até outro programa copiar: não pode morrer connosco.
         let Ok(mut child) = tool.stdin(Stdio::piped()).stdout(Stdio::null()).kill_on_drop(false).spawn() else { continue };
@@ -80,5 +102,27 @@ impl Loan {
         if let Some((kind, data)) = self.0 {
             put("clipboard", kind, &data).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tool(script: &str) -> Command {
+        let mut tool = Command::new("sh");
+        tool.args(["-c", script]);
+        tool
+    }
+
+    #[tokio::test]
+    async fn an_empty_clipboard_is_not_a_failure() {
+        for said in EMPTY {
+            let empty = format!("echo '{said}' >&2; exit 1");
+            assert_eq!(listed([tool("exit 1"), tool(&empty)]).await, Some(vec![]), "{said}");
+        }
+        let empty = "echo 'Nothing is copied' >&2; exit 1";
+        assert_eq!(listed([tool(empty), tool("printf UTF8_STRING")]).await, Some(b"UTF8_STRING".to_vec()));
+        assert_eq!(listed([tool("echo \"Can't open display\" >&2; exit 1"), tool("exit 1")]).await, None);
     }
 }

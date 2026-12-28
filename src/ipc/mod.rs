@@ -109,6 +109,8 @@ pub struct Node {
     pub w: i64,
     pub h: i64,
     pub clipboard: bool,
+    /// Copiar e colar ficheiros: permissão à parte da do texto; ausente = desligada.
+    pub clipboard_files: bool,
     pub adb_serial: String,
     /// Percentagem aplicada ao movimento enviado; 0 = automática.
     pub pointer_speed: u32,
@@ -143,6 +145,11 @@ impl Node {
     /// Os gestos dele valem neste computador.
     pub fn drives_me(&self) -> bool {
         self.controls_me() && !self.view_only
+    }
+
+    /// Há alguma área de transferência a partilhar (texto ou ficheiros).
+    pub fn syncs(&self) -> bool {
+        self.clipboard || self.clipboard_files
     }
 
     pub fn is_mine_to_control(&self) -> bool {

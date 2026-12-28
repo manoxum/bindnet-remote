@@ -23,12 +23,15 @@ pub(super) struct Computer {
     pub(super) restore: bool,
 }
 
+mod appwindow;
 mod below;
 mod chain;
+mod clipboard;
 mod control;
 mod crowd;
 mod delay;
 mod direct;
+mod drop;
 mod monitor;
 mod phone;
 mod restore;
@@ -101,11 +104,25 @@ impl Computer {
 
 /// `a` controla `b`, que fica à direita.
 pub(super) async fn pair(mode: (&str, &str)) -> (Computer, Computer) {
-    let node =
-        |mode: &str, issuer| Node { id: ID.into(), key: "07".repeat(32), name: "nó".into(), mode: mode.into(), issuer, clipboard: true, ..Node::default() };
+    let (a, b) = computers(mode).await;
+    connect(&a, &b).await;
+    (a, b)
+}
+
+/// Os dois de `pair`, ainda sem canal entre eles.
+pub(super) async fn computers(mode: (&str, &str)) -> (Computer, Computer) {
+    let node = |mode: &str, issuer| Node {
+        id: ID.into(),
+        key: "07".repeat(32),
+        name: "nó".into(),
+        mode: mode.into(),
+        issuer,
+        clipboard: true,
+        clipboard_files: true,
+        ..Node::default()
+    };
     let a = Computer::new(Node { enabled: true, side: "right".into(), ..node(mode.0, true) }, 2000.0).await;
     let b = Computer::new(node(mode.1, false), 1000.0).await;
-    connect(&a, &b).await;
     (a, b)
 }
 

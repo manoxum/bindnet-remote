@@ -1,0 +1,64 @@
+//! Deste lado onde a aplicação corre: o que o sistema conta sobre a janela arrastada e solta.
+use tokio::time::Instant;
+
+use super::Shared;
+use crate::appwindow::protocol::Open;
+use crate::appwindow::system::{Mark, Moved, Target, picture};
+use crate::hub::Hub;
+use crate::wire::frames::{Side, VIEW_INFO, WINDOW_OPEN};
+use crate::wire::messages::{ViewInfo, encode};
+
+impl Hub {
+    pub(in crate::hub) fn window_moved(&mut self, moved: Moved) {
+        match moved {
+            Moved::Dropped { window, sides } => self.window_dropped(window, &sides),
+            Moved::Lost(window) => self.window_lost(window),
+            Moved::Resized(window) => self.window_resized(window),
+        }
+    }
+
+    /// Só o arrasto feito neste computador chega aqui, com a janela que o sistema disse.
+    pub(in crate::hub) fn window_dropped(&mut self, window: isize, sides: &[Side]) {
+        let found = self.window_sides().into_iter().filter(|(side, _)| sides.contains(side)).map(|(_, node)| node);
+        // Quem já vê este ecrã tem o visor ocupado: recusava o segundo.
+        let mut free = found.filter(|node| self.peers[node].showing.is_none());
+        let Some(node) = free.next() else { return };
+        let gate = self.gate(&node);
+        if !self.window_share.origin.start(&node, window, gate) {
+            return;
+        }
+        let Some(seen) = picture(window) else {
+            self.window_share.origin.end(&node);
+            return;
+        };
+        self.window_share.shared = Some(Shared { window, target: Target::new(window), _mark: Mark::new(window), since: Instant::now(), asked: None });
+        let open = Open { width: seen.width, height: seen.height, title: seen.title };
+        self.peers[&node].links.send(WINDOW_OPEN, open.encode());
+        eprintln!("uma janela daqui passou para um nó");
+    }
+
+    /// Fechada, minimizada ou puxada de volta: o visor dele fecha-se, e o que ainda vier cai.
+    pub(in crate::hub) fn window_lost(&mut self, window: isize) {
+        let Some(node) = self.window_share.origin.lost(window) else { return };
+        let asked = self.window_share.shared.take().is_some_and(|shared| shared.asked.is_some());
+        self.let_go(&node);
+        if let Some(peer) = self.peers.get_mut(&node) {
+            if std::mem::take(&mut peer.windowed) {
+                peer.showing = None;
+                peer.links.watch(peer.window.is_some());
+            }
+            // Sem pedido dele não há visor nosso para fechar: podia fechar outro que tenha.
+            if asked {
+                peer.links.send(VIEW_INFO, encode(&ViewInfo { close: true, ..ViewInfo::default() }));
+            }
+        }
+    }
+
+    pub(in crate::hub) fn window_resized(&mut self, window: isize) {
+        let request = self.window_share.shared.as_ref().filter(|shared| shared.window == window).and_then(|shared| shared.asked);
+        let node = self.peers.iter().find(|(id, peer)| peer.windowed && self.window_share.origin.window_of(id) == Some(Some(window)));
+        if let (Some(request), Some(node)) = (request, node.map(|(id, _)| id.clone())) {
+            self.view_window(&node, request, true);
+        }
+    }
+}

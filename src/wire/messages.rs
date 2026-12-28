@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+mod abilities;
+pub use abilities::Abilities;
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Greeting {
@@ -46,38 +49,6 @@ pub struct Greeting {
     pub yields: bool,
     #[serde(flatten)]
     pub can: Abilities,
-}
-
-/// O que a ligação deste lado sabe fazer. Só se usa com quem também o disse; uma versão antiga não
-/// diz nada e fica como sempre esteve.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Abilities {
-    /// A versão mais nova do aperto de mão; ausente = 1.
-    #[serde(skip_serializing_if = "is_zero")]
-    pub handshake: u8,
-    /// Junta molduras que chegam em pedaços (PIECE).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub pieces: bool,
-    /// Aceita o Bluetooth de reserva quase sem medidas, com outro meio aberto.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub parks: bool,
-    /// Conta os gestos (RESUME): os que ficaram a meio podem repetir-se sem se fazerem duas vezes.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub resumes: bool,
-}
-
-impl Abilities {
-    pub const MINE: Abilities = Abilities { handshake: super::pacts::NEW, pieces: true, parks: true, resumes: true };
-
-    /// Lidas de um HELLO.
-    pub fn of(hello: &[u8]) -> Abilities {
-        serde_json::from_slice(hello).unwrap_or_default()
-    }
-}
-
-fn is_zero(value: &u8) -> bool {
-    *value == 0
 }
 
 /// Um monitor, físico ou virtual, em píxeis lógicos do ambiente de trabalho.
@@ -134,6 +105,17 @@ pub struct FileNotice {
     pub name: String,
     pub size: u64,
     pub error: String,
+    /// Faz parte de um lote da área de transferência de ficheiros; só a quem disse `copies_files`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip: Option<Clip>,
+}
+
+/// Que lote e que parte dele: a 0 é a lista (nomes e tamanhos), as outras os ficheiros dela.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Clip {
+    pub batch: u32,
+    pub entry: u32,
 }
 
 pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {
@@ -152,6 +134,13 @@ mod tests {
         assert_eq!(Abilities::of(&hello), Abilities::MINE);
         assert_eq!(serde_json::from_slice::<Greeting>(&hello).unwrap().can, Abilities::MINE);
         assert!(!String::from_utf8(encode(&Greeting::default())).unwrap().contains("handshake"));
+    }
+
+    #[test]
+    fn a_clipboard_offer_is_optional() {
+        let old: FileNotice = serde_json::from_str(r#"{"id":1,"name":"a","size":2,"error":""}"#).unwrap();
+        assert_eq!(old.clip, None);
+        assert!(!String::from_utf8(encode(&old)).unwrap().contains("clip"));
     }
 
     #[test]

@@ -20,9 +20,15 @@ pub mod viewer;
 pub use cast::Casts;
 #[cfg(target_os = "linux")]
 pub use pipeline::launch;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use stream::show;
 pub use stream::{show_phone, stream};
 #[cfg(test)]
-pub(crate) use {pace::Pace, quality::Quality, stream::show};
+pub(crate) use {pace::Pace, quality::Quality};
+#[cfg(not(target_os = "macos"))]
+// Até o centro ligar a janela solta, só a usa quem está em `appwindow`.
+#[allow(unused_imports)]
+pub(crate) use {pipeline::share_source, stream::show};
 
 #[cfg(target_os = "macos")]
 use mac::share;

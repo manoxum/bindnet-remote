@@ -10,7 +10,7 @@ use tokio::time::{Instant, sleep, timeout};
 use super::pace::Pace;
 use crate::link::{Link, Set};
 use crate::wire::frames::{self, ACK, CHUNK, END, OFFER};
-use crate::wire::messages::{FileNotice, encode};
+use crate::wire::messages::{Clip, FileNotice, encode};
 
 /// Sem confirmações, de quanto em quanto se volta a olhar para os canais.
 const TICK: Duration = Duration::from_millis(2);
@@ -70,12 +70,22 @@ impl Sender {
 
     /// Só volta quando o outro lado confirma o ficheiro inteiro. Largar o futuro cancela.
     pub async fn send(&self, source: &mut dyn Source, name: &str, size: u64, moved: impl Fn(u64)) -> Result<()> {
+        self.deliver(source, FileNotice { name: name.into(), size, ..FileNotice::default() }, moved).await
+    }
+
+    /// O mesmo, para uma parte de um lote da área de transferência.
+    pub async fn send_part(&self, source: &mut dyn Source, clip: Clip, size: u64) -> Result<()> {
+        self.deliver(source, FileNotice { size, clip: Some(clip), ..FileNotice::default() }, |_| {}).await
+    }
+
+    async fn deliver(&self, source: &mut dyn Source, mut notice: FileNotice, moved: impl Fn(u64)) -> Result<()> {
         let mut turn = self.turn.lock().await;
         *turn = turn.wrapping_add(1);
         let id = *turn;
-        *self.job.lock().unwrap() = (id, Job { size, ..Job::default() });
+        notice.id = id;
+        *self.job.lock().unwrap() = (id, Job { size: notice.size, ..Job::default() });
         let guard = Cancel { sender: self, id };
-        self.ask(id, name, size).await?;
+        self.ask(&notice).await?;
         let result = self.pump(id, source, moved).await;
         if result.is_ok() {
             std::mem::forget(guard);
@@ -83,8 +93,8 @@ impl Sender {
         result
     }
 
-    async fn ask(&self, id: u32, name: &str, size: u64) -> Result<()> {
-        let offer = encode(&FileNotice { id, name: name.into(), size, error: String::new() });
+    async fn ask(&self, notice: &FileNotice) -> Result<()> {
+        let offer = encode(notice);
         for _ in 0..ASKS {
             self.links.send(OFFER, offer.clone());
             let answered = async {

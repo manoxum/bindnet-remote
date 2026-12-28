@@ -1,5 +1,6 @@
 //! Agente de controle remoto do Bindnet. É lançado pelo programa de computador, que lhe dá os
 //! acordos válidos pela entrada e lê o estado pela saída. Ver docs/SoT/remote-control.md.
+mod appwindow;
 mod bulk;
 mod clipboard;
 mod devices;

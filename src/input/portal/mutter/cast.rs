@@ -30,6 +30,17 @@ impl Cast {
         Cast::listen(bus, session, stream).await
     }
 
+    /// Uma só janela deste computador (`id` do Mutter), já a correr.
+    pub async fn window(id: u64) -> Result<Cast> {
+        let bus = Connection::session().await?;
+        let session = session(&bus, HashMap::new()).await?;
+        let options = HashMap::from([("window-id", Value::from(id)), ("cursor-mode", Value::from(EMBEDDED))]);
+        let stream = session.call("RecordWindow", &(options,)).await?;
+        let cast = Cast::listen(&bus, session, stream).await?;
+        cast.session.call::<_, _, ()>("Start", &()).await?;
+        Ok(cast)
+    }
+
     /// Um monitor virtual novo.
     pub async fn virtual_screen() -> Result<Cast> {
         let bus = Connection::session().await?;

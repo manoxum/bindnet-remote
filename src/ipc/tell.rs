@@ -28,6 +28,10 @@ pub enum Tell<'a> {
         path: PathBuf,
         size: u64,
     },
+    /// O outro computador recusou os ficheiros copiados aqui.
+    Refused {
+        node: &'a str,
+    },
 }
 
 #[derive(Default, PartialEq, Serialize)]

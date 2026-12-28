@@ -2,11 +2,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::clipboard::Inbound;
 use super::{Hub, peer::Task};
 use crate::bulk::{Lost, Receiver, Target};
 use crate::files::Spool;
 use crate::ipc::{Node, Tell, tell};
 use crate::link::Set;
+use crate::wire::messages::FileNotice;
 
 /// Os mesmos limites da caixa de entrada do programa.
 const MAX_SIZE: u64 = 128 << 20;
@@ -14,9 +16,13 @@ const MAX_WAITING: usize = 20;
 const REPORT_EVERY: Duration = Duration::from_millis(200);
 
 /// Recebe para uma pasta de espera: quem decide se o ficheiro fica é a pessoa, no programa.
-pub fn receiver(node: &Node, dir: &Path, links: Arc<Set>) -> Receiver {
+pub fn receiver(node: &Node, dir: &Path, links: Arc<Set>, clip: Arc<Inbound>) -> Receiver {
     let (dir, node) = (dir.join("remote-inbox"), node.id.clone());
-    let open = move |name: &str, size: u64| {
+    let open = move |notice: &FileNotice| {
+        if notice.clip.is_some() {
+            return clip.open(notice);
+        }
+        let (name, size) = (notice.name.as_str(), notice.size);
         if size > MAX_SIZE {
             return Err("o ficheiro passa do limite de 128 MB".to_string());
         }

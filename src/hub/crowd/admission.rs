@@ -28,3 +28,15 @@ impl Hub {
         self.room.max == 0 || self.peers.get(node).is_some_and(|peer| inside(&peer)) || self.peers.values().filter(inside).count() < self.room.max
     }
 }
+
+impl super::Room {
+    /// Há mais do que um a controlar agora.
+    pub fn crowded(&self) -> bool {
+        self.arbiter.crowded(tokio::time::Instant::now())
+    }
+
+    /// Ver `Arbiter::unplace`.
+    pub fn unplace(&mut self, node: &str) {
+        self.arbiter.unplace(node);
+    }
+}

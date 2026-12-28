@@ -6,47 +6,16 @@ use tokio::process::Child;
 
 use super::gdp::{self, Parcel};
 use super::pace::Pace;
-use super::{KEY_SECONDS, Media, Output, gst};
-use crate::input::{Extension, Host};
+use super::{Media, Output, gst};
+use crate::input::{Extension, Host, Source};
 use crate::wire::messages::ViewRequest;
+use encoder::{encoder, missing};
+
+mod encoder;
 
 /// Abrir a sessão do sistema já autorizada demora menos do que isto.
 const PATIENCE: Duration = Duration::from_secs(2);
 const ASKING: &str = "O computador ainda não deu a permissão. Se lá aparecer um pedido para partilhar o ecrã, aceite-o.";
-
-/// Codificadores por ordem de preferência, sempre sem imagens guardadas à espera.
-const ENCODERS: [(&str, &str); 5] = [
-    ("vah264enc", "rate-control=cbr bitrate={rate} key-int-max={gop} b-frames=0 ref-frames=1 target-usage=7"),
-    // Há placas Intel que só têm este.
-    ("vah264lpenc", "rate-control=cbr bitrate={rate} key-int-max={gop} b-frames=0 ref-frames=1 target-usage=7"),
-    ("mfh264enc", "low-latency=true bitrate={rate} gop-size={gop} rc-mode=cbr"),
-    ("x264enc", "tune=zerolatency speed-preset=superfast bitrate={rate} vbv-buf-capacity=200 key-int-max={gop} threads=4"),
-    ("openh264enc", "usage-type=screen rate-control=bitrate bitrate={rate}000 gop-size={gop} complexity=low"),
-];
-
-/// Os da placa recusam um intervalo maior entre imagens-chave, e sem ele faziam uma por segundo.
-const LONGEST_ON_CARD: u32 = 1024;
-
-fn longest(name: &str, fps: u32) -> u32 {
-    let wanted = fps * KEY_SECONDS;
-    if name.starts_with("va") { wanted.min(LONGEST_ON_CARD) } else { wanted }
-}
-
-fn missing() -> String {
-    format!("Para mostrar este ecrã {}", gst::MISSING)
-}
-
-async fn encoder(rate: u32, fps: u32) -> Result<String> {
-    for (name, options) in ENCODERS {
-        if gst::has(name).await.with_context(missing)? {
-            // Poucas imagens-chave: cada uma gasta o débito de várias e nota-se. Uma falha não
-            // espera por elas, porque a imagem recomeça.
-            let options = options.replace("{rate}", &rate.to_string()).replace("{gop}", &longest(name, fps).to_string());
-            return Ok(format!("{name} {options}"));
-        }
-    }
-    anyhow::bail!("{}: falta um codificador H.264", missing())
-}
 
 /// Mostra este computador até o futuro ser largado, a `rate` kbit/s no máximo.
 pub async fn share(host: Arc<Host>, request: ViewRequest, rate: u32, output: Output, pace: Arc<Pace>, extension: Option<&Arc<Extension>>) {
@@ -62,8 +31,14 @@ async fn waiting(output: &Output) {
     std::future::pending().await
 }
 
+/// Mostra uma origem já escolhida (uma só janela), como `share` mostra o ecrã.
+pub async fn share_source(source: Source, request: ViewRequest, rate: u32, output: Output, pace: Arc<Pace>) {
+    if let Err(problem) = encode(source, request, rate, &output, &pace).await {
+        let _ = output.send(Media::Problem(format!("{problem:#}")));
+    }
+}
+
 async fn video(host: &Host, request: ViewRequest, rate: u32, output: &Output, pace: &Pace, extension: Option<&Arc<Extension>>) -> Result<()> {
-    let (fps, width) = (request.fps.clamp(5, 60), request.width.clamp(320, 3840));
     let source = match extension {
         Some(extension) => extension.source(request.monitor().0, request.monitor().1).await?,
         None => tokio::select! {
@@ -71,6 +46,11 @@ async fn video(host: &Host, request: ViewRequest, rate: u32, output: &Output, pa
             _ = waiting(output) => return Ok(()),
         },
     };
+    encode(source, request, rate, output, pace).await
+}
+
+async fn encode(source: Source, request: ViewRequest, rate: u32, output: &Output, pace: &Pace) -> Result<()> {
+    let (fps, width) = (request.fps.clamp(5, 60), request.width.clamp(320, 3840));
     let height = width as f64 * source.height / source.width;
     let (width, height) = if f64::from(width) > source.width { (source.width, source.height) } else { (width.into(), height) };
     let (width, height) = (width as u32 & !1, height as u32 & !1);
@@ -132,15 +112,4 @@ pub fn launch(line: &str, keep: crate::input::Keep) -> Result<Child> {
     #[cfg(not(target_os = "linux"))]
     let _ = keep;
     gst.spawn().with_context(missing)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_card_gets_an_interval_it_accepts() {
-        assert_eq!((longest("vah264enc", 60), longest("vah264lpenc", 60), longest("x264enc", 60)), (1024, 1024, 7200));
-        assert_eq!(longest("vah264enc", 5), 600);
-    }
 }

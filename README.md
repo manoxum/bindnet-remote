@@ -30,7 +30,7 @@ src/direct/      internet direta: quando tentar e com quem
 p2p/             biblioteca da internet direta (STUN, NAT, QUIC), também para o app Android
 src/input/       capturar e injetar rato e teclado; grelha de ecrãs
 src/screen/      imagem e som: codificar, enviar e mostrar
-src/clipboard/   área de transferência
+src/clipboard/   área de transferência: texto e ficheiros (`files/`)
 src/bulk/        ficheiros em blocos confirmados
 src/tunnel/      serviços do celular e entre computadores, por cima dos canais
 src/phone/       celular controlado por adb

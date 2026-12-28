@@ -26,6 +26,19 @@ fn private(path: &Path) -> Result<File> {
     options.open(path)
 }
 
+/// O Windows passa a tratar o ficheiro como vindo da rede (SmartScreen, macros bloqueadas). Num
+/// disco sem fluxos (FAT) não há onde o escrever; nos outros sistemas não se faz nada.
+pub fn from_network(path: &Path) {
+    #[cfg(windows)]
+    {
+        let mut mark = path.as_os_str().to_owned();
+        mark.push(":Zone.Identifier");
+        let _ = std::fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    #[cfg(not(windows))]
+    let _ = path;
+}
+
 /// Um ficheiro a chegar. Fica na pasta de espera até a pessoa o aceitar no programa.
 pub struct Spool {
     file: File,
@@ -53,6 +66,8 @@ impl Target for Spool {
     }
 
     fn finish(mut self: Box<Self>) -> Result<()> {
+        // Antes de mudar de nome: a marca segue com o ficheiro.
+        from_network(&self.path);
         let ready = self.path.with_extension("ready");
         std::fs::rename(&self.path, &ready)?;
         if let Some(done) = self.done.take() {
@@ -86,7 +101,14 @@ mod tests {
         whole.write_at(b"cd", 2).unwrap();
         whole.write_at(b"ab", 0).unwrap();
         whole.finish().unwrap();
-        assert_eq!(std::fs::read(ready.recv().unwrap()).unwrap(), b"abcd");
+        let path = ready.recv().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"abcd");
+        #[cfg(windows)]
+        {
+            let mut mark = path.into_os_string();
+            mark.push(":Zone.Identifier");
+            assert!(std::fs::read_to_string(mark).unwrap().contains("ZoneId=3"));
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

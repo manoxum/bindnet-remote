@@ -1,0 +1,12 @@
+//! Windows como origem: ver o arrasto, apanhar a janela, assinalá-la e levar-lhe os gestos.
+mod inject;
+mod mark;
+mod watch;
+mod window;
+
+pub use inject::Target;
+pub use mark::Mark;
+pub use watch::{keeps, remote_button, start, targets};
+pub use window::picture;
+
+pub use super::system::Moved;

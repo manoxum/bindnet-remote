@@ -92,7 +92,11 @@ impl Host {
             }
             Act::Enter(side, at) => enter(desktop(), side, at),
             Act::EnterScreen(index, side, at) => enter(monitors::list().get(usize::from(index)).map_or_else(desktop, monitors::area), side, at),
-            Act::Button(code, down) => send(&[button(code, down)]),
+            Act::Button(code, down) => {
+                // Um arrasto feito com este botão é de outro nó: não solta janelas.
+                crate::appwindow::windows::remote_button(code, down);
+                send(&[button(code, down)])
+            }
             Act::Scroll(dx, dy) => {
                 // Aqui a roda positiva sobe.
                 let wheels = [(-dy, MOUSEEVENTF_WHEEL), (dx, MOUSEEVENTF_HWHEEL)];

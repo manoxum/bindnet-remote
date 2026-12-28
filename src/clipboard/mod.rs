@@ -1,4 +1,5 @@
 //! Área de transferência em texto.
+pub mod files;
 #[cfg(test)]
 pub use fake::{COPIED, PASTED, read, write};
 #[cfg(all(target_os = "linux", not(test)))]

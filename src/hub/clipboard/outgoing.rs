@@ -1,0 +1,117 @@
+//! Envia a seleção de ficheiros a um nó: primeiro a lista, depois cada ficheiro, pelos blocos de
+//! sempre, que cedem a vez ao controle.
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Result, anyhow, ensure};
+
+use tokio::sync::mpsc::UnboundedSender;
+
+use super::super::Event;
+use super::super::peer::{Peer, Task};
+use super::News;
+use super::incoming::REFUSED;
+use crate::bulk::Sender;
+use crate::clipboard::files::manifest::{MAX_ENTRIES, MAX_LIST};
+use crate::clipboard::files::{room, scan, store};
+use crate::ipc::{Tell, tell};
+use crate::link::Set;
+use crate::wire::messages::{Clip, encode};
+
+/// A seleção que está a caminho ou já lá chegou; uma falha esquece-a, para se tentar de novo.
+pub type Sent = Arc<Mutex<Option<u64>>>;
+
+pub type Warned = Arc<AtomicBool>;
+
+/// Uma recusa por aviso: cada passagem da borda volta a tentar.
+fn warns(warned: &AtomicBool, problem: &str) -> bool {
+    problem == REFUSED && !warned.swap(true, Ordering::Relaxed)
+}
+
+/// Lê o tamanho e a data do que se copiou, longe do fio do rato e do teclado.
+pub fn look(events: &UnboundedSender<Event>, node: &str, paths: Vec<PathBuf>) {
+    if paths.len() > MAX_ENTRIES {
+        return;
+    }
+    let (events, node) = (events.clone(), node.to_string());
+    tokio::task::spawn_blocking(move || {
+        let mark = mark(&paths);
+        let _ = events.send(Event::Clip { node, news: News::Marked(paths, mark) });
+    });
+}
+
+pub fn offer(peer: &mut Peer, dir: &Path, paths: Vec<PathBuf>, mark: u64) {
+    let takes = peer.connected() && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.copies_files);
+    // O que veio dele não lhe volta.
+    let theirs = store::of_node(dir, &peer.node.id);
+    if !takes || paths.iter().all(|path| path.starts_with(&theirs)) {
+        return;
+    }
+    if *peer.clip.sent.lock().unwrap() == Some(mark) {
+        return;
+    }
+    let sent: Sent = Arc::new(Mutex::new(Some(mark)));
+    peer.clip.sent = sent.clone();
+    peer.clip.text.clear();
+    let (sender, links) = (peer.sender.clone(), peer.links.clone());
+    // Largar a anterior primeiro: cancela o envio dela.
+    peer.clip.sending = None;
+    let (warned, node) = (peer.clip.warned.clone(), peer.node.id.clone());
+    peer.clip.sending = Some(Task::spawn(async move {
+        match send(&sender, &links, paths).await {
+            Ok(count) => {
+                warned.store(false, Ordering::Relaxed);
+                eprintln!("área de transferência: {count} ficheiros e pastas enviados");
+            }
+            Err(problem) => {
+                if warns(&warned, &problem.to_string()) {
+                    tell(&Tell::Refused { node: &node });
+                }
+                eprintln!("a área de transferência de ficheiros não seguiu: {problem:#}");
+                *sent.lock().unwrap() = None;
+            }
+        }
+    }));
+}
+
+/// Os caminhos copiados, com o tamanho e a data de cada um.
+fn mark(paths: &[PathBuf]) -> u64 {
+    let mut hash = DefaultHasher::new();
+    for path in paths {
+        let data = path.symlink_metadata().ok();
+        (path, data.as_ref().map(|data| data.len()), data.and_then(|data| data.modified().ok())).hash(&mut hash);
+    }
+    hash.finish()
+}
+
+async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>) -> Result<usize> {
+    let found = tokio::task::spawn_blocking(move || scan::scan(&paths)).await?.map_err(|problem| anyhow!(problem))?;
+    ensure!(room::total(&found.entries) <= room::limit(links), "pelo canal que há agora os ficheiros passam do limite");
+    let list = encode(&found.entries);
+    let size = list.len() as u64;
+    ensure!(size <= MAX_LIST, "a lista de ficheiros é grande demais");
+    let batch = getrandom::u32().map_err(|problem| anyhow!("{problem}"))?;
+    sender.send_part(&mut Cursor::new(list), Clip { batch, entry: 0 }, size).await?;
+    for (at, (entry, source)) in found.entries.iter().zip(&found.sources).enumerate() {
+        if entry.size > 0 {
+            let mut file = scan::open(source, entry.size).await?;
+            sender.send_part(&mut file, Clip { batch, entry: at as u32 + 1 }, entry.size).await?;
+        }
+    }
+    Ok(found.entries.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_is_told_once() {
+        let warned = AtomicBool::new(false);
+        assert!(!warns(&warned, "a ligação perdeu-se"));
+        assert!(warns(&warned, REFUSED) && !warns(&warned, REFUSED));
+    }
+}

@@ -1,5 +1,7 @@
 //! O centro do agente: uma só fila de acontecimentos decide quem controla quem.
+mod appwindow;
 mod cards;
+mod clipboard;
 mod crowd;
 mod events;
 mod files;
@@ -86,6 +88,8 @@ pub struct Hub {
     problems: Problems,
     told: Status,
     told_at: Instant,
+    /// A janela solta: a daqui que um nó mostra, e os visores que outros pedem.
+    window_share: appwindow::State,
 }
 
 /// Por onde se mexe neste computador.
@@ -198,12 +202,14 @@ impl Hub {
         // Uma pergunta do sistema de cada vez: a de captar espera pela de ser controlado.
         let asking = self.wanted.borrow().is_some() && !self.ready && self.problems.host.is_empty();
         self.pilot.arrange(&mut self.peers, !asking);
+        self.check_window();
         self.peers.values().for_each(Peer::tell_window);
         self.tell(false);
     }
 
     pub fn tick(&mut self) {
         self.tend();
+        self.check_window();
         self.greet();
         self.wish_host();
         self.pilot.suspend(self.peers.values().any(Peer::is_steering_me));

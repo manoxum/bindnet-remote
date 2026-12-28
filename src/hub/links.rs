@@ -81,6 +81,7 @@ impl Hub {
             self.pilot.forget(node);
         }
         (peer.entered, peer.last_gesture, peer.showing, peer.sent_home) = (false, None, None, None);
+        (peer.entered_by, peer.frameless, peer.windowed) = (None, false, false);
         (peer.offered, peer.lost, peer.awaiting_pin) = (false, true, false);
         // Um monitor pedido com o outro fora de vista nao segue depois da queda sem o PIN.
         peer.unsent = false;
@@ -94,6 +95,7 @@ impl Hub {
             peer.window = None;
         }
         self.leave_room(node);
+        self.end_window(node);
     }
 
     /// Conta aos outros o que mudou neste computador.
@@ -126,7 +128,9 @@ impl Hub {
         if let Some(peer) = self.peers.get_mut(node) {
             peer.entered = false;
             peer.last_gesture = None;
+            peer.entered_by = None;
         }
+        self.release_window(node);
         self.leave_room(node);
         self.pilot.suspend(self.peers.values().any(Peer::is_steering_me));
     }

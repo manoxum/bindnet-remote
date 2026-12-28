@@ -8,7 +8,7 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use super::screens::Unseated;
-use super::{Event, files, usage::Usage};
+use super::{Event, clipboard, files, usage::Usage};
 use crate::bulk::{Receiver, Sender};
 use crate::input::held::Held;
 use crate::ipc::Node;
@@ -17,7 +17,7 @@ use crate::net::dialer::{self, Places};
 use crate::phone::Phone;
 use crate::screen::viewer;
 use crate::sound::Player;
-use crate::wire::frames::VIEW_STOP;
+use crate::wire::frames::{Side, VIEW_STOP};
 use crate::wire::messages::Greeting;
 use crate::wire::pacts::Pact;
 
@@ -94,8 +94,13 @@ pub struct Peer {
     /// Toca aqui o som dele.
     pub player: Player,
     pub usage: Usage,
-    pub clipboard: String,
-    pub asked_clipboard: Option<Instant>,
+    pub clip: clipboard::State,
+    /// A borda daqui por onde ele entrou, enquanto cá está: do outro lado dela está ele.
+    pub entered_by: Option<Side>,
+    /// O visor aberto (ou a abrir) para ele é uma janela solta: sem barra.
+    pub frameless: bool,
+    /// O que se lhe mostra é só uma janela daqui.
+    pub windowed: bool,
     pub greeted: Vec<u8>,
     places: Arc<Mutex<Places>>,
     _dialer: Task,
@@ -107,12 +112,13 @@ impl Peer {
         let links = Set::new(node.issuer);
         links.accept(node.rules());
         let places = Arc::new(Mutex::new(Places { hosts: node.hosts.clone(), bluetooth: String::new() }));
+        let clip = clipboard::State::new(&node, dir, links.clone(), events);
         let events = events.clone();
         let connected = move |link| drop(events.send(Event::Connected(Box::new(link))));
         let dialer = Task::spawn(dialer::keep(secret, places.clone(), links.clone(), connected));
         Some(Peer {
             sender: Arc::new(Sender::new(links.clone())),
-            receiver: Arc::new(files::receiver(&node, dir, links.clone())),
+            receiver: Arc::new(files::receiver(&node, dir, links.clone(), clip.inbound.clone())),
             node,
             links,
             sending: HashMap::new(),
@@ -137,8 +143,10 @@ impl Peer {
             recording: None,
             player: Player::default(),
             usage: Usage::default(),
-            clipboard: String::new(),
-            asked_clipboard: None,
+            clip,
+            entered_by: None,
+            frameless: false,
+            windowed: false,
             greeted: vec![],
             places,
             _dialer: dialer,
@@ -161,6 +169,7 @@ impl Peer {
         self.withdraw(&node);
         self.links.accept(node.rules());
         self.node = node;
+        self.clip.update(&self.node);
         self.find();
     }
 
@@ -248,7 +257,7 @@ impl Peer {
 
     /// Mostra ele próprio onde anda cada um; os outros só têm o ponteiro que vem na imagem.
     pub fn draws_cursors(&self) -> bool {
-        self.is_watching_me() && self.knows_cursors()
+        self.is_watching_me() && !self.windowed && self.knows_cursors()
     }
 
     /// Um é agora monitor do outro. Sem ligação já não conta, mesmo com o monitor guardado.

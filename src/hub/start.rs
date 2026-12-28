@@ -23,6 +23,9 @@ impl Hub {
     /// Liga o centro ao rato, ao teclado e às redes deste computador.
     pub async fn start(first: Config, events: UnboundedSender<Event>) -> anyhow::Result<Hub> {
         pacts::load(&first.dir);
+        crate::clipboard::files::store::clear(&first.dir);
+        // Restos de ficheiros largados que um agente interrompido deixou.
+        let _ = std::fs::remove_dir_all(first.dir.join("remote-drop"));
         crate::link::record_into(&first.dir);
         tokio::spawn(interfaces::watch());
         let host = Arc::new(Host::new(first.dir.clone()));
@@ -32,6 +35,14 @@ impl Hub {
         tokio::spawn(input::watch_person(presence.clone(), crowded, events::forward(&events, |()| Event::Person)));
         tokio::spawn(input::inject(host.clone(), waiting, presence, events::forward(&events, host_event)));
         let (grab, requests) = unbounded_channel::<Grab>();
+        if let Some(mut moved) = crate::appwindow::system::start() {
+            let events = events.clone();
+            tokio::spawn(async move {
+                while let Some(moved) = moved.recv().await {
+                    let _ = events.send(Event::Window(moved));
+                }
+            });
+        }
         // Os eventos do sistema não podem mudar de fio.
         tokio::task::spawn_local(input::capture(requests, events::forward(&events, Event::Input)));
         let (wanted, wishes) = watch::channel(None);
@@ -78,6 +89,7 @@ impl Hub {
             problems: Problems::default(),
             told: Status::default(),
             told_at: Instant::now(),
+            window_share: Default::default(),
         }
     }
 

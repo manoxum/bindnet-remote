@@ -6,6 +6,7 @@ use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint}
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::{desktop, monitors};
+use crate::appwindow::windows as appwindow;
 use crate::input::edge::borders::Borders;
 use crate::input::{Grab, Input, keys};
 use crate::wire::frames::Side;
@@ -99,7 +100,8 @@ fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
         if message != WM_MOUSEMOVE || state.suspended {
             return false;
         }
-        let Some((side, x, y)) = pushed(&state.edges, event.pt) else { return false };
+        // A arrastar uma janela para um nó que a mostra, a borda não leva o rato.
+        let Some((side, x, y)) = pushed(&state.edges, event.pt).filter(|&(side, ..)| !appwindow::keeps(side)) else { return false };
         state.active = true;
         let _ = state.inputs.send(Input::Activated { side, x, y });
         return true;

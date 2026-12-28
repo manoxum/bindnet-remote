@@ -10,7 +10,7 @@ use crate::wire::frames::MAX_CLIPBOARD;
 
 const PATIENCE: Duration = Duration::from_secs(4);
 
-fn powershell(script: &str) -> Command {
+pub(super) fn powershell(script: &str) -> Command {
     let mut tool = command("powershell");
     tool.args(["-NoProfile", "-Command", script]);
     tool

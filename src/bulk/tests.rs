@@ -7,9 +7,12 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep, timeout};
 
 use super::{Receiver, Sender, Target};
+
+mod slow;
 use crate::link::Set;
 use crate::link::road::{Receive, Road, build};
 use crate::wire::frames::{self, ACK, ANSWER, CHUNK, END, KEY, OFFER};
+use crate::wire::messages::FileNotice;
 
 const MB: f64 = 1048576.0;
 
@@ -38,12 +41,12 @@ impl Side {
     fn new(issuer: bool, target: Option<Memory>) -> (Side, mpsc::UnboundedReceiver<Instant>) {
         let set = Set::new(issuer);
         let (keys, pressed) = mpsc::unbounded_channel();
-        let open = move |_: &str, size: u64| {
+        let open = move |notice: &FileNotice| {
             let target = target.clone().ok_or("recusado")?;
-            *target.0.lock().unwrap() = (vec![0; size as usize], false);
+            *target.0.lock().unwrap() = (vec![0; notice.size as usize], false);
             Ok(Box::new(target) as Box<dyn Target>)
         };
-        let side = Side { sender: Arc::new(Sender::new(set.clone())), receiver: Arc::new(Receiver::new(set.clone(), Box::new(open))), set, keys };
+        let side = Side { sender: Arc::new(Sender::new(set.clone())), receiver: Arc::new(Receiver::inline(set.clone(), Box::new(open))), set, keys };
         (side, pressed)
     }
 

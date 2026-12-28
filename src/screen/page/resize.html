@@ -1,0 +1,17 @@
+<script>
+'use strict';
+// Janela solta: redimensionar esta janela redimensiona a de origem. Só conta o que a pessoa mudar
+// depois de aberta: o tamanho com que o navegador a abre não mexe em nada lá.
+const WINDOW_RESIZE = 71;
+let sized = false, settling = 0;
+socket.addEventListener('message', ({ data }) => {
+  if (sized || new DataView(data).getUint8(0) !== INFO) return;
+  const info = JSON.parse(new TextDecoder().decode(data.slice(1)));
+  if (!info.frameless) return;
+  sized = true;
+  setTimeout(() => addEventListener('resize', () => {
+    clearTimeout(settling);
+    settling = setTimeout(() => send(WINDOW_RESIZE, [innerWidth, innerHeight].flatMap(side => u16(Math.min(65535, Math.round(side * devicePixelRatio))))), 200);
+  }), 1500);
+});
+</script>

@@ -65,6 +65,7 @@ impl Live {
 
     async fn run(&mut self, requests: &mut UnboundedReceiver<Grab>, inputs: &UnboundedSender<Input>, edges: &mut Borders) -> Result<()> {
         let mut found = jumps::watch();
+        let mut dragging = crate::appwindow::linux::dragging();
         let mut revoked = std::pin::pin!(route::revoked());
         loop {
             tokio::select! {
@@ -73,6 +74,7 @@ impl Live {
                 event = self.events.stream.next() => eis::take(&self.events.context, event, inputs)?,
                 Some(signal) = self.activated.next() => self.grabber.activated(signal.body().deserialize()?, inputs).await?,
                 Ok(()) = found.changed() => self.grabber.arrange(edges, inputs).await?,
+                Ok(()) = dragging.changed() => self.grabber.arrange(edges, inputs).await?,
                 Some(signal) = self.deactivated.next() => if self.grabber.deactivated(signal.body().deserialize()?) {
                     // O Mutter não diz que desligou a captura: arma-se de novo.
                     let _ = inputs.send(Input::Deactivated);

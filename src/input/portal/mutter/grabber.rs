@@ -37,6 +37,10 @@ impl Grabber {
         }
         self.jumps = barriers::current(&real, jumps::watch().borrow().values().flatten());
         for (target, line) in barriers::barriers(&real, edges, &self.jumps) {
+            // A arrastar uma janela para esse lado, o rato não sai: o GNOME captava-o a meio.
+            if matches!(target, Target::Node { side, .. } if crate::appwindow::linux::keeps(side)) {
+                continue;
+            }
             // Entre dois ecrãs o sistema recusa; as outras ficam.
             if let Ok(id) = self.session.call::<_, _, u32>("AddBarrier", &(serial, line)).await {
                 self.armed.push((id, target));

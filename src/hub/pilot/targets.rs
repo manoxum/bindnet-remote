@@ -7,6 +7,7 @@ use crate::input::edge::Area;
 use crate::input::edge::borders::Borders;
 use crate::input::grid::{self, Cell, HOME};
 use crate::input::span::Span;
+use crate::wire::frames::Side;
 
 pub struct Target<'a> {
     pub peer: &'a Peer,
@@ -49,6 +50,15 @@ impl Pilot {
     pub(super) fn screens(&self) -> Vec<(Cell, Area)> {
         let whole = self.area.unwrap_or(Area { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 });
         if self.home.is_empty() { vec![(HOME, whole)] } else { self.home.clone() }
+    }
+
+    /// Que nó está ao lado de cada borda daqui, pela grelha.
+    pub(in crate::hub) fn neighbours(&self, peers: &BTreeMap<String, Peer>) -> Vec<(Side, String)> {
+        let found = cells(peers);
+        let nodes: Vec<Cell> = found.keys().copied().collect();
+        let screens: Vec<Cell> = self.screens().into_iter().map(|(cell, _)| cell).collect();
+        let pairs = SIDES.into_iter().flat_map(|side| screens.iter().map(move |from| (side, *from)));
+        pairs.filter_map(|(side, from)| Some((side, found[&grid::step(&nodes, &screens, from, side, 0.5)?.0].peer.node.id.clone()))).collect()
     }
 
     /// Por que bordas dos monitores daqui se chega a algum nó.

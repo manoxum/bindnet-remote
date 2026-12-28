@@ -23,3 +23,15 @@ pub use idle::Idle;
 pub use layout::apply as apply_layout;
 pub use layout::notice as layout_notice;
 pub use screens::{monitors, screen_size};
+
+/// Captar uma só janela sem perguntar: só com a autorização dada na instalação.
+pub fn window_capture_allowed() -> bool {
+    mutter::route::direct()
+}
+
+/// O nó do PipeWire de uma janela, e o que o mantém vivo.
+pub async fn window_cast(id: u64) -> anyhow::Result<(u32, Box<dyn std::any::Any + Send>)> {
+    let mut cast = mutter::Cast::window(id).await?;
+    let node = cast.node().await?;
+    Ok((node, Box::new(cast)))
+}

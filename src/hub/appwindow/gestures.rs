@@ -1,0 +1,58 @@
+//! Os gestos de quem mostra a janela. Passam pelas mesmas verificações de todos os outros
+//! (`gesture`): o que muda é só que o sistema os prende à janela, ou se deitam fora.
+use tokio::time::Instant;
+
+use crate::appwindow::origin::Route;
+use crate::hub::Hub;
+use crate::wire::frames::POINTER;
+
+impl Hub {
+    /// O destino mudou o tamanho da janela dele: muda-se a de cá, se ainda a puder controlar.
+    pub(in crate::hub) fn resize_window(&mut self, node: &str, data: &[u8]) {
+        let &[a, b, c, d] = data else { return };
+        let mut gate = self.gate(node);
+        gate.controls_me &= self.admits(node) && !self.room.crowded();
+        if !gate.controls_me || !gate.screen || self.window_share.origin.window_of(node).flatten().is_none() {
+            return;
+        }
+        if let Some(shared) = &mut self.window_share.shared {
+            shared.target.resize(u16::from_be_bytes([a, b]), u16::from_be_bytes([c, d]));
+        }
+    }
+
+    /// Diz se o gesto já ficou tratado (feito na janela ou deitado fora).
+    pub(in crate::hub) fn window_gesture(&mut self, node: &str, kind: u8, data: &[u8]) -> bool {
+        if self.window_share.origin.window_of(node).is_none() {
+            return false;
+        }
+        let mut gate = self.gate(node);
+        // O ponteiro é um só: com mais alguém a controlar, a janela não se mexe.
+        gate.controls_me &= self.admits(node) && !self.room.crowded();
+        match self.window_share.origin.route(node, kind, data, gate) {
+            Route::Screen => false,
+            Route::Drop => true,
+            Route::Window(_, gesture) => {
+                let Some(shared) = &mut self.window_share.shared else { return true };
+                self.room.unplace(node);
+                let act = shared.target.take(gesture);
+                if kind != POINTER {
+                    if act.is_some() {
+                        self.gesture(node, kind, data);
+                    }
+                    return true;
+                }
+                // Apontar: onde o sistema não o faz ele próprio, devolve o que há a fazer.
+                if let Some(act) = act {
+                    let _ = self.acts.send(act);
+                }
+                // Conta como controlo a decorrer, para os ficheiros lhe darem a vez.
+                if let Some(peer) = self.peers.get_mut(node) {
+                    peer.last_gesture = Some(Instant::now());
+                    peer.links.used();
+                    self.pilot.suspend(true);
+                }
+                true
+            }
+        }
+    }
+}

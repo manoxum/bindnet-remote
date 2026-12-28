@@ -46,6 +46,12 @@ pub const TUNNEL_RESET: u8 = 52;
 pub const UDP_OFFER: u8 = 60;
 pub const UDP_ANSWER: u8 = 61;
 
+/// Origem → destino: «mostra uma janela minha» (appwindow/). Só a quem disse `windows` no HELLO.
+pub const WINDOW_OPEN: u8 = 70;
+/// Destino → origem: o novo tamanho da janela, em píxeis (u16 largura, u16 altura). Só a quem disse
+/// `window_resizes`.
+pub const WINDOW_RESIZE: u8 = 71;
+
 /// Quem está cá, em JSON, e onde está o cursor de cada um (ver crowd.rs). Só para quem os anuncia.
 pub const CROWD: u8 = 120;
 pub const CURSORS: u8 = 121;

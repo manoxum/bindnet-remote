@@ -62,6 +62,14 @@ impl Arbiter {
         self.seated.is_some_and(|at| now < at + SEATED)
     }
 
+    /// O ponteiro deste nó foi posto por fora (numa janela solta): o sítio que se lhe conhecia
+    /// já não vale, para um clique não o levar de volta para lá.
+    pub fn unplace(&mut self, node: &str) {
+        if let Some(guest) = self.guests.get_mut(node) {
+            guest.at = None;
+        }
+    }
+
     /// Há ações à espera: convém voltar aqui daqui a pouco.
     pub fn waiting(&self) -> bool {
         self.guests.values().any(|guest| !guest.waiting.is_empty())
