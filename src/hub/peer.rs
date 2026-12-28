@@ -188,7 +188,7 @@ impl Peer {
     /// Dá para ver o ecrã dele daqui, mesmo sem o poder controlar.
     pub fn visible(&self) -> bool {
         let shares = self.node.mobile && self.greeting.as_ref().is_some_and(|greeting| greeting.shares_screen);
-        self.reachable().is_some() || self.step().is_some() || self.node.is_mine_to_control() && shares && self.links.of(Session::Control).is_some()
+        self.reachable().is_some() || self.asks() || self.node.is_mine_to_control() && shares && self.links.of(Session::Control).is_some()
     }
 
     /// Um celular ligado só para o som, com o app fora do ecrã: não tem onde mostrar nada.

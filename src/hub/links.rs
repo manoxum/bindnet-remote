@@ -114,7 +114,7 @@ impl Hub {
             peer.unsent = false;
             peer.links.send(SHOW_MONITOR, vec![]);
         }
-        self.step_changed(node, before);
+        self.bar_changed(node, before);
         self.arrange();
     }
 

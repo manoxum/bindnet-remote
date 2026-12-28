@@ -137,7 +137,7 @@ socket.onmessage = ({ data }) => {
   else if (kind === CURSORS) cursors(view);
   else if (kind === MAY_CONTROL) may(data);
   else if (kind === BLIND) { blind = !!view.getUint8(1); own(); drawMine(); }
-  else if (kind === LOCKED) askFor(JSON.parse(new TextDecoder().decode(data.slice(1))));
+  else if (kind === LOCKED) askFor(!!view.getUint8(1));
   else if (kind === UNLOCKED) unlocked(view.getUint8(1));
   else if (kind === INFO) { const info = JSON.parse(new TextDecoder().decode(data.slice(1))); if (info.error) note(info.error); }
 };

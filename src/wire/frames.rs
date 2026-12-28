@@ -52,10 +52,10 @@ pub const CURSORS: u8 = 121;
 /// Só daqui para a janela aberta neste computador: vazio se o nó se deixa controlar, senão porquê.
 pub const MAY_CONTROL: u8 = 122;
 /// Voltar a entrar depois de o ecrã apagar (`hub/unlock`), e a resposta: 0 entrou, 1 errado,
-/// 2 tentativas a mais, 3 não dá para escrever ali, 4 o PIN só serve perto.
+/// 2 tentativas a mais, 3 não acendeu, 4 o PIN só serve perto.
 pub const UNLOCK: u8 = 123;
 pub const UNLOCKED: u8 = 124;
-/// Só para a janela daqui: o que falta escrever (`Step`), ou `null`.
+/// Só para a janela daqui: 1 se falta escrever o PIN ou a senha do Bindnet.
 pub const LOCKED: u8 = 125;
 /// Só para a janela daqui: 1 se a imagem não traz ponteiro nenhum (um celular pelo cabo).
 pub const BLIND: u8 = 126;

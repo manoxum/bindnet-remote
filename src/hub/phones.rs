@@ -44,12 +44,12 @@ impl super::Peer {
         let Some((_, window)) = &self.window else { return };
         let why = match self.reachable() {
             Some(_) => "",
-            None if self.step().is_some() => "Escreva primeiro o PIN pedido na janela.",
+            None if self.asks() => "Escreva primeiro o PIN pedido na janela.",
             None => lacks_of(self, false).unwrap_or("O outro nó não se está a deixar controlar agora."),
         };
         window.send(MAY_CONTROL, why.as_bytes());
         window.send(BLIND, &[self.by_adb().is_some().into()]);
-        self.tell_step();
+        self.tell_bar();
     }
 }
 
@@ -57,7 +57,7 @@ impl super::Peer {
 /// controle. Pelo cabo não faltam as autorizações do app.
 pub(super) fn lacks_of(peer: &super::Peer, served: bool) -> Option<&'static str> {
     let mine = peer.node.mobile && peer.node.is_mine_to_control() && peer.reachable().is_none();
-    if mine && peer.step().is_some() {
+    if mine && peer.asks() {
         return Some("O ecrã apagou-se ou bloqueou: abra «Ver ecrã» e escreva o PIN para voltar a entrar.");
     }
     (mine && (served || peer.connected())).then(|| lacks::text(peer.greeting.as_ref())).flatten()
