@@ -60,9 +60,7 @@ impl Hub {
                 (peer.window, peer.recording) = (None, None);
                 peer.links.watch(peer.showing.is_some());
                 peer.drive(LEAVE, vec![]);
-                if peer.by_adb().is_none() {
-                    peer.links.send(VIEW_STOP, vec![]);
-                }
+                peer.links.send(VIEW_STOP, vec![]);
             }
             Event::Frame { node, kind, data } => self.window_frame(&node, kind, data),
         }
@@ -104,6 +102,8 @@ impl Hub {
                     return;
                 };
                 let serial = phone.serial.clone();
+                // O app pode ter começado antes de o cabo estar pronto: gravava para ninguém e ocupava o codificador.
+                peer.links.send(VIEW_STOP, vec![]);
                 peer.recording = Some(Task::spawn(screen::show_phone(serial, request, window)));
             }
             // A janela ganhou e perdeu o foco.

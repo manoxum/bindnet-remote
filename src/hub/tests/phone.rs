@@ -3,7 +3,8 @@ use super::*;
 use crate::hub::peer::Peer;
 use crate::link::{Link, Media, Rules};
 use crate::phone::Phone;
-use crate::wire::frames::{KEY, LEAVE};
+use crate::screen::viewer;
+use crate::wire::frames::{KEY, LEAVE, VIEW, VIEW_STOP};
 use crate::wire::messages::Greeting;
 
 fn phone(kind: &'static str, greeting: Greeting) -> (Peer, Arc<Link>) {
@@ -63,4 +64,46 @@ async fn out_of_sight_is_what_the_phone_says() {
     let sight = |watching, width| phone("network", Greeting { watching, width, ..shares() }).0.out_of_sight();
     assert_eq!((sight(None, 0), sight(None, 1080)), (true, false), "a regra antiga");
     assert_eq!((sight(Some(false), 1080), sight(Some(true), 0)), (true, false));
+}
+
+/// O app gravava o ecrã para ninguém e deixava o codificador do celular ocupado.
+#[tokio::test]
+async fn the_app_stops_recording_when_the_cable_shows_the_screen() {
+    let (events, _waiting) = unbounded_channel();
+    let viewer = Viewer::start(events::forward(&events, Event::Viewer), |_| Ok(())).await.unwrap();
+    let config = Config {
+        name: "x".into(),
+        dir: "/nonexistent".into(),
+        nodes: vec![],
+        stun: String::new(),
+        screens: Default::default(),
+        sound: Default::default(),
+        tunnels: vec![],
+        max_guests: 0,
+    };
+    let system = System {
+        host: Arc::new(Host::new("/nonexistent".into())),
+        acts: unbounded_channel().0,
+        grab: unbounded_channel().0,
+        wanted: watch::channel(None).0,
+        shared: watch::channel(false).0,
+    };
+    let mut hub = Hub::assemble(&config, events, system, viewer);
+    let (peer, link) = phone("network", shares());
+    hub.peers.insert(ID.into(), peer);
+    hub.window(viewer::Event::Opened { node: ID.into(), window: 1, screen: viewer::Screen::blank() });
+    let view = br#"{"width":1920,"height":1080,"fps":60,"audio":false}"#.to_vec();
+    hub.window(viewer::Event::Frame { node: ID.into(), kind: VIEW, data: view });
+    until(&link, VIEW, "o pedido").await;
+    let peer = hub.peers.get_mut(ID).unwrap();
+    (peer.phone, peer.phone_screen) = (Some(Phone::fake("nenhum", unbounded_channel().0)), Some((1080, 2400)));
+    hub.view_again(ID);
+    until(&link, VIEW_STOP, "a imagem passou para o cabo").await;
+    hub.window(viewer::Event::Closed { node: ID.into(), window: 1 });
+    until(&link, VIEW_STOP, "a janela fechou-se").await;
+}
+
+async fn until(link: &Link, kind: u8, what: &str) {
+    let sent = async { while link.queued().await != kind {} };
+    tokio::time::timeout(Duration::from_secs(1), sent).await.expect(what);
 }

@@ -32,6 +32,12 @@ pub struct Screen {
 }
 
 impl Screen {
+    /// Uma janela que não mostra nada.
+    #[cfg(test)]
+    pub fn blank() -> Screen {
+        Screen { frames: tokio::sync::mpsc::channel(1).0, stuck: Arc::default() }
+    }
+
     pub fn send(&self, kind: u8, data: &[u8]) {
         let message = Message::Binary([&[kind][..], data].concat().into());
         if let Err(TrySendError::Full(_)) = self.frames.try_send(message) {
