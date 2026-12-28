@@ -1,34 +1,13 @@
-//! O cursor do Bindnet, desenhado em código: seta no verde do tema com contorno branco.
+//! O cursor do Bindnet: a seta do sistema pintada no verde do tema.
 
-/// ARGB.
-const FILL: u32 = 0xFF1F_BF87;
-const EDGE: u32 = 0xFFFF_FFFF;
-/// Os cantos da seta numa grelha de 32; o primeiro é o ponto que clica.
-const ARROW: [(f32, f32); 7] = [(2.0, 2.0), (2.0, 24.0), (8.0, 18.0), (12.0, 28.0), (17.0, 26.0), (13.0, 17.0), (21.0, 17.0)];
-const OUTLINE: f32 = 1.6;
+/// RGB.
+const GREEN: [u32; 3] = [0x1F, 0xBF, 0x87];
 
-/// `size` x `size` píxeis, de cima para baixo, e a posição do ponto que clica.
-pub fn arrow(size: u32) -> (Vec<u32>, u32) {
-    let scale = size as f32 / 32.0;
-    let pixel = |at: u32| {
-        let point = ((at % size) as f32 / scale + 0.5 / scale, (at / size) as f32 / scale + 0.5 / scale);
-        let edges = || (0..ARROW.len()).map(|i| (ARROW[i], ARROW[(i + 1) % ARROW.len()]));
-        let crossings = edges().filter(|(a, b)| (a.1 > point.1) != (b.1 > point.1) && point.0 < (b.0 - a.0) * (point.1 - a.1) / (b.1 - a.1) + a.0);
-        let inside = crossings.count() % 2 == 1;
-        let near = edges().any(|(a, b)| distance(point, a, b) <= OUTLINE);
-        match (inside, near) {
-            (_, true) => EDGE,
-            (true, false) => FILL,
-            _ => 0,
-        }
-    };
-    ((0..size * size).map(pixel).collect(), (ARROW[0].0 * scale) as u32)
-}
-
-fn distance(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let along = (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
-    (p.0 - a.0 - along * dx).hypot(p.1 - a.1 - along * dy)
+/// ARGB: o claro passa a verde, o contorno escuro e a transparência ficam como estão.
+pub fn tint(pixel: u32) -> u32 {
+    let light = [16, 8, 0].into_iter().map(|shift| (pixel >> shift) & 0xFF).max().unwrap_or(0);
+    let [red, green, blue] = GREEN.map(|channel| channel * light / 255);
+    (pixel & 0xFF00_0000) | (red << 16) | (green << 8) | blue
 }
 
 #[cfg(test)]
@@ -36,13 +15,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_green_arrow_outlined_in_white_on_nothing() {
-        for size in [32, 48] {
-            let (pixels, hot) = arrow(size);
-            let at = |x: u32, y: u32| pixels[(y * size + x) as usize];
-            assert_eq!(at(hot, hot), EDGE);
-            assert_eq!(at(size * 6 / 32, size * 14 / 32), FILL);
-            assert_eq!(at(size - 1, 0), 0);
-        }
+    fn white_turns_green_and_the_outline_stays() {
+        assert_eq!(tint(0xFFFF_FFFF), 0xFF1F_BF87);
+        assert_eq!(tint(0xFF00_0000), 0xFF00_0000);
+        assert_eq!(tint(0x0000_0000), 0);
+        assert_eq!(tint(0x80FF_FFFF) >> 24, 0x80);
     }
 }
