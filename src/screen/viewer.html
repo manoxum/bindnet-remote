@@ -84,7 +84,7 @@ function start(data) {
   codec = name;
   decoder = new VideoDecoder({
     output(frame) { if (picture) picture.close(); else requestAnimationFrame(draw); picture = frame; note(''); },
-    error() { decoder = null; waiting = true; again('erro'); },
+    error(problem) { decoder = null; waiting = true; again('erro ' + problem.message); },
   });
   decoder.configure({ codec, optimizeForLatency: true });
 }

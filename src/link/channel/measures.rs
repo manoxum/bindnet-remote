@@ -14,7 +14,13 @@ impl Link {
 
     /// O meio, sem nada que diga quem está do outro lado.
     pub(super) fn label(&self) -> &'static str {
-        if self.hotspot.load(Ordering::Relaxed) { "hotspot" } else { self.medium.kind }
+        match (self.hotspot.load(Ordering::Relaxed), self.udp, self.medium.kind) {
+            (true, true, _) => "hotspot-udp",
+            (true, false, _) => "hotspot",
+            (_, true, "network") => "network-udp",
+            (_, true, "p2p") => "p2p-udp",
+            (.., kind) => kind,
+        }
     }
 
     /// Mediana e percentil 95 das últimas medidas.

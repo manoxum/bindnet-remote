@@ -138,7 +138,9 @@ impl Peer {
 }
 
 /// Porque é que a janela recomeça a imagem, se for por não a conseguir mostrar.
-fn again(request: &[u8]) -> Option<&'static str> {
-    let why = serde_json::from_slice::<serde_json::Value>(request).ok()?;
-    ["erro", "atraso"].into_iter().find(|known| why["why"] == *known)
+fn again(request: &[u8]) -> Option<String> {
+    let request = serde_json::from_slice::<serde_json::Value>(request).ok()?;
+    let why = request["why"].as_str().filter(|why| why.starts_with("erro") || *why == "atraso")?;
+    // Vai para o registo: uma linha só e curta.
+    Some(why.chars().filter(|letter| !letter.is_control()).take(160).collect())
 }
