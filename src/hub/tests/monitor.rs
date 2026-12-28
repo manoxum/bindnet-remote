@@ -116,3 +116,11 @@ async fn a_view_that_ends_by_itself_gives_the_edge_back() {
     assert_eq!(a.grabbed().last(), Some(&Grab::Edges(vec![Side::Right].into())));
     b.did();
 }
+
+#[test]
+fn a_tile_dragged_to_another_side_moves_the_monitor() {
+    let before = Node { monitor_side: "right".into(), monitor_x: 1, ..Node::default() };
+    let after = Node { monitor_side: "left".into(), monitor_x: -1, ..before.clone() };
+    assert!(super::super::screens::moved(&before, &after));
+    assert!(!super::super::screens::moved(&before, &Node { clipboard: true, ..before.clone() }));
+}

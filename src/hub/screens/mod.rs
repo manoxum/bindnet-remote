@@ -2,15 +2,29 @@
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::peer::Task;
+use crate::input::span::Wanted;
+use crate::wire::frames::Side;
 use super::{Event, Hub};
 use crate::input::grid::{Cell, HOME};
 use crate::input::{self, edge::Area};
-use crate::ipc::Cells;
+use crate::ipc::{Cells, Node};
 use crate::wire::messages::Monitor;
 
 /// Sem os monitores virtuais (o ecrã externo de um nó, «Meta-0»): não são ecrãs deste computador.
 pub(super) fn physical(monitors: Vec<Monitor>) -> Vec<Monitor> {
     monitors.into_iter().filter(|monitor| !monitor.name.starts_with("Meta-")).collect()
+}
+
+/// Onde a grelha quer o monitor extra de um nó.
+pub(super) fn wanted(node: &Node, saved: &Cells) -> Wanted {
+    let (cell, size) = ((node.monitor_x, node.monitor_y), (node.monitor_w, node.monitor_h));
+    Wanted { side: Side::from_name(&node.monitor_side), cell, size, saved: saved.clone() }
+}
+
+/// O ladrilho do monitor mudou de célula, de lado ou de tamanho.
+pub(super) fn moved(before: &Node, after: &Node) -> bool {
+    let place = |node: &Node| (node.monitor_x, node.monitor_y, node.monitor_w, node.monitor_h, Side::from_name(&node.monitor_side));
+    place(before) != place(after)
 }
 
 /// Um envio de imagem a um nó, que avisa quando acaba sozinho (falhou ou a captura parou).
@@ -32,6 +46,17 @@ impl Hub {
             peer.links.watch(peer.window.is_some());
             self.arrange();
         }
+    }
+
+    /// Muda de sítio o monitor que o nó já está a ver, sem recomeçar a imagem.
+    pub fn move_monitor(&self, node: &str) {
+        let Some(peer) = self.peers.get(node).filter(|peer| peer.is_my_monitor()) else { return };
+        let (host, node, wanted) = (self.host.clone(), node.to_string(), wanted(&peer.node, &self.cells));
+        tokio::spawn(async move {
+            if let Err(problem) = host.extension(&node, wanted).await {
+                eprintln!("o monitor extra ficou onde estava: {problem:#}");
+            }
+        });
     }
 
     /// O sistema mudou de ecrãs: volta a lê-los.

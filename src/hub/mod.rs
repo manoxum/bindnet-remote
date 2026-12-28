@@ -119,6 +119,7 @@ impl Hub {
         self.deck.keep(&mut config.tunnels, &self.events);
         self.keep_lanes(config.tunnels);
         let (mut to_show, mut to_project, mut to_quiet) = (vec![], vec![], vec![]);
+        let mut to_move = vec![];
         for node in config.nodes {
             match self.peers.get_mut(&node.id) {
                 Some(peer) => {
@@ -130,6 +131,9 @@ impl Hub {
                     }
                     if peer.node.drives_me() && !node.drives_me() {
                         to_quiet.push(node.id.clone());
+                    }
+                    if screens::moved(&peer.node, &node) {
+                        to_move.push(node.id.clone());
                     }
                     peer.update(node);
                 }
@@ -158,6 +162,9 @@ impl Hub {
         if !self.watching_adb && (phones || self.serves_phones()) {
             self.watching_adb = true;
             tokio::spawn(adb::watch(events::forward(&self.events, Event::Devices)));
+        }
+        for id in to_move {
+            self.move_monitor(&id);
         }
         self.lay_out();
         self.arrange();

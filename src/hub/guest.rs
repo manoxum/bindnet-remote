@@ -2,10 +2,9 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::screens::follow;
+use super::screens::{follow, wanted};
 use super::{Event, Hub};
 use crate::clipboard;
-use crate::input::span::Wanted;
 use crate::link::record_picture;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
@@ -13,7 +12,7 @@ use crate::wire::frames::{
     AUDIO, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW,
     VIEW_INFO, VIEW_STOP,
 };
-use crate::wire::frames::{BUTTON, KEY, MAX_CLIPBOARD, SCROLL, Side};
+use crate::wire::frames::{BUTTON, KEY, MAX_CLIPBOARD, SCROLL};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
 /// Só se aceita texto que se pediu há pouco.
@@ -96,9 +95,7 @@ impl Hub {
         peer.hears = request.extend && request.audio;
         request.audio &= !request.extend;
         eprintln!("imagem pedida por um nó; monitor extra: {}", request.extend);
-        let cell = (peer.node.monitor_x, peer.node.monitor_y);
-        let size = (peer.node.monitor_w, peer.node.monitor_h);
-        let wanted = Wanted { side: Side::from_name(&peer.node.monitor_side), cell, size, saved: self.cells.clone() };
+        let wanted = wanted(&peer.node, &self.cells);
         let work = screen::stream(self.casts.clone(), node.to_string(), request, wanted, peer.links.clone());
         peer.showing = Some(follow(&self.events, node, work));
         // Uma janela nova ainda não sabe quem cá está.
