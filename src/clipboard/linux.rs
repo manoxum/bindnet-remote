@@ -29,8 +29,19 @@ fn tools(selection: &str, write: bool, kind: &str) -> [Command; 2] {
     [x11, wayland]
 }
 
+/// Com quem se lê. No GNOME o `wl-paste` abre uma janela invisível que rouba o foco: a janela «Ver
+/// ecrã» recuperava-o, pedia de novo a área de transferência e os navegadores tremiam sem parar.
+/// Havendo `xclip` e XWayland, a resposta dele é a resposta.
+fn readers(kind: &str, x11: bool) -> impl Iterator<Item = Command> {
+    tools("clipboard", false, kind).into_iter().take(if x11 { 1 } else { 2 })
+}
+
+fn has_x11() -> bool {
+    std::env::var_os("DISPLAY").is_some() && std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("xclip").is_file()))
+}
+
 pub(super) async fn get(kind: &str) -> Option<Vec<u8>> {
-    for mut tool in tools("clipboard", false, kind) {
+    for mut tool in readers(kind, has_x11()) {
         if let Ok(Ok(done)) = timeout(PATIENCE, tool.output()).await
             && done.status.success()
         {
@@ -45,10 +56,10 @@ const EMPTY: [&str; 3] = ["target TARGETS not available", "Nothing is copied", "
 
 /// A lista dos tipos copiados; vazia se não há nada, `None` se não se conseguiu saber.
 pub(super) async fn targets() -> Option<Vec<u8>> {
-    listed(tools("clipboard", false, "TARGETS")).await
+    listed(readers("TARGETS", has_x11())).await
 }
 
-async fn listed(tools: [Command; 2]) -> Option<Vec<u8>> {
+async fn listed(tools: impl IntoIterator<Item = Command>) -> Option<Vec<u8>> {
     let mut empty = false;
     for mut tool in tools {
         if let Ok(Ok(done)) = timeout(PATIENCE, tool.output()).await {
