@@ -7,6 +7,7 @@ mod clipboard;
 mod crash;
 mod devices;
 mod direct;
+mod dragout;
 mod dropzone;
 mod files;
 mod hub;
@@ -32,6 +33,10 @@ use ipc::Ask;
 async fn main() -> anyhow::Result<()> {
     #[cfg(windows)]
     crash::watch();
+    // O ensaio do arrasto corre sozinho, sem acordos nem ligações.
+    if let Some(done) = dragout::command() {
+        return done;
+    }
     tokio::task::LocalSet::new().run_until(serve()).await
 }
 
