@@ -4,7 +4,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering};
 
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::{HWND, POINT};
+use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
 use windows_sys::Win32::UI::Accessibility::SetWinEventHook;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -70,6 +71,22 @@ pub fn keeps(side: Side) -> bool {
     // botão subir, e sem a janela guardada a largada perdia-se sem registo (ver `pressed`).
     // SAFETY: só perguntas.
     button_down() && unsafe { IsWindow(moving as HWND) } != 0
+}
+
+/// O rato de outro nó, com um botão premido, empurra para fora do monitor: o gancho não vê o que é
+/// injetado, por isso a faixa de largar ficheiros pede-se daqui.
+pub fn shoved(x: i32, y: i32) {
+    // SAFETY: só perguntas.
+    if REMOTE.load(Ordering::Relaxed) == 0 || !unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL) }.is_null() {
+        return;
+    }
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: `at` é nosso.
+    unsafe { GetCursorPos(&mut at) };
+    let Some(screen) = super::window::screen_at((at.x.into(), at.y.into())) else { return };
+    for side in screen.beyond(x.into(), y.into()) {
+        keeps(side);
+    }
 }
 
 /// Um botão premido pela pessoa: um arrasto cujo fim nunca chegou (programa que rebenta) já acabou.

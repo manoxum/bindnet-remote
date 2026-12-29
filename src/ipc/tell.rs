@@ -28,6 +28,12 @@ pub enum Tell<'a> {
         path: PathBuf,
         size: u64,
     },
+    /// O que se largou na borda chegou ou falhou; `sent`: saiu daqui (senão, chegou cá).
+    Dropped {
+        node: &'a str,
+        sent: bool,
+        error: String,
+    },
     /// O outro computador recusou os ficheiros copiados aqui.
     Refused {
         node: &'a str,

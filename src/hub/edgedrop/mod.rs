@@ -41,7 +41,10 @@ impl Hub {
     /// Os nós para lá de cada borda que os recebem. Só os que este computador controla: o destino
     /// só aceita o que vem de quem o controla.
     fn drop_sides(&self) -> Vec<(Side, String)> {
-        let mut sides = self.pilot.neighbours(&self.peers);
+        // Num computador controlado, a borda por onde o nó entrou também dá para ele.
+        let back = |peer: &Peer| Some((peer.entered_by.filter(|_| matches!(peer.node.mode.as_str(), "send" | "both"))?, peer.node.id.clone()));
+        let mut sides: Vec<_> = self.peers.values().filter_map(back).collect();
+        sides.extend(self.pilot.neighbours(&self.peers));
         sides.retain(|(_, node)| self.peers[node].takes_drops());
         sides
     }
@@ -83,7 +86,10 @@ impl Hub {
         // O interruptor tem de estar ligado cá e lá; um nó antigo não diz como o tem.
         let there = peer.greeting.as_ref().and_then(|greeting| greeting.takes_files) != Some(false);
         let (name, accepts) = (&peer.node.name, peer.node.clipboard_files && there);
-        let carries = accepts && peer.takes_carries() && dropzone::can_carry();
+        // Com o rato de outro nó o arrasto não atravessa: esse rato não sai daqui com o botão premido.
+        // Só atravessa para quem está na grelha nessa borda: pela borda de entrada o rato não passa.
+        let beyond = self.pilot.neighbours(&self.peers).iter().any(|(at, id)| *at == side && *id == node);
+        let carries = accepts && beyond && dragger == Dragger::Person && peer.takes_carries() && dropzone::can_carry();
         let text = if carries {
             format!("Largar aqui para enviar para {name}. Para largar lá, recue um pouco e empurre até ao fim")
         } else if accepts {

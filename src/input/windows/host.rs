@@ -85,6 +85,7 @@ impl Host {
                 let mut rest = self.rest.lock().unwrap();
                 let (x, y) = (f64::from(at.x) + f64::from(dx) + rest.0, f64::from(at.y) + f64::from(dy) + rest.1);
                 *rest = (x.fract(), y.fract());
+                crate::appwindow::windows::shoved(x as i32, y as i32);
                 place(x.trunc(), y.trunc())
             }
             Act::Point(x, y) => {

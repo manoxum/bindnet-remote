@@ -15,6 +15,7 @@ use windows::Win32::System::Ole::{
 use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows::core::{Ref, implement};
+use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowTextW;
 
 use super::screen::from_edge;
 use super::{Given, Zone, past};
@@ -35,6 +36,7 @@ struct Target {
     accepts: bool,
     carries: bool,
     side: Side,
+    window: windows_sys::Win32::Foundation::HWND,
     /// Os lados do retângulo da janela, em píxeis do ecrã.
     area: [i32; 4],
 }
@@ -67,7 +69,7 @@ pub fn register(window: windows_sys::Win32::Foundation::HWND, zone: &Zone) -> Op
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(window.0, &mut rect) };
     let (state, area): (Rc<RefCell<State>>, _) = (Rc::default(), [rect.left, rect.top, rect.right, rect.bottom]);
     let (accepts, carries, side) = (zone.accepts, zone.carries, zone.side);
-    let target: IDropTarget = Target { state: state.clone(), accepts, carries, side, area }.into();
+    let target: IDropTarget = Target { state: state.clone(), accepts, carries, side, window: window.0, area }.into();
     // SAFETY: a janela é deste fio; o registo desfaz-se ao largar o valor.
     unsafe {
         OleInitialize(None).ok()?;
@@ -117,6 +119,11 @@ impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, data: Ref<'_, IDataObject>, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: Effect) -> windows::core::Result<()> {
         self.state.borrow_mut().entered = true;
         self.state.borrow_mut().paths = data.as_ref().map(paths).unwrap_or_default();
+        if self.accepts && self.state.borrow().paths.is_empty() {
+            // O sistema mostra o sinal de proibido: a faixa diz porquê.
+            // SAFETY: a janela é deste fio e o texto acaba em zero.
+            unsafe { SetWindowTextW(self.window, windows_sys::w!("Só se enviam ficheiros e pastas guardados neste computador")) };
+        }
         self.over(keys, at, effect);
         Ok(())
     }

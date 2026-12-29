@@ -5,6 +5,7 @@ use tokio::task::JoinHandle;
 
 use crate::clipboard::files::manifest::Entry;
 use crate::clipboard::files::{self, Copied, downloads, store};
+use crate::ipc::{Tell, tell};
 
 /// Um lote que chegou inteiro.
 pub struct Whole {
@@ -24,14 +25,24 @@ impl Whole {
 }
 
 /// Um lote largado na borda vai para as Transferências, sem tocar no que está copiado.
-pub async fn keep(whole: Whole, private: PathBuf) {
+pub async fn keep(whole: Whole, private: PathBuf, node: String) {
     let Whole { root, entries, .. } = whole;
-    let Some(into) = downloads::folder(&private).await else { return store::remove(root) };
-    match tokio::task::spawn_blocking(move || downloads::save(&root, &entries, &into)).await {
-        Ok(Ok(saved)) => eprintln!("largar na borda: {} ficheiros e pastas guardados nas Transferências", saved.len()),
-        Ok(Err(problem)) => eprintln!("largar na borda: não foi possível guardar nas Transferências: {problem}"),
-        Err(_) => {}
-    }
+    let Some(into) = downloads::folder(&private).await else {
+        store::remove(root);
+        return tell(&Tell::Dropped { node: &node, sent: false, error: "não há pasta de Transferências".into() });
+    };
+    let error = match tokio::task::spawn_blocking(move || downloads::save(&root, &entries, &into)).await {
+        Ok(Ok(saved)) => {
+            eprintln!("largar na borda: {} ficheiros e pastas guardados nas Transferências", saved.len());
+            String::new()
+        }
+        Ok(Err(problem)) => {
+            eprintln!("largar na borda: não foi possível guardar nas Transferências: {problem}");
+            problem.to_string()
+        }
+        Err(_) => return,
+    };
+    tell(&Tell::Dropped { node: &node, sent: false, error });
 }
 
 /// Põe o lote na área de transferência, se entretanto a pessoa não copiou outra coisa.

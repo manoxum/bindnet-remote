@@ -84,6 +84,7 @@ impl Hub {
         if let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.entered) {
             peer.entered_by = side;
             self.aim_windows();
+            self.aim_drops();
         }
     }
 

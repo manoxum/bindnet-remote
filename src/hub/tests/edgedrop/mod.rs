@@ -9,7 +9,7 @@ mod carry;
 use super::*;
 use crate::appwindow::system::Moved;
 use crate::clipboard::files::PASTED_FILES;
-use crate::dropzone::{DROPPED, SHOWN, UNUSED};
+use crate::dropzone::{CARRIED, DROPPED, SHOWN, UNUSED};
 
 /// `a` controla `b`, que fica à direita e guarda em `dir`.
 pub(super) async fn ready(dir: &Path, files: bool) -> (Computer, Computer) {
@@ -112,4 +112,23 @@ async fn a_strip_nothing_entered_does_not_open_again_right_away() {
     settle().await;
     assert_eq!(SHOWN.with_borrow(Vec::len), 1);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn the_controllers_mouse_drags_back_to_it_without_crossing() {
+    let (mut a, mut b) = pair(("both", "both")).await;
+    for computer in [&mut a, &mut b] {
+        computer.change(|node| node.clipboard_files = true);
+    }
+    settle().await;
+    a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+    a.input(Input::Button(272, true));
+    settle().await;
+    // Entrou pela esquerda de `b`: é essa a borda de volta.
+    CARRIED.set(true);
+    DROPPED.set(vec![PathBuf::from("/nonexistent")]);
+    let _ = b.events.send(Event::Window(Moved::Held(Side::Left)));
+    settle().await;
+    let shown = SHOWN.with_borrow(Clone::clone);
+    assert!(shown.len() == 1 && shown[0].accepts && !shown[0].carries, "{shown:?}");
 }

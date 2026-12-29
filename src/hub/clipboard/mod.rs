@@ -131,7 +131,7 @@ impl Hub {
             News::Marked(paths, mark) => outgoing::offer(peer, &dir, paths, mark),
             News::Started(batch) => peer.clip.before = Some((batch, tokio::spawn(files::read_any()))),
             News::Arrived(whole) if whole.carried => self.landed(node, whole.batch, whole.tops()),
-            News::Arrived(whole) if whole.dropped => drop(tokio::spawn(incoming::keep(whole, dir))),
+            News::Arrived(whole) if whole.dropped => drop(tokio::spawn(incoming::keep(whole, dir, node.to_string()))),
             News::Arrived(whole) => {
                 let Some((_, before)) = peer.clip.before.take().filter(|(batch, _)| *batch == whole.batch) else { return };
                 // O que veio dele passa a ser o copiado aqui: o texto igual ao de antes volta a valer.

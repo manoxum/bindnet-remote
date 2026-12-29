@@ -83,11 +83,20 @@ pub fn throw(peer: &mut Peer, paths: Vec<PathBuf>, carried: Option<u32>) {
     let node = peer.node.id.clone();
     peer.clip.thrown.push(Task::spawn(async move {
         let _turn = turn.lock().await;
+        let told = |error: String| tell(&Tell::Dropped { node: &node, sent: true, error });
         match send(&sender, &links, paths, (true, carried)).await {
-            Ok(count) => eprintln!("largar na borda: {count} ficheiros e pastas enviados"),
+            Ok(count) => {
+                eprintln!("largar na borda: {count} ficheiros e pastas enviados");
+                // Levado a atravessar, quem o mostra é o programa onde se largar.
+                if carried.is_none() {
+                    told(String::new());
+                }
+            }
             Err(problem) => {
                 if problem.to_string() == REFUSED {
                     tell(&Tell::Refused { node: &node });
+                } else {
+                    told(problem.to_string());
                 }
                 eprintln!("largar na borda: os ficheiros não seguiram: {problem:#}");
             }
