@@ -4,6 +4,7 @@ use serde::Deserialize;
 use super::view::View;
 use super::{Shared, current, lost, state, tell};
 use crate::appwindow::detect::touching;
+use crate::appwindow::log::note;
 use crate::appwindow::system::Moved;
 use crate::input::edge::Area;
 use crate::input::{window_capture_allowed, window_cast};
@@ -20,27 +21,46 @@ enum Heard {
 
 pub fn heard(line: &str) {
     match serde_json::from_str(line) {
-        Ok(Heard::Begin { id }) => {
-            if !state().remote.is_empty() {
-                return;
-            }
-            // Puxada pela pessoa daqui: volta a ser só daqui.
-            if current(id).is_some() {
-                lost(id);
-            }
-            state().dragging.send_replace(true);
-        }
-        Ok(Heard::End { id, x, y, at: [left, top, width, height] }) => {
-            let dropped = state().dragging.send_replace(false);
-            let screen = Area { x: left, y: top, width, height };
-            let sides: Vec<Side> = touching((x, y), screen).filter(|side| state().targets.contains(side)).collect();
-            if dropped && !sides.is_empty() && window_capture_allowed() {
-                tokio::spawn(capture(id, sides));
-            }
-        }
+        Ok(Heard::Begin { id }) => begin(id),
+        Ok(Heard::End { id, x, y, at: [left, top, width, height] }) => end(id, (x, y), Area { x: left, y: top, width, height }),
         Ok(Heard::Window(view)) => seen(view),
         Ok(Heard::Gone { id }) => lost(id),
-        Err(_) => {}
+        Err(_) => note("a extensão disse algo que não se percebe (versões diferentes?)"),
+    }
+}
+
+fn begin(id: u64) {
+    let injected = !state().remote.is_empty();
+    let shared = current(id).is_some();
+    // Puxada pelo visor do outro nó: continua solta.
+    if shared && injected {
+        return note("arrasto da janela já solta, feito pelo outro nó");
+    }
+    if shared {
+        // Puxada pela pessoa daqui: volta a ser só daqui.
+        lost(id);
+    }
+    state().moving = Some((id, injected));
+    // Só um arrasto feito aqui tira as barreiras à captura.
+    state().dragging.send_replace(!injected);
+    tell(Moved::Started { injected });
+}
+
+fn end(id: u64, at: (f64, f64), screen: Area) {
+    let moving = state().moving.take();
+    state().dragging.send_replace(false);
+    let Some((_, injected)) = moving.filter(|(moved, _)| *moved == id) else { return note("fim de um arrasto cujo início não contou") };
+    let reached: Vec<Side> = touching(at, screen).collect();
+    if reached.is_empty() {
+        return note("janela largada longe das bordas do ecrã");
+    }
+    let sides: Vec<Side> = reached.into_iter().filter(|side| state().targets.contains(side)).collect();
+    if sides.is_empty() {
+        note("largada numa borda sem nó que possa mostrar a janela");
+    } else if !window_capture_allowed() {
+        note("sem a autorização direta do GNOME não se capta a janela");
+    } else {
+        tokio::spawn(capture(id, sides, injected));
     }
 }
 
@@ -81,14 +101,16 @@ fn canvas(view: &View) -> (u32, u32) {
 }
 
 /// Abre a captura só dessa janela e só depois a entrega ao centro.
-async fn capture(id: u64, sides: Vec<Side>) {
-    let Some(view) = state().seen.remove(&id) else { return };
+async fn capture(id: u64, sides: Vec<Side>, injected: bool) {
+    let Some(view) = state().seen.remove(&id) else { return note("a extensão não descreveu a janela largada") };
     match window_cast(id).await {
         Ok((node, cast)) => {
-            let Some(element) = view.element(node, canvas(&view)) else { return };
+            let Some(element) = view.element(node, canvas(&view)) else {
+                return note("a janela não cabe no que o GNOME entrega (maior do que o ecrã principal)");
+            };
             state().shared = Some(Shared { view, element, node, _cast: cast });
-            tell(Moved::Dropped { window: id as isize, sides });
+            tell(Moved::Dropped { window: id as isize, sides, injected });
         }
-        Err(problem) => eprintln!("o GNOME não entregou a imagem da janela: {problem:#}"),
+        Err(problem) => eprintln!("janela: o GNOME não entregou a imagem da janela: {problem:#}"),
     }
 }

@@ -1,4 +1,6 @@
 //! Do lado que mostra: outro nó pede um visor para uma janela dele. Qualquer sistema serve.
+use super::drag::SEEING_HERE;
+use crate::appwindow::log::note;
 use crate::appwindow::protocol::Welcome;
 use crate::hub::Hub;
 
@@ -8,15 +10,24 @@ impl Hub {
         let Some(peer) = self.peers.get_mut(node) else { return };
         // Só de quem disse que sabe ser origem; o destino é qualquer sistema.
         if !peer.greeting.as_ref().is_some_and(|greeting| greeting.can.window_source) {
-            return;
+            return note("janela de outro nó recusada: não anunciou ser origem");
         }
         let welcome = Welcome { mine_to_control: peer.node.is_mine_to_control(), screen: peer.node.screen, busy: peer.window.is_some() || peer.unseated.view };
         if self.window_share.arrivals.admit(node, data, welcome, std::time::Instant::now()).is_none() {
-            return;
+            if !welcome.mine_to_control || !welcome.screen {
+                return note("janela de outro nó recusada: o acordo não deixa controlá-lo e ver o ecrã");
+            }
+            if welcome.busy {
+                note("janela de outro nó recusada: já há aqui um ecrã dele aberto");
+                return self.warn_window(SEEING_HERE);
+            }
+            return note("janela de outro nó recusada: pedido repetido ou estragado");
         }
+        note("a abrir o visor de uma janela de outro nó");
         peer.frameless = true;
         if let Err(problem) = self.viewer.open_shared(node, &peer.node.name) {
             peer.frameless = false;
+            note("o visor da janela não abriu");
             self.problems.network = format!("Não foi possível abrir a janela partilhada: {problem:#}");
         }
     }

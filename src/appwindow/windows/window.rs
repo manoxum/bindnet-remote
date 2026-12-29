@@ -63,7 +63,6 @@ unsafe fn elevated(process: HANDLE) -> Option<bool> {
 
 /// O aviso corre num fio próprio: espera pela pessoa.
 pub fn warn_elevated() {
-    eprintln!("uma janela de administrador não se pode partilhar");
     std::thread::spawn(|| {
         let text = w!("Esta janela foi aberta como administrador e não pode passar para o outro computador.");
         // SAFETY: textos constantes, sem janela dona.

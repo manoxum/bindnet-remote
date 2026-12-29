@@ -1,6 +1,7 @@
 //! A imagem da janela solta para o visor dela, e nunca o ecrã inteiro no seu lugar.
 use std::sync::Arc;
 
+use crate::appwindow::log::note;
 use crate::appwindow::system::picture;
 use crate::hub::Hub;
 use crate::hub::screens::follow;
@@ -32,6 +33,7 @@ impl Hub {
         }
         let shown = window.and_then(|window| Some((window, picture(window)?))).filter(|_| agreed && admitted);
         let Some((window, seen)) = shown else {
+            note("pedido de imagem da janela recusado (janela acabada ou acordo que já não a cobre)");
             peer.links.send(VIEW_INFO, encode(&ViewInfo { close: true, ..ViewInfo::default() }));
             if let Some(window) = window {
                 self.window_lost(window);

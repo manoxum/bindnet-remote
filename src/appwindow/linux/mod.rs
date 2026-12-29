@@ -6,6 +6,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 
+use super::log::note;
 use super::system::Moved;
 use crate::input::window_capture_allowed;
 use crate::wire::frames::Side;
@@ -40,11 +41,13 @@ struct State {
     dragging: watch::Sender<bool>,
     /// Botões que um nó remoto tem premidos aqui.
     remote: Vec<u16>,
+    /// A janela a ser arrastada e se o botão é de um nó remoto.
+    moving: Option<(u64, bool)>,
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
     let dragging = watch::channel(false).0;
-    Mutex::new(State { shell: None, events: None, seen: HashMap::new(), shared: None, targets: vec![], dragging, remote: vec![] })
+    Mutex::new(State { shell: None, events: None, seen: HashMap::new(), shared: None, targets: vec![], dragging, remote: vec![], moving: None })
 });
 
 fn state() -> MutexGuard<'static, State> {
@@ -65,6 +68,9 @@ pub fn available() -> bool {
 pub fn start() -> UnboundedReceiver<Moved> {
     let (events, waiting) = unbounded_channel();
     state().events = Some(events);
+    if !available() {
+        note("este computador não se anuncia como origem (falta a autorização direta, ou o GNOME não é o 50)");
+    }
     if let Some(path) = link::path() {
         tokio::spawn(link::serve(path));
     }

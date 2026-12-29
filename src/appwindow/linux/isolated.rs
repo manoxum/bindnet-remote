@@ -16,8 +16,11 @@ async fn a_dragged_window_is_captured_and_clicked() {
     let mut moved = start();
     targets([Side::Right]);
     std::fs::write(folder.join("ready"), "").unwrap();
-    let next = tokio::time::timeout(Duration::from_secs(40), moved.recv()).await.expect("sem arrasto").unwrap();
-    let Moved::Dropped { window, sides } = next else { panic!("{next:?}") };
+    let mut next = tokio::time::timeout(Duration::from_secs(40), moved.recv()).await.expect("sem arrasto").unwrap();
+    if matches!(next, Moved::Started { .. }) {
+        next = tokio::time::timeout(Duration::from_secs(40), moved.recv()).await.expect("sem largada").unwrap();
+    }
+    let Moved::Dropped { window, sides, .. } = next else { panic!("{next:?}") };
     assert_eq!(sides, [Side::Right]);
     let mut target = Target::new(window);
     let mark = Mark::new(window);

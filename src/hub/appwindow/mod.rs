@@ -4,6 +4,8 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::Hub;
+use crate::appwindow::drag::Dragger;
+use crate::appwindow::log::note;
 use crate::appwindow::origin::{Gate, Origin};
 use crate::appwindow::protocol::Arrivals;
 use crate::appwindow::system::{self, Mark, Target};
@@ -11,9 +13,12 @@ use crate::wire::frames::{Side, VIEW_INFO, read_enter};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
 mod destination;
+mod drag;
 mod gestures;
 mod source;
 mod stream;
+#[cfg(test)]
+pub use drag::SEEN_THERE;
 
 /// O outro abre o visor e pede a imagem bem antes disto; se não, recusou ou não conseguiu.
 const NEVER_ASKED: Duration = Duration::from_secs(20);
@@ -33,6 +38,12 @@ pub(super) struct State {
     origin: Origin,
     arrivals: Arrivals,
     shared: Option<Shared>,
+    /// De quem é o arrasto em curso ou o último.
+    dragger: Dragger,
+    /// As bordas ditas ao sistema, para registar só quando mudam.
+    aimed: Vec<Side>,
+    /// Porque é que a última janela não passou, para o painel o dizer.
+    notice: &'static str,
 }
 
 impl Hub {
@@ -57,8 +68,18 @@ impl Hub {
     }
 
     /// Diz ao sistema em que bordas largar uma janela a entrega.
-    pub(super) fn aim_windows(&self) {
-        system::targets(self.window_sides().into_iter().map(|(side, _)| side));
+    pub(super) fn aim_windows(&mut self) {
+        let mut sides: Vec<Side> = vec![];
+        for (side, _) in self.window_sides() {
+            if !sides.contains(&side) {
+                sides.push(side);
+            }
+        }
+        if sides != self.window_share.aimed {
+            note(&format!("bordas que recebem janelas: {sides:?}"));
+            self.window_share.aimed.clone_from(&sides);
+        }
+        system::targets(sides);
     }
 
     pub(super) fn entered_through(&mut self, node: &str, data: &[u8]) {
@@ -99,13 +120,16 @@ impl Hub {
         let nodes: Vec<String> = self.peers.keys().filter(|node| self.window_share.origin.window_of(node).is_some()).cloned().collect();
         for node in nodes {
             if !self.may_receive(&node) {
+                note("acabou: o acordo ou a ligação deixaram de a cobrir");
                 self.close_viewer(&node);
                 self.let_go(&node);
                 self.end_window(&node);
             } else if let Some(shared) = self.window_share.shared.as_ref().filter(|shared| shared.asked.is_none() && shared.since.elapsed() > NEVER_ASKED) {
+                note("o outro nó não abriu o visor a tempo (recusou ou falhou)");
                 self.window_lost(shared.window);
             }
         }
+        self.clear_notice();
         self.aim_windows();
     }
 

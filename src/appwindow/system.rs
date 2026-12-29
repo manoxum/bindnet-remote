@@ -26,8 +26,10 @@ pub fn available() -> bool {
 #[derive(Debug)]
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub enum Moved {
+    /// Começou um arrasto; `injected`: com um botão posto a pedido de outro nó.
+    Started { injected: bool },
     /// Uma janela foi largada com o cursor nestas bordas do ecrã.
-    Dropped { window: isize, sides: Vec<Side> },
+    Dropped { window: isize, sides: Vec<Side>, injected: bool },
     /// A janela solta fechou, foi minimizada ou a pessoa puxou-a de volta.
     Lost(isize),
     /// Mudou de tamanho: a imagem tem de recomeçar.

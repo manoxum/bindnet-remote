@@ -9,9 +9,11 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 pub mod detect;
+pub mod drag;
 pub mod keys;
 #[cfg(target_os = "linux")]
 pub mod linux;
+pub mod log;
 pub mod origin;
 pub mod protocol;
 #[cfg(not(target_os = "macos"))]

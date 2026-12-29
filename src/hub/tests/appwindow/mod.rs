@@ -8,6 +8,7 @@ use crate::wire::frames::{BUTTON, KEY, POINTER, VIEW, VIEW_INFO, code};
 use crate::wire::messages::{ViewRequest, encode};
 
 mod refusals;
+mod remote;
 
 const WINDOW: isize = 7;
 
@@ -24,7 +25,7 @@ async fn entered() -> (Computer, Computer) {
 }
 
 fn drop_window(b: &Computer, side: Side) {
-    let _ = b.events.send(Event::Look(Box::new(move |hub| hub.window_dropped(WINDOW, &[side]))));
+    let _ = b.events.send(Event::Look(Box::new(move |hub| hub.window_dropped(WINDOW, &[side], false))));
 }
 
 async fn look<T: Send + 'static>(computer: &Computer, see: impl FnOnce(&mut Hub) -> T + Send + 'static) -> T {

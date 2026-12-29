@@ -9,6 +9,7 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use super::events::heard;
 use super::{State, lost, state};
+use crate::appwindow::log::note;
 
 const SHELL: &str = "/usr/bin/gnome-shell";
 const LONGEST_LINE: u64 = 4096;
@@ -22,7 +23,11 @@ pub async fn serve(path: PathBuf) {
         Ok(listener) => loop {
             let Ok((link, _)) = listener.accept().await else { return };
             if is_shell(&link) {
+                note("extensão do GNOME ligada");
                 talk(link).await;
+                note("extensão do GNOME desligada");
+            } else {
+                note("ligação recusada ao socket da extensão: não é o gnome-shell desta pessoa");
             }
         },
         Err(problem) => eprintln!("a extensão do GNOME não vai poder passar janelas: {problem:#}"),
@@ -67,7 +72,7 @@ async fn talk(link: UnixStream) {
     if let Some(window) = shared {
         lost(window);
     }
-    let State { shell, dragging, .. } = &mut *state();
-    *shell = None;
+    let State { shell, dragging, moving, .. } = &mut *state();
+    (*shell, *moving) = (None, None);
     dragging.send_replace(false);
 }
