@@ -44,6 +44,9 @@ impl Hub {
     /// Um gesto do nó com um arrasto a chegar. `true`: não se faz. Enquanto a origem se prepara o
     /// ponteiro não mexe. O largar dele larga aqui mesmo, antes de qualquer verificação.
     pub(in crate::hub) fn landing_takes(&mut self, node: &str, kind: u8, data: &[u8]) -> bool {
+        if self.ghost_takes(node, kind, data) {
+            return true;
+        }
         let Some(into) = self.carry.into.as_ref().filter(|into| into.node == node && into.wanted.is_some()) else { return false };
         if into.preparing && matches!(kind, MOTION | POINTER) {
             return true;

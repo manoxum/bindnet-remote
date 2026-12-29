@@ -1,0 +1,105 @@
+//! Sem faixa nem referência (macOS), e a fingir nos ensaios, que não abrem janelas.
+#[cfg(test)]
+use std::path::PathBuf;
+
+use super::{Given, Spot, Zone};
+use crate::wire::frames::Side;
+
+#[cfg(test)]
+thread_local! {
+    /// O que a pessoa larga na próxima faixa, e as faixas que se abriram.
+    pub static DROPPED: std::cell::RefCell<Vec<PathBuf>> = Default::default();
+    pub static SHOWN: std::cell::RefCell<Vec<Zone>> = Default::default();
+    /// A próxima leva o arrasto até ao extremo; e quantos arrastos se cancelaram cá.
+    pub static CARRIED: std::cell::Cell<bool> = Default::default();
+    pub static UNUSED: std::cell::Cell<bool> = Default::default();
+    pub static CANCELLED: std::cell::Cell<u32> = Default::default();
+    pub static RELEASED: std::cell::Cell<u32> = Default::default();
+    /// Atravessa por referência; as referências mostradas, os largares forçados e a pasta.
+    pub static TAKES: std::cell::Cell<bool> = Default::default();
+    pub static GHOSTS: std::cell::RefCell<Vec<(String, bool)>> = Default::default();
+    pub static LANDS: std::cell::RefCell<Option<tokio::sync::oneshot::Sender<Option<Spot>>>> = Default::default();
+    pub static SPOT: std::cell::RefCell<Spot> = Default::default();
+}
+
+pub fn can_take() -> bool {
+    #[cfg(test)]
+    return TAKES.get();
+    #[cfg(not(test))]
+    false
+}
+
+/// `None`: desistiu-se.
+pub fn ghost(label: String, local: bool) -> impl Future<Output = Option<Spot>> + Send + 'static {
+    let (done, spot) = tokio::sync::oneshot::channel();
+    #[cfg(test)]
+    {
+        GHOSTS.with_borrow_mut(|all| all.push((label, local)));
+        LANDS.set(Some(done));
+    }
+    #[cfg(not(test))]
+    {
+        let _ = (label, local, done);
+    }
+    async move { spot.await.ok().flatten() }
+}
+
+pub fn land() {
+    #[cfg(test)]
+    if let Some(done) = LANDS.take() {
+        let _ = done.send(Some(SPOT.with_borrow(Clone::clone)));
+    }
+}
+
+/// O gancho do rato do Windows chama-o; a fingir não há referência nele.
+#[cfg(windows)]
+pub fn hooked(_message: u32) {}
+
+pub fn unghost() {
+    #[cfg(test)]
+    LANDS.take();
+}
+
+pub fn aim(_sides: impl IntoIterator<Item = Side>) {}
+
+pub fn ask(_side: Side) {}
+
+pub fn dismiss() {}
+
+pub fn carrying(_on: bool) {}
+
+pub fn released() {
+    #[cfg(test)]
+    RELEASED.set(RELEASED.get() + 1);
+}
+
+pub fn can_carry() -> bool {
+    true
+}
+
+pub fn cancel_drag() {
+    #[cfg(test)]
+    CANCELLED.set(CANCELLED.get() + 1);
+}
+
+pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
+    #[cfg(test)]
+    let given = {
+        let (accepts, carried, zone_take) = (zone.accepts, zone.carries && CARRIED.get(), zone.take);
+        SHOWN.with_borrow_mut(|all| all.push(zone));
+        let take = zone_take;
+        match accepts.then(|| DROPPED.take()).filter(|paths: &Vec<PathBuf>| !paths.is_empty()) {
+            Some(paths) if take => Given::Caught(paths),
+            Some(paths) if carried => Given::Carry(paths),
+            Some(paths) => Given::Drop(paths),
+            None if UNUSED.get() => Given::Unused,
+            None => Given::Nothing,
+        }
+    };
+    #[cfg(not(test))]
+    let given = {
+        let _ = zone;
+        Given::Nothing
+    };
+    std::future::ready(given)
+}

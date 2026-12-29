@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use tokio::sync::oneshot;
 
+use super::folder::Spot;
 use super::{state, tell_shell};
 use crate::wire::frames::Side;
 
@@ -30,8 +31,39 @@ pub fn under_pointer(pid: u32) {
 static CARRIES: AtomicBool = AtomicBool::new(false);
 static OVER: Mutex<Option<(u32, oneshot::Sender<bool>)>> = Mutex::new(None);
 
-pub fn learnt(carries: bool) {
+pub fn learnt(carries: bool, ghost: bool) {
     CARRIES.store(carries, Ordering::Relaxed);
+    GHOST.store(ghost, Ordering::Relaxed);
+}
+
+static GHOST: AtomicBool = AtomicBool::new(false);
+static LANDING: Mutex<Option<oneshot::Sender<Option<Spot>>>> = Mutex::new(None);
+
+pub fn can_ghost() -> bool {
+    GHOST.load(Ordering::Relaxed)
+}
+
+/// `local`: é a própria extensão que vê o botão subir.
+pub fn ghost(label: &str, local: bool) -> oneshot::Receiver<Option<Spot>> {
+    let (done, spot) = oneshot::channel();
+    *LANDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(done);
+    tell_shell(&serde_json::json!({ "c": "ghost", "text": label, "local": local }).to_string());
+    spot
+}
+
+pub fn land() {
+    tell_shell(r#"{"c":"land"}"#);
+}
+
+pub fn unghost() {
+    LANDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+    tell_shell(r#"{"c":"unghost"}"#);
+}
+
+pub fn landed(spot: Spot) {
+    if let Some(done) = LANDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take() {
+        let _ = done.send((!spot.cancelled).then_some(spot));
+    }
 }
 
 pub fn can_carry() -> bool {

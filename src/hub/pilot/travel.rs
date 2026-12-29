@@ -41,6 +41,7 @@ impl Pilot {
         let Some(peer) = self.away.as_ref().and_then(|away| peers.get_mut(&away.node)) else { return };
         match input {
             Input::Button(code, down) => {
+                self.shoved = self.shoved.filter(|_| !down);
                 self.held.set(code, down);
                 peer.drive(BUTTON, frames::code(code, down));
             }
@@ -69,13 +70,6 @@ impl Pilot {
         }
     }
 
-    /// O monitor daqui onde está o ponto (ou o mais perto dele).
-    fn screen_at(&self, x: f64, y: f64) -> (Cell, Area) {
-        let away = |area: &Area| (area.x - x).max(x - area.x - area.width).max(0.0) + (area.y - y).max(y - area.y - area.height).max(0.0);
-        let screens = self.screens();
-        screens.into_iter().min_by(|a, b| away(&a.1).total_cmp(&away(&b.1))).unwrap_or((HOME, Area { x: 0.0, y: 0.0, width: 1.0, height: 1.0 }))
-    }
-
     fn leave_home(&mut self, side: Side, x: f64, y: f64, peers: &mut BTreeMap<String, Peer>) {
         let (from, area) = self.screen_at(x, y);
         let at = area.along(side, x, y);
@@ -100,6 +94,7 @@ impl Pilot {
         let at = place.span.enter(cell, door, at);
         peer.drive(ENTER, frames::enter(door, (at * 65535.0) as u16, place.screen));
         let visit = Visit::enter(door, place.size.0, place.size.1, at, if phone { PHONE_PUSH } else { 0.0 });
+        self.shoved = None;
         self.away = Some(Away { node: place.node, span: place.span, screen: place.screen, visit, gain: phone.then(Gain::new), from });
     }
 
@@ -118,8 +113,8 @@ impl Pilot {
         };
         let (node, span) = (away.node.clone(), away.span);
         let screens = self.screens();
-        // A arrastar, a borda não conta: largava-se a meio.
-        let next = out.filter(|_| !self.held.buttons()).and_then(|(side, at)| {
+        let dragging = self.held.buttons();
+        let beyond = out.filter(|_| !dragging || self.holds_primary()).and_then(|(side, at)| {
             let found = cells(peers);
             let (from, at) = span.leave(side, at);
             // As células do próprio ladrilho não são vizinhas dele.
@@ -129,6 +124,9 @@ impl Pilot {
             let home = screens.iter().find(|screen| screen.0 == there).map(|screen| screen.1);
             Some((side, entry, there, home, found.get(&there).map(Place::of)))
         });
+        self.note_shove(dragging && beyond.as_ref().is_some_and(|found| found.3.is_some()));
+        // A arrastar, a borda não conta: largava-se a meio.
+        let next = beyond.filter(|_| !dragging);
         let Some(peer) = peers.get_mut(&node) else { return };
         match next {
             Some((side, at, _, Some(area), _)) => self.come_home(peer, Some(area.inside(side.opposite(), at))),

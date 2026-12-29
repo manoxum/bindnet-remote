@@ -32,7 +32,11 @@ enum Heard {
         held: bool,
         #[serde(default)]
         carries: bool,
+        #[serde(default)]
+        ghost: bool,
     },
+    /// Onde se largou a referência; `cancelled`: desistiu-se.
+    Spot(super::folder::Spot),
     /// Resposta a `over`.
     Over {
         pid: u32,
@@ -46,11 +50,12 @@ pub fn heard(line: &str) {
         Ok(Heard::End { id, x, y, at: [left, top, width, height] }) => end(id, (x, y), Area { x: left, y: top, width, height }),
         Ok(Heard::Window(view)) => seen(view),
         Ok(Heard::Gone { id }) => lost(id),
-        Ok(Heard::Held { side, held, carries }) => {
-            super::strip::learnt(carries);
+        Ok(Heard::Held { side, held, carries, ghost }) => {
+            super::strip::learnt(carries, ghost);
             pressed(&side, held);
         }
         Ok(Heard::Over { pid, over }) => super::strip::answered(pid, over),
+        Ok(Heard::Spot(spot)) => super::strip::landed(spot),
         Err(_) => note("a extensão disse algo que não se percebe (versões diferentes?)"),
     }
 }

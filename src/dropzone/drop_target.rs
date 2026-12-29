@@ -1,23 +1,19 @@
 //! A faixa como destino de arrasto: os caminhos vêm à entrada, para o arrasto poder atravessar ao
 //! chegar ao extremo do ecrã. Só se copia. O fio é só da faixa: liga o OLE e desliga-o.
 use std::cell::RefCell;
-use std::ffi::OsString;
-use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use windows::Win32::Foundation::{HWND, POINTL};
-use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
+use windows::Win32::System::Com::IDataObject;
 use windows::Win32::System::Ole::{
-    CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, OleInitialize, OleUninitialize, RegisterDragDrop, ReleaseStgMedium,
-    RevokeDragDrop,
+    DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, OleInitialize, OleUninitialize, RegisterDragDrop, RevokeDragDrop,
 };
 use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
-use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows::core::{Ref, implement};
 use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowTextW;
 
-use super::screen::from_edge;
+use super::screen::{from_edge, paths};
 use super::{Given, Zone, past};
 use crate::wire::frames::Side;
 
@@ -27,6 +23,9 @@ struct State {
     given: Option<Given>,
     armed: bool,
     entered: bool,
+    /// Só se apanha; o arrasto já saiu.
+    take: bool,
+    left: bool,
 }
 
 type Effect = *mut DROPEFFECT;
@@ -49,6 +48,13 @@ impl Registered {
     pub fn take(&self) -> Option<Given> {
         self.state.borrow_mut().given.take()
     }
+    pub fn has_paths(&self) -> bool {
+        !self.state.borrow().paths.is_empty()
+    }
+    pub fn gone(&self) -> Option<Vec<PathBuf>> {
+        let mut state = self.state.borrow_mut();
+        (state.left && !state.paths.is_empty()).then(|| std::mem::take(&mut state.paths))
+    }
     pub fn entered(&self) -> bool {
         self.state.borrow().entered
     }
@@ -69,6 +75,7 @@ pub fn register(window: windows_sys::Win32::Foundation::HWND, zone: &Zone) -> Op
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(window.0, &mut rect) };
     let (state, area): (Rc<RefCell<State>>, _) = (Rc::default(), [rect.left, rect.top, rect.right, rect.bottom]);
     let (accepts, carries, side) = (zone.accepts, zone.carries, zone.side);
+    state.borrow_mut().take = zone.take;
     let target: IDropTarget = Target { state: state.clone(), accepts, carries, side, window: window.0, area }.into();
     // SAFETY: a janela é deste fio; o registo desfaz-se ao largar o valor.
     unsafe {
@@ -81,25 +88,11 @@ pub fn register(window: windows_sys::Win32::Foundation::HWND, zone: &Zone) -> Op
     Some(Registered { window, state, _target: target })
 }
 
-fn paths(data: &IDataObject) -> Vec<PathBuf> {
-    let format = FORMATETC { cfFormat: CF_HDROP.0, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };
-    let mut all = vec![];
-    // SAFETY: o meio é um HDROP (pedido assim), lê-se com os tamanhos ditos e liberta-se.
-    unsafe {
-        let Ok(mut medium) = data.GetData(&format) else { return all };
-        let drop = HDROP(medium.u.hGlobal.0);
-        for index in 0..DragQueryFileW(drop, u32::MAX, None) {
-            let mut name = vec![0u16; DragQueryFileW(drop, index, None) as usize + 1];
-            let length = DragQueryFileW(drop, index, Some(&mut name)) as usize;
-            all.push(PathBuf::from(OsString::from_wide(&name[..length])));
-        }
-        ReleaseStgMedium(&mut medium);
-    }
-    all
-}
 impl Target_Impl {
     fn effect(&self) -> DROPEFFECT {
-        if self.accepts && !self.state.borrow().paths.is_empty() { DROPEFFECT_COPY } else { DROPEFFECT_NONE }
+        // A apanhar nunca se aceita: a origem não copia nem move nada.
+        let state = self.state.borrow();
+        if self.accepts && !state.take && !state.paths.is_empty() { DROPEFFECT_COPY } else { DROPEFFECT_NONE }
     }
 
     /// Responde ao sistema e, no extremo, dá o arrasto como levado.
@@ -133,7 +126,12 @@ impl IDropTarget_Impl for Target_Impl {
         Ok(())
     }
     fn DragLeave(&self) -> windows::core::Result<()> {
-        self.state.borrow_mut().paths.clear();
+        let mut state = self.state.borrow_mut();
+        if state.take {
+            state.left = true;
+        } else {
+            state.paths.clear();
+        }
         Ok(())
     }
 
@@ -142,6 +140,7 @@ impl IDropTarget_Impl for Target_Impl {
         unsafe { *effect = self.effect() };
         let mut state = self.state.borrow_mut();
         let paths = std::mem::take(&mut state.paths);
+        let paths = if state.take { vec![] } else { paths };
         state.given = (self.accepts && !paths.is_empty()).then_some(Given::Drop(paths));
         Ok(())
     }

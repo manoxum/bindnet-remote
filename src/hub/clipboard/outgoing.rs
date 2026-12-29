@@ -78,17 +78,17 @@ pub fn offer(peer: &mut Peer, dir: &Path, paths: Vec<PathBuf>, mark: u64) {
 }
 
 /// Um envio explícito: repete-se se a pessoa largar outra vez, e não mexe na área de transferência.
-pub fn throw(peer: &mut Peer, paths: Vec<PathBuf>, carried: Option<u32>) {
+pub fn throw(peer: &mut Peer, paths: Vec<PathBuf>, carried: Option<u32>, confirm: bool) {
     let (sender, links, turn) = (peer.sender.clone(), peer.links.clone(), peer.clip.turn.clone());
     let node = peer.node.id.clone();
     peer.clip.thrown.push(Task::spawn(async move {
         let _turn = turn.lock().await;
-        let told = |error: String| tell(&Tell::Dropped { node: &node, sent: true, error });
+        let told = |error: String| tell(&Tell::Dropped { node: &node, sent: true, error, path: String::new() });
         match send(&sender, &links, paths, (true, carried)).await {
             Ok(count) => {
                 eprintln!("largar na borda: {count} ficheiros e pastas enviados");
                 // Levado a atravessar, quem o mostra é o programa onde se largar.
-                if carried.is_none() {
+                if confirm {
                     told(String::new());
                 }
             }

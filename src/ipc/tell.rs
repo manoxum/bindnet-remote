@@ -33,6 +33,8 @@ pub enum Tell<'a> {
         node: &'a str,
         sent: bool,
         error: String,
+        /// Só quando chegou cá: a pasta onde ficou.
+        path: String,
     },
     /// O outro computador recusou os ficheiros copiados aqui.
     Refused {

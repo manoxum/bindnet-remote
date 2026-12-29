@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use tokio::sync::mpsc::UnboundedSender;
 
+mod homeward;
 mod speed;
 mod targets;
 mod travel;
@@ -33,6 +34,8 @@ pub struct Pilot {
     /// O que a captura sabe: com o rato fora, só se lhe diz à volta, para não o largar a meio.
     told: bool,
     held: Held,
+    /// Quando se empurrou, a arrastar, a borda do nó que dá para casa.
+    shoved: Option<tokio::time::Instant>,
     away: Option<Away>,
 }
 
@@ -50,7 +53,7 @@ struct Away {
 
 impl Pilot {
     pub fn new(grab: UnboundedSender<Grab>) -> Pilot {
-        Pilot { area: None, home: vec![], grab, edges: Borders::default(), late: false, suspended: false, told: false, held: Held::default(), away: None }
+        Pilot { area: None, home: vec![], grab, edges: Borders::default(), late: false, suspended: false, told: false, held: Held::default(), shoved: None, away: None }
     }
 
     pub fn driving(&self) -> bool {

@@ -64,6 +64,8 @@ impl Hub {
     }
 
     pub(in crate::hub) fn carry_follows(&mut self, gesture: Gesture) {
+        self.offer_follows(gesture);
+        self.ghost_follows(gesture);
         let Some(out) = &self.carry.out else { return };
         let target = self.pilot.target();
         let there = out.crossed && target.as_ref() == Some(&out.node);
@@ -103,6 +105,7 @@ impl Hub {
 
     /// Ficou sem este nó.
     pub(in crate::hub) fn drop_carry_of(&mut self, node: &str) {
+        self.drop_offer_of(node);
         if self.carry.out.as_ref().is_some_and(|out| out.node == node) {
             self.end_carry(false);
         }

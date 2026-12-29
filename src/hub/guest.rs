@@ -34,7 +34,7 @@ impl Hub {
                 }
             }
             BLOCKED => self.node_blocked(node, &data),
-            CARRY if peer.node.controls_me() => self.carry_in(node, &data),
+            CARRY => self.carry_frame(node, &data),
             WINDOW_OPEN => self.show_window(node, &data),
             WINDOW_RESIZE => self.resize_window(node, &data),
             // Com a área de transferência desligada para este nó, ele também não a lê.

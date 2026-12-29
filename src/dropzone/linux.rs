@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
+use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 
 use serde::Deserialize;
@@ -48,6 +49,32 @@ enum Said {
     Drop(Vec<PathBuf>),
     Carry(Vec<PathBuf>),
     Unused(serde::de::IgnoredAny),
+    Caught(Vec<PathBuf>),
+    /// Já tem os caminhos: que se cancele o arrasto.
+    Escape(serde::de::IgnoredAny),
+}
+
+/// A extensão que respondeu sabe desenhar a referência e dizer onde foi largada.
+pub fn can_take() -> bool {
+    strip::can_ghost()
+}
+
+pub fn ghost(label: String, local: bool) -> impl Future<Output = Option<super::Spot>> + Send + 'static {
+    let spot = strip::ghost(&label, local);
+    async move {
+        match spot.await {
+            Ok(Some(spot)) => Some(crate::appwindow::linux::folder(spot).await),
+            _ => None,
+        }
+    }
+}
+
+pub fn land() {
+    strip::land();
+}
+
+pub fn unghost() {
+    strip::unghost();
 }
 
 pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
@@ -56,6 +83,7 @@ pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
     program.env("BINDNET_STRIP", &zone.text).env("BINDNET_STRIP_SIDE", zone.side.name());
     program.env("BINDNET_STRIP_ACCEPTS", if zone.accepts { "1" } else { "0" });
     program.env("BINDNET_STRIP_CARRIES", if zone.carries { "1" } else { "0" });
+    program.env("BINDNET_STRIP_TAKE", if zone.take { "1" } else { "0" });
     let child = program.spawn();
     if let Ok(child) = &child
         && let Some(pid) = child.id()
@@ -64,15 +92,30 @@ pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
     }
     async move {
         let ended = match child {
-            Ok(child) => tokio::time::timeout(LONGEST, child.wait_with_output()).await.ok().and_then(Result::ok),
+            Ok(child) => tokio::time::timeout(LONGEST, last_said(child)).await.ok().flatten(),
             Err(_) => None,
         };
         strip::close();
-        match ended.and_then(|out| serde_json::from_slice(&out.stdout).ok()) {
+        match ended {
             Some(Said::Drop(paths)) if !paths.is_empty() => Given::Drop(paths),
             Some(Said::Carry(paths)) if !paths.is_empty() => Given::Carry(paths),
+            Some(Said::Caught(paths)) if !paths.is_empty() => Given::Caught(paths),
             Some(Said::Unused(_)) => Given::Unused,
             _ => Given::Nothing,
         }
     }
+}
+
+/// O que a faixa disse por fim; a meio pode pedir o Escape que cancela o arrasto.
+async fn last_said(mut child: tokio::process::Child) -> Option<Said> {
+    let mut lines = BufReader::new(child.stdout.take()?).lines();
+    let mut last = None;
+    while let Ok(Some(line)) = lines.next_line().await {
+        match serde_json::from_str(&line) {
+            Ok(Said::Escape(_)) => cancel_drag(),
+            said => last = said.ok(),
+        }
+    }
+    let _ = child.wait().await;
+    last
 }

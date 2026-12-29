@@ -67,6 +67,10 @@ pub enum Event {
     },
     /// A faixa fechou sem que nenhum arrasto lá entrasse.
     StripUnused,
+    /// Apanhou-se o arrasto de cá, já cancelado.
+    Caught { node: String, paths: Vec<std::path::PathBuf> },
+    /// A referência de um nó foi largada (`None`: desistiu-se).
+    Landed { node: String, batch: u32, spot: Option<crate::dropzone::Spot> },
     /// Um arrasto de ficheiros daqui levado até à borda: vai continuar no nó desse lado.
     Carried {
         node: String,
@@ -177,6 +181,8 @@ impl Hub {
             Event::Window(moved) => self.window_moved(moved),
             Event::Thrown { node, paths } => self.throw_files(&node, paths),
             Event::StripUnused => self.strip_unused(),
+            Event::Caught { node, paths } => self.caught(node, paths),
+            Event::Landed { node, batch, spot } => self.ghost_landed(&node, batch, spot),
             Event::Carried { node, paths } => self.carry_out(node, paths),
             Event::DragReady { node, ready } => self.drag_ready(&node, ready),
         }

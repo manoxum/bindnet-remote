@@ -9,6 +9,8 @@ use crate::wire::frames::Side;
 #[cfg(all(windows, not(test)))]
 mod drop_target;
 #[cfg(all(windows, not(test)))]
+mod ghost;
+#[cfg(all(windows, not(test)))]
 mod inject;
 #[cfg(all(windows, not(test)))]
 mod screen;
@@ -16,6 +18,15 @@ mod screen;
 mod linux;
 #[cfg(all(windows, not(test)))]
 mod windows;
+
+#[cfg(all(windows, not(test)))]
+pub use ghost::{can_take, ghost, hooked, land, unghost};
+#[cfg(all(target_os = "linux", not(test)))]
+pub use linux::{can_take, ghost, land, unghost};
+#[cfg(any(test, not(any(windows, target_os = "linux"))))]
+pub use other::{can_take, ghost, land, unghost};
+/// Onde se largou a referência: a pasta por baixo do ponteiro, ou nenhuma (Transferências).
+pub type Spot = Option<PathBuf>;
 
 #[cfg(all(windows, not(test)))]
 pub use inject::{cancel_drag, released};
@@ -33,6 +44,8 @@ pub struct Zone {
     pub accepts: bool,
     /// O nó sabe continuar o arrasto: no extremo do ecrã, atravessa.
     pub carries: bool,
+    /// Só apanha os caminhos, cancela o arrasto de cá e fecha; nunca aceita o largar.
+    pub take: bool,
 }
 
 /// Quanto o ponteiro tem de ter estado para dentro antes de o extremo do ecrã contar: a faixa abre
@@ -61,76 +74,20 @@ pub enum Given {
     Drop(Vec<PathBuf>),
     /// Levados até ao extremo, com o botão premido.
     Carry(Vec<PathBuf>),
+    /// Apanhados, já com o arrasto de cá cancelado.
+    Caught(Vec<PathBuf>),
 }
 
+#[cfg(all(windows, test))]
+pub use other::hooked;
 #[cfg(test)]
-pub use other::{CANCELLED, CARRIED, DROPPED, RELEASED, SHOWN, UNUSED};
+pub use other::{CANCELLED, CARRIED, DROPPED, GHOSTS, RELEASED, SHOWN, SPOT, TAKES, UNUSED};
 /// Onde não há faixa (macOS) e nos ensaios, que não abrem janelas.
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
 pub use other::{aim, ask, can_carry, cancel_drag, carrying, dismiss, released, show};
 
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
-mod other {
-    #[cfg(test)]
-    use std::path::PathBuf;
-
-    use super::{Given, Zone};
-    use crate::wire::frames::Side;
-
-    #[cfg(test)]
-    thread_local! {
-        /// O que a pessoa larga na próxima faixa, e as faixas que se abriram.
-        pub static DROPPED: std::cell::RefCell<Vec<PathBuf>> = Default::default();
-        pub static SHOWN: std::cell::RefCell<Vec<Zone>> = Default::default();
-        /// A próxima leva o arrasto até ao extremo; e quantos arrastos se cancelaram cá.
-        pub static CARRIED: std::cell::Cell<bool> = Default::default();
-        pub static UNUSED: std::cell::Cell<bool> = Default::default();
-        pub static CANCELLED: std::cell::Cell<u32> = Default::default();
-        pub static RELEASED: std::cell::Cell<u32> = Default::default();
-    }
-
-    pub fn aim(_sides: impl IntoIterator<Item = Side>) {}
-
-    pub fn ask(_side: Side) {}
-
-    pub fn dismiss() {}
-
-    pub fn carrying(_on: bool) {}
-
-    pub fn released() {
-        #[cfg(test)]
-        RELEASED.set(RELEASED.get() + 1);
-    }
-
-    pub fn can_carry() -> bool {
-        true
-    }
-
-    pub fn cancel_drag() {
-        #[cfg(test)]
-        CANCELLED.set(CANCELLED.get() + 1);
-    }
-
-    pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
-        #[cfg(test)]
-        let given = {
-            let (accepts, carried) = (zone.accepts, zone.carries && CARRIED.get());
-            SHOWN.with_borrow_mut(|all| all.push(zone));
-            match accepts.then(|| DROPPED.take()).filter(|paths: &Vec<PathBuf>| !paths.is_empty()) {
-                Some(paths) if carried => Given::Carry(paths),
-                Some(paths) => Given::Drop(paths),
-                None if UNUSED.get() => Given::Unused,
-                None => Given::Nothing,
-            }
-        };
-        #[cfg(not(test))]
-        let given = {
-            let _ = zone;
-            Given::Nothing
-        };
-        std::future::ready(given)
-    }
-}
+mod other;
 
 #[cfg(test)]
 mod tests {

@@ -44,6 +44,8 @@ struct Inner {
     /// Os gestos dele valem aqui: pode oferecer sem se lhe pedir.
     drives: bool,
     asked: Option<Instant>,
+    /// O lote que se pediu ao largar a referência, quando, e se exige que o nó ainda mande aqui.
+    expected: Option<(u32, Instant, bool)>,
     /// Um de copiar e colar, um largado na borda e um que atravessou: nenhum deita fora o outro.
     batches: [Option<Batch>; 3],
 }
@@ -84,10 +86,18 @@ impl Inbound {
         self.inner.lock().unwrap().asked = Some(Instant::now());
     }
 
+    pub fn expect(&self, batch: u32, needs_drive: bool) {
+        self.inner.lock().unwrap().expected = Some((batch, Instant::now(), needs_drive));
+    }
+
+    pub fn holds(&self, batch: u32) -> bool {
+        self.inner.lock().unwrap().batch(batch).is_some()
+    }
+
     /// Deita fora o lote a meio.
     pub fn revoke(&self) {
         let mut inner = self.inner.lock().unwrap();
-        (inner.allowed, inner.asked) = (false, None);
+        (inner.allowed, inner.asked, inner.expected) = (false, None, None);
         for batch in std::mem::take(&mut inner.batches).into_iter().flatten() {
             store::remove(batch.root);
         }
@@ -103,7 +113,10 @@ impl Inbound {
         if entry == 0 {
             // Largar na borda é um gesto de quem controla este computador; um pedido nosso não o traz.
             let asked = !dropped && inner.asked.take().is_some_and(|at| at.elapsed() < ASKED);
-            if !(inner.drives || asked) || notice.size == 0 || notice.size > MAX_LIST {
+            let drives = inner.drives;
+            let wanted = |(id, at, drive): &mut (u32, Instant, bool)| *id == batch && at.elapsed() < ASKED * 3 && (drives || !*drive);
+            let ours = carried && inner.expected.take_if(wanted).is_some();
+            if !(inner.drives || asked || ours) || notice.size == 0 || notice.size > MAX_LIST {
                 return Err(REFUSED.into());
             }
             let slot = if carried { 2 } else { usize::from(dropped) };

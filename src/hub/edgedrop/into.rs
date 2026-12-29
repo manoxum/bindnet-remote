@@ -68,6 +68,9 @@ impl Hub {
     }
 
     pub(in crate::hub) fn carry_in(&mut self, node: &str, data: &[u8]) {
+        if !self.peers.get(node).is_some_and(|peer| peer.node.controls_me()) {
+            return;
+        }
         let Some((&start, batch)) = data.split_first().and_then(|(start, batch)| Some((start, u32::from_be_bytes(batch.try_into().ok()?)))) else { return };
         if start == 0 {
             self.carry.dead.add(batch);
@@ -100,6 +103,7 @@ impl Hub {
     /// O acordo mudou a meio: acaba já, dos dois lados.
     pub(super) fn recheck_carry(&mut self) {
         self.recheck_carry_out();
+        self.recheck_offer();
         if self.carry.into.as_ref().is_some_and(|into| !self.may_carry(&into.node)) {
             self.cancel_any_landing();
         }
@@ -107,6 +111,8 @@ impl Hub {
 
     pub(in crate::hub) fn carry_tick(&mut self) {
         self.carry_out_tick();
+        self.offer_tick();
+        self.land_tick();
         let late = |into: &&Into| into.pressed.is_none() && into.wanted.is_some_and(|since| since.elapsed() > LONGEST);
         if self.carry.into.as_ref().filter(late).is_some() {
             eprintln!("atravessar o arrasto: os ficheiros não chegaram a tempo; nada foi largado");

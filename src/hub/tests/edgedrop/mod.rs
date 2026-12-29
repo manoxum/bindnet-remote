@@ -5,6 +5,8 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 mod carry;
+mod ghost;
+mod guard;
 
 use super::*;
 use crate::appwindow::system::Moved;

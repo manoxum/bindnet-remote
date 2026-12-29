@@ -9,7 +9,7 @@ impl Hub {
     pub fn throw_files(&mut self, node: &str, paths: Vec<PathBuf>) {
         let fits = |peer: &&mut Peer| peer.takes_drops() && peer.node.clipboard_files;
         if let Some(peer) = self.peers.get_mut(node).filter(fits) {
-            outgoing::throw(peer, paths, None);
+            outgoing::throw(peer, paths, None, true);
         }
     }
 
@@ -18,7 +18,9 @@ impl Hub {
     pub(in crate::hub) fn carry_files(&mut self, node: &str, paths: Vec<PathBuf>, batch: u32) -> bool {
         let fits = |peer: &&mut Peer| peer.takes_carries() && peer.node.clipboard_files;
         let Some(peer) = self.peers.get_mut(node).filter(fits) else { return false };
-        outgoing::throw(peer, paths, Some(batch));
+        // Por referência não há arrasto que o mostre: confirma-se.
+        let confirm = peer.takes_ghost();
+        outgoing::throw(peer, paths, Some(batch), confirm);
         true
     }
 }

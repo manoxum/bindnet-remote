@@ -7,11 +7,12 @@ use std::time::Instant;
 
 use tokio::sync::oneshot;
 use windows_sys::Win32::Foundation::POINT;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
-use super::screen::{place, unused};
+use super::ghost::card;
+use super::screen::{button_down, place, primary_down, unused};
 use super::{Given, QUIET, Zone, drop_target};
 use crate::appwindow::system::Moved;
 use crate::wire::frames::Side;
@@ -64,19 +65,8 @@ pub fn holds(side: Side) -> bool {
     true
 }
 
-/// Só o botão principal leva um arrasto; com os botões trocados é o direito do aparelho.
-fn primary_down() -> bool {
-    // SAFETY: só perguntas.
-    unsafe { GetAsyncKeyState(if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON.into() } else { VK_LBUTTON.into() }) < 0 }
-}
-
 pub fn can_carry() -> bool {
     true
-}
-
-fn button_down() -> bool {
-    // SAFETY: só perguntas.
-    [VK_LBUTTON, VK_RBUTTON].into_iter().any(|key| unsafe { GetAsyncKeyState(key.into()) } < 0)
 }
 
 pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
@@ -91,26 +81,38 @@ pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
 
 fn run(zone: &Zone) -> Given {
     let text: Vec<u16> = OsString::from(&zone.text).encode_wide().chain(Some(0)).collect();
-    let area = place(zone.side);
-    let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+    // A apanhar cobre a borda toda, para estar debaixo do ponteiro, e não se vê; senão é um cartão.
+    let area = if zone.take { place(zone.side) } else { super::screen::beside(zone.side) };
+    let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
     // SAFETY: a janela é deste fio, que atende as mensagens até a fechar; os textos acabam em zero.
     unsafe {
         let (none, menu) = (std::ptr::null_mut(), std::ptr::null_mut());
         let (width, height) = (area.right - area.left, area.bottom - area.top);
-        let flags = WS_POPUP | WS_VISIBLE | WS_BORDER | CENTRED | NOTIFY;
+        let flags = WS_POPUP | WS_VISIBLE | CENTRED | NOTIFY;
         let strip = CreateWindowExW(style, w!("STATIC"), text.as_ptr(), flags, area.left, area.top, width, height, none, menu, none, std::ptr::null());
         if strip.is_null() {
             return Given::Nothing;
         }
+        let mut shade: u8 = if zone.take { 1 } else { 60 };
+        SetLayeredWindowAttributes(strip, 0, shade, LWA_ALPHA);
+        if !zone.take {
+            card::dress(strip);
+        }
         SetTimer(strip, 1, 50, None);
         let target = drop_target::register(strip, zone);
-        let (mut released, mut away, mut given) = (0, 0, Given::Nothing);
+        let (mut released, mut away, mut given, mut cancelled) = (0, 0, Given::Nothing, false);
         let mut message: MSG = std::mem::zeroed();
         while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
             if message.message == WM_TIMER {
                 let mut at = POINT { x: 0, y: 0 };
                 GetCursorPos(&mut at);
                 let inside = at.x >= area.left && at.x < area.right && at.y >= area.top && at.y < area.bottom;
+                if !zone.take {
+                    // Entra a desvanecer e realça-se com o ponteiro por cima.
+                    shade = shade.saturating_add(60);
+                    SetLayeredWindowAttributes(strip, 0, shade.min(245), LWA_ALPHA);
+                    InvalidateRect(strip, std::ptr::null(), 0);
+                }
                 released = if button_down() { 0 } else { released + 1 };
                 away = if inside { 0 } else { away + 1 };
                 if released >= RELEASED || away >= AWAY {
@@ -118,6 +120,17 @@ fn run(zone: &Zone) -> Given {
                 }
             }
             DispatchMessageW(&message);
+            if let Some(target) = target.as_ref().filter(|_| zone.take) {
+                if !cancelled && target.has_paths() {
+                    cancelled = true;
+                    super::inject::cancel_drag();
+                }
+                // Só com o arrasto fora daqui, ou seja, já cancelado.
+                if let Some(paths) = target.gone().filter(|_| cancelled) {
+                    given = Given::Caught(paths);
+                    break;
+                }
+            }
             if let Some(found) = target.as_ref().and_then(drop_target::Registered::take) {
                 given = found;
                 break;

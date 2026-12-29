@@ -13,6 +13,7 @@ use crate::wire::frames::Side;
 use view::View;
 
 mod events;
+mod folder;
 #[cfg(test)]
 mod isolated;
 mod link;
@@ -20,6 +21,9 @@ pub mod strip;
 mod target;
 mod view;
 
+// Nos ensaios a faixa é a fingir e ninguém pergunta pela pasta.
+#[cfg_attr(test, allow(unused_imports))]
+pub use folder::folder;
 pub use target::{Mark, Target};
 
 struct Shared {

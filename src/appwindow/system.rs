@@ -7,7 +7,7 @@
 //! botões, rodas e teclas só diz se o gesto se pode fazer. Destino pode ser qualquer sistema.
 #[cfg(all(target_os = "linux", not(test)))]
 pub use super::linux::{Mark, Target, picture, targets};
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 pub use super::windows::{Mark, Target, picture, targets};
 use crate::wire::frames::Side;
 
@@ -45,7 +45,7 @@ pub fn start() -> Option<tokio::sync::mpsc::UnboundedReceiver<Moved>> {
 }
 
 /// `None`: este sistema não é origem.
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 pub fn start() -> Option<tokio::sync::mpsc::UnboundedReceiver<Moved>> {
     Some(super::windows::start())
 }

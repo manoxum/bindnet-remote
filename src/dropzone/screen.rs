@@ -1,12 +1,19 @@
 //! O que a faixa do Windows sabe do ecrã e da última que abriu.
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
 use windows::Win32::Foundation::POINTL;
+use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
+use windows::Win32::System::Ole::{CF_HDROP, ReleaseStgMedium};
+use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows_sys::Win32::Foundation::{POINT, RECT};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    GetCursorPos, GetSystemMetrics, SM_SWAPBUTTON, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_LBUTTONUP, WM_RBUTTONUP,
 };
 
 use crate::wire::frames::Side;
@@ -50,4 +57,58 @@ pub fn place(side: Side) -> RECT {
         Side::Bottom => area.top = area.bottom - 72,
     }
     area
+}
+
+/// O cartão: junto à borda, com margem, à altura do ponteiro.
+pub fn beside(side: Side) -> RECT {
+    let band = place(side);
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: `at` é nosso.
+    unsafe { GetCursorPos(&mut at) };
+    let (width, height, margin) = (260, 130, 8);
+    let y = (at.y - height / 2).clamp(band.top, (band.bottom - height).max(band.top));
+    let x = (at.x - width / 2).clamp(band.left, (band.right - width).max(band.left));
+    let (left, top) = match side {
+        Side::Left => (band.left + margin, y),
+        Side::Right => (band.right - width - margin, y),
+        Side::Top => (x, band.top + margin),
+        Side::Bottom => (x, band.bottom - height - margin),
+    };
+    RECT { left, top, right: left + width, bottom: top + height }
+}
+
+/// Só o botão principal leva um arrasto; com os botões trocados é o direito do aparelho.
+pub fn primary_down() -> bool {
+    // SAFETY: só perguntas.
+    unsafe { GetAsyncKeyState(if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON.into() } else { VK_LBUTTON.into() }) < 0 }
+}
+
+/// A mensagem do gancho é o largar do botão principal (o gancho vê o botão físico).
+pub fn primary_up(message: u32) -> bool {
+    // SAFETY: só uma pergunta.
+    let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+    message == if swapped { WM_RBUTTONUP } else { WM_LBUTTONUP }
+}
+
+pub fn button_down() -> bool {
+    // SAFETY: só perguntas.
+    [VK_LBUTTON, VK_RBUTTON].into_iter().any(|key| unsafe { GetAsyncKeyState(key.into()) } < 0)
+}
+
+/// Os ficheiros que o arrasto traz.
+pub fn paths(data: &IDataObject) -> Vec<PathBuf> {
+    let format = FORMATETC { cfFormat: CF_HDROP.0, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };
+    let mut all = vec![];
+    // SAFETY: o meio é um HDROP (pedido assim), lê-se com os tamanhos ditos e liberta-se.
+    unsafe {
+        let Ok(mut medium) = data.GetData(&format) else { return all };
+        let drop = HDROP(medium.u.hGlobal.0);
+        for index in 0..DragQueryFileW(drop, u32::MAX, None) {
+            let mut name = vec![0u16; DragQueryFileW(drop, index, None) as usize + 1];
+            let length = DragQueryFileW(drop, index, Some(&mut name)) as usize;
+            all.push(PathBuf::from(OsString::from_wide(&name[..length])));
+        }
+        ReleaseStgMedium(&mut medium);
+    }
+    all
 }
