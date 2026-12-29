@@ -47,6 +47,7 @@ pub fn cancel_drag() {
 enum Said {
     Drop(Vec<PathBuf>),
     Carry(Vec<PathBuf>),
+    Unused(serde::de::IgnoredAny),
 }
 
 pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
@@ -70,6 +71,7 @@ pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
         match ended.and_then(|out| serde_json::from_slice(&out.stdout).ok()) {
             Some(Said::Drop(paths)) if !paths.is_empty() => Given::Drop(paths),
             Some(Said::Carry(paths)) if !paths.is_empty() => Given::Carry(paths),
+            Some(Said::Unused(_)) => Given::Unused,
             _ => Given::Nothing,
         }
     }

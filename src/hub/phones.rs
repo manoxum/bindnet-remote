@@ -3,8 +3,8 @@ use crate::phone::{Phone, lacks};
 use crate::wire::frames::{BLIND, MAY_CONTROL};
 
 impl Hub {
-    /// Liga cada celular emparelhado ao seu aparelho adb. Com um só de cada, não é preciso
-    /// escolher no painel.
+    /// Liga cada celular emparelhado ao seu aparelho adb. Com um só de cada, e do mesmo modelo, não
+    /// é preciso escolher no painel.
     pub fn attach_phones(&mut self) {
         let wanted = |peer: &super::Peer| {
             let media = peer.links.agreed();
@@ -16,7 +16,9 @@ impl Hub {
         for peer in self.peers.values_mut() {
             let chosen = match (wanted(peer), &peer.node.adb_serial) {
                 (false, _) => None,
-                (true, serial) if serial.is_empty() => self.devices.first().filter(|_| alone && self.devices.len() == 1),
+                (true, serial) if serial.is_empty() => {
+                    self.devices.first().filter(|device| alone && self.devices.len() == 1 && is_of(&peer.node.name, &device.model))
+                }
                 (true, serial) => self.devices.iter().find(|device| device.serial == *serial),
             };
             if peer.phone.as_ref().map(|phone| &phone.serial) == chosen.map(|device| &device.serial) {
@@ -36,6 +38,13 @@ impl Hub {
         // Sem o cabo, a janela aberta continua pelo app.
         changed.iter().for_each(|node| self.view_again(node));
     }
+}
+
+/// O nome do celular leva o modelo (ver o app): outro aparelho no cabo, um tablet por exemplo, não é ele.
+fn is_of(name: &str, model: &str) -> bool {
+    // O adb troca os hífenes do modelo por espaços: só contam letras e algarismos.
+    let plain = |text: &str| text.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    plain(name).contains(&plain(model))
 }
 
 impl super::Peer {
@@ -70,4 +79,14 @@ pub(super) fn again(request: &[u8]) -> Option<String> {
     let why = request["why"].as_str().filter(|why| why.starts_with("erro") || *why == "atraso")?;
     // Vai para o registo: uma linha só e curta.
     Some(why.chars().filter(|letter| !letter.is_control()).take(160).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn another_device_on_the_cable_is_not_the_paired_phone() {
+        assert!(super::is_of("TCL T774H", "T774H") && super::is_of("Xiaomi 2203129G", "2203129G"));
+        assert!(!super::is_of("TCL T774H", "L211-EEA"));
+        assert!(super::is_of("incar L211-EEA", "L211 EEA"));
+    }
 }

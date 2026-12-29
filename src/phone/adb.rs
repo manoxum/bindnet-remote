@@ -129,9 +129,7 @@ mod tests {
 }
 
 /// Abre o app no celular, à espera de ser monitor extra.
-/// Sem número de série, o adb escolhe o único aparelho que houver.
 pub async fn open_monitor(serial: String) {
     let start = ["shell", "am", "start", "-n", "com.bindnet.node/.MainActivity", "--ez", "monitor", "true"];
-    let mut adb = if serial.is_empty() { command(program()) } else { on(&serial, &[]) };
-    let _ = adb.args(start).status().await;
+    let _ = on(&serial, &start).status().await;
 }

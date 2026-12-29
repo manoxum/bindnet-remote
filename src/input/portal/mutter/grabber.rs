@@ -16,17 +16,22 @@ pub struct Grabber {
     /// Número da ativação em curso.
     active: Option<u32>,
     suspended: bool,
+    late: bool,
     armed: Vec<(u32, Target)>,
     jumps: Vec<Jump>,
 }
 
 impl Grabber {
     pub fn new(session: Proxy<'static>) -> Grabber {
-        Grabber { session, active: None, suspended: false, armed: vec![], jumps: vec![] }
+        Grabber { session, active: None, suspended: false, late: false, armed: vec![], jumps: vec![] }
     }
 
     /// Volta a pôr as barreiras; o Mutter só as aceita com a captura desligada.
     pub async fn arrange(&mut self, edges: &Borders, inputs: &UnboundedSender<Input>) -> Result<()> {
+        self.late = waits(self.active, edges);
+        if self.late {
+            return Ok(());
+        }
         self.disable().await;
         self.session.call::<_, _, ()>("ClearBarriers", &()).await?;
         self.armed.clear();
@@ -47,6 +52,11 @@ impl Grabber {
             }
         }
         self.enable(edges).await
+    }
+
+    /// Ficaram barreiras por pôr e o rato já voltou.
+    pub fn owes(&self) -> bool {
+        self.late && self.active.is_none()
     }
 
     async fn enable(&self, edges: &Borders) -> Result<()> {
@@ -112,6 +122,11 @@ impl Grabber {
     }
 }
 
+/// Desligar a captura com o rato fora trazia-o a meio; só ficar sem borda nenhuma o faz já.
+fn waits(active: Option<u32>, edges: &Borders) -> bool {
+    active.is_some() && !edges.is_empty()
+}
+
 /// O sistema já tinha acabado a captura entretanto: não há nada preso.
 fn released_already(problem: &str) -> bool {
     problem.contains("Capture not active")
@@ -122,7 +137,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_an_ended_capture_is_ignored_on_release() {
+    fn only_an_ended_capture_is_ignored_on_release_and_a_rearrange_waits() {
+        let edges = Borders::from(vec![crate::wire::frames::Side::Right]);
+        assert!(waits(Some(1), &edges) && !waits(None, &edges) && !waits(Some(1), &Borders::default()));
         assert!(released_already("org.freedesktop.DBus.Error.AccessDenied: Capture not active"));
         assert!(!released_already("org.freedesktop.DBus.Error.AccessDenied: Permission denied"));
         assert!(!released_already("org.freedesktop.DBus.Error.NoReply: timeout"));

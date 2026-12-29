@@ -3,15 +3,16 @@
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStrExt;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::time::Instant;
 
 use tokio::sync::oneshot;
-use windows_sys::Win32::Foundation::{POINT, RECT};
-use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
+use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
-use super::{Given, Zone, drop_target};
+use super::screen::{place, unused};
+use super::{Given, QUIET, Zone, drop_target};
 use crate::appwindow::system::Moved;
 use crate::wire::frames::Side;
 
@@ -47,7 +48,7 @@ pub fn dismiss() {
 
 /// Chamado pelo gancho do rato só quando se empurra uma borda: `true`, o rato não sai por ela.
 pub fn holds(side: Side) -> bool {
-    if CARRYING.load(Ordering::Relaxed) {
+    if CARRYING.load(Ordering::Relaxed) || unused().is_some_and(|at| at.elapsed() < QUIET) {
         return false;
     }
     let bit = 1 << side as u8;
@@ -88,26 +89,6 @@ pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
     async move { files.await.unwrap_or(Given::Nothing) }
 }
 
-/// A faixa junto à borda do monitor onde está o cursor.
-fn place(side: Side) -> RECT {
-    let empty = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-    let mut at = POINT { x: 0, y: 0 };
-    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, rcMonitor: empty, rcWork: empty, dwFlags: 0 };
-    // SAFETY: o que se escreve é nosso, com o tamanho dito.
-    unsafe {
-        GetCursorPos(&mut at);
-        GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mut info);
-    }
-    let mut area = info.rcWork;
-    match side {
-        Side::Left => area.right = area.left + 160,
-        Side::Right => area.left = area.right - 160,
-        Side::Top => area.bottom = area.top + 72,
-        Side::Bottom => area.top = area.bottom - 72,
-    }
-    area
-}
-
 fn run(zone: &Zone) -> Given {
     let text: Vec<u16> = OsString::from(&zone.text).encode_wide().chain(Some(0)).collect();
     let area = place(zone.side);
@@ -141,6 +122,10 @@ fn run(zone: &Zone) -> Given {
                 given = found;
                 break;
             }
+        }
+        if target.as_ref().is_some_and(|target| !target.entered()) {
+            given = Given::Unused;
+            *unused() = Some(Instant::now());
         }
         drop(target);
         DestroyWindow(strip);

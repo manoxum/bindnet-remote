@@ -9,7 +9,7 @@ mod carry;
 use super::*;
 use crate::appwindow::system::Moved;
 use crate::clipboard::files::PASTED_FILES;
-use crate::dropzone::{DROPPED, SHOWN};
+use crate::dropzone::{DROPPED, SHOWN, UNUSED};
 
 /// `a` controla `b`, que fica à direita e guarda em `dir`.
 pub(super) async fn ready(dir: &Path, files: bool) -> (Computer, Computer) {
@@ -86,5 +86,30 @@ async fn the_controlled_side_has_no_strip_towards_who_controls_it() {
     }
     settle().await;
     assert!(SHOWN.with_borrow(Vec::is_empty));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn the_strip_says_when_the_other_side_has_the_switch_off() {
+    let dir = tree("desligado-la");
+    let (a, mut b) = ready(&dir, true).await;
+    b.change(|node| node.clipboard_files = false);
+    settle().await;
+    held(&a);
+    settle().await;
+    assert!(SHOWN.with_borrow(|all| all.len() == 1 && !all[0].accepts && all[0].text.contains("tem «Copiar e colar ficheiros» desligado")));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_strip_nothing_entered_does_not_open_again_right_away() {
+    let dir = tree("vazia");
+    let (a, _b) = ready(&dir, true).await;
+    UNUSED.set(true);
+    held(&a);
+    settle().await;
+    held(&a);
+    settle().await;
+    assert_eq!(SHOWN.with_borrow(Vec::len), 1);
     let _ = std::fs::remove_dir_all(dir);
 }

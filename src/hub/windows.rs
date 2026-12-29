@@ -34,10 +34,10 @@ impl Hub {
         if !peer.unsent {
             peer.links.send(SHOW_MONITOR, vec![]);
         }
-        // Um celular ligado por cabo abre o app sozinho; sem adb, abre-o a pessoa. Com ele já
-        // ligado não se abre outra vez: recomeçar o ecrã perdia o pedido.
+        // Um celular por cabo abre o app sozinho (já ligado não: perdia o pedido). Sem saber qual é o
+        // aparelho dele não se abre nada: o adb abria-o no único que houvesse, mesmo sendo outro.
         let serial = peer.phone.as_ref().map(|phone| phone.serial.clone()).unwrap_or_else(|| peer.node.adb_serial.clone());
-        if peer.node.mobile && peer.unsent {
+        if peer.node.mobile && peer.unsent && !serial.is_empty() {
             tokio::spawn(adb::open_monitor(serial));
         }
     }

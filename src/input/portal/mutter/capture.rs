@@ -95,6 +95,9 @@ impl Live {
                     Some(Grab::Suspend(on)) => self.grabber.suspend(on, edges).await?,
                 },
             }
+            if self.grabber.owes() {
+                self.grabber.arrange(edges, inputs).await?;
+            }
         }
     }
 }

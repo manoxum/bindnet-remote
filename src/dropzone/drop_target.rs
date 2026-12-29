@@ -15,8 +15,8 @@ use windows::Win32::System::Ole::{
 use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows::core::{Ref, implement};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
 
+use super::screen::from_edge;
 use super::{Given, Zone, past};
 use crate::wire::frames::Side;
 
@@ -25,6 +25,7 @@ struct State {
     paths: Vec<PathBuf>,
     given: Option<Given>,
     armed: bool,
+    entered: bool,
 }
 
 type Effect = *mut DROPEFFECT;
@@ -45,6 +46,9 @@ pub struct Registered {
 impl Registered {
     pub fn take(&self) -> Option<Given> {
         self.state.borrow_mut().given.take()
+    }
+    pub fn entered(&self) -> bool {
+        self.state.borrow().entered
     }
 }
 impl Drop for Registered {
@@ -73,20 +77,6 @@ pub fn register(window: windows_sys::Win32::Foundation::HWND, zone: &Zone) -> Op
         }
     }
     Some(Registered { window, state, _target: target })
-}
-
-/// Píxeis até ao extremo do ecrã virtual do lado da faixa; a barra de tarefas não conta.
-fn from_edge(side: Side, area: [i32; 4], at: &POINTL) -> i32 {
-    // SAFETY: só perguntas.
-    let (left, top, width, height) = unsafe {
-        (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN))
-    };
-    match side {
-        Side::Left => at.x - area[0].max(left),
-        Side::Right => area[2].min(left + width) - 1 - at.x,
-        Side::Top => at.y - area[1].max(top),
-        Side::Bottom => area[3].min(top + height) - 1 - at.y,
-    }
 }
 
 fn paths(data: &IDataObject) -> Vec<PathBuf> {
@@ -125,6 +115,7 @@ impl Target_Impl {
 
 impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, data: Ref<'_, IDataObject>, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: Effect) -> windows::core::Result<()> {
+        self.state.borrow_mut().entered = true;
         self.state.borrow_mut().paths = data.as_ref().map(paths).unwrap_or_default();
         self.over(keys, at, effect);
         Ok(())

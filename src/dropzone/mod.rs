@@ -10,6 +10,8 @@ use crate::wire::frames::Side;
 mod drop_target;
 #[cfg(all(windows, not(test)))]
 mod inject;
+#[cfg(all(windows, not(test)))]
+mod screen;
 #[cfg(all(target_os = "linux", not(test)))]
 mod linux;
 #[cfg(all(windows, not(test)))]
@@ -45,10 +47,16 @@ pub fn past(armed: &mut bool, from_edge: i32) -> bool {
     *armed && from_edge <= 2
 }
 
+/// Depois de uma faixa em que nada entrou, o rato atravessa sem perguntar durante este tempo.
+pub const QUIET: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// O que se fez com os ficheiros na faixa.
 #[derive(Debug, PartialEq)]
 pub enum Given {
     Nothing,
+    /// Nenhum arrasto entrou nela: não era um arrasto de ficheiros, ou o sistema julga premido um
+    /// botão que já não está. Sem isto cada passagem voltava a abrir a faixa e trazia o rato.
+    Unused,
     /// Largados nela.
     Drop(Vec<PathBuf>),
     /// Levados até ao extremo, com o botão premido.
@@ -56,7 +64,7 @@ pub enum Given {
 }
 
 #[cfg(test)]
-pub use other::{CANCELLED, CARRIED, DROPPED, RELEASED, SHOWN};
+pub use other::{CANCELLED, CARRIED, DROPPED, RELEASED, SHOWN, UNUSED};
 /// Onde não há faixa (macOS) e nos ensaios, que não abrem janelas.
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
 pub use other::{aim, ask, can_carry, cancel_drag, carrying, dismiss, released, show};
@@ -76,6 +84,7 @@ mod other {
         pub static SHOWN: std::cell::RefCell<Vec<Zone>> = Default::default();
         /// A próxima leva o arrasto até ao extremo; e quantos arrastos se cancelaram cá.
         pub static CARRIED: std::cell::Cell<bool> = Default::default();
+        pub static UNUSED: std::cell::Cell<bool> = Default::default();
         pub static CANCELLED: std::cell::Cell<u32> = Default::default();
         pub static RELEASED: std::cell::Cell<u32> = Default::default();
     }
@@ -110,6 +119,7 @@ mod other {
             match accepts.then(|| DROPPED.take()).filter(|paths: &Vec<PathBuf>| !paths.is_empty()) {
                 Some(paths) if carried => Given::Carry(paths),
                 Some(paths) => Given::Drop(paths),
+                None if UNUSED.get() => Given::Unused,
                 None => Given::Nothing,
             }
         };

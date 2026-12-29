@@ -2,6 +2,8 @@
 //! Quem arrasta segue a regra das janelas (`Dragger`): o arrasto de um nó nunca vai para um terceiro.
 //! Levado até à borda, o arrasto continua no outro ecrã: `out` é o lado de quem o leva, `into` o de
 //! quem o recebe.
+use tokio::time::Instant;
+
 use super::{Event, Hub, Peer};
 use crate::appwindow::drag::Dragger;
 use crate::dropzone::{self, Given, Zone};
@@ -19,6 +21,8 @@ pub struct Carry {
     out: Option<out::Out>,
     into: Option<into::Into>,
     dead: into::Dead,
+    /// Quando fechou a última faixa em que nada entrou.
+    unused: Option<Instant>,
 }
 
 impl Peer {
@@ -42,6 +46,10 @@ impl Hub {
         sides
     }
 
+    pub(super) fn strip_unused(&mut self) {
+        self.carry.unused = Some(Instant::now());
+    }
+
     pub(super) fn aim_drops(&mut self) {
         self.recheck_carry();
         dropzone::aim(self.drop_sides().into_iter().map(|(side, _)| side));
@@ -60,6 +68,9 @@ impl Hub {
         if self.carry.out.is_some() {
             return self.carried_over();
         }
+        if self.carry.unused.is_some_and(|at| at.elapsed() < dropzone::QUIET) {
+            return dropzone::dismiss();
+        }
         let dragger = Dragger::of(false, &self.hands());
         let found = self.drop_sides().into_iter().find(|(at, node)| *at == side && dragger.allows(node));
         let Some((_, node)) = found else { return dropzone::dismiss() };
@@ -69,12 +80,16 @@ impl Hub {
             self.crossed(before, None);
         }
         let peer = &self.peers[&node];
-        let (name, accepts) = (&peer.node.name, peer.node.clipboard_files);
+        // O interruptor tem de estar ligado cá e lá; um nó antigo não diz como o tem.
+        let there = peer.greeting.as_ref().and_then(|greeting| greeting.takes_files) != Some(false);
+        let (name, accepts) = (&peer.node.name, peer.node.clipboard_files && there);
         let carries = accepts && peer.takes_carries() && dropzone::can_carry();
         let text = if carries {
             format!("Largar aqui para enviar para {name}. Para largar lá, recue um pouco e empurre até ao fim")
         } else if accepts {
             format!("Largar aqui para enviar para {name}")
+        } else if !there {
+            format!("Não dá para enviar: {name} tem «Copiar e colar ficheiros» desligado para este computador")
         } else {
             format!("Para enviar para {name}, ligue «Copiar e colar ficheiros» nos dois computadores")
         };
@@ -84,6 +99,7 @@ impl Hub {
             let _ = events.send(match given.await {
                 Given::Drop(paths) => Event::Thrown { node, paths },
                 Given::Carry(paths) => Event::Carried { node, paths },
+                Given::Unused => Event::StripUnused,
                 Given::Nothing => return,
             });
         });

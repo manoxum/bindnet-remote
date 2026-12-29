@@ -65,6 +65,8 @@ pub enum Event {
         node: String,
         paths: Vec<std::path::PathBuf>,
     },
+    /// A faixa fechou sem que nenhum arrasto lá entrasse.
+    StripUnused,
     /// Um arrasto de ficheiros daqui levado até à borda: vai continuar no nó desse lado.
     Carried {
         node: String,
@@ -174,6 +176,7 @@ impl Hub {
             Event::Clip { node, news } => self.clip_news(&node, news),
             Event::Window(moved) => self.window_moved(moved),
             Event::Thrown { node, paths } => self.throw_files(&node, paths),
+            Event::StripUnused => self.strip_unused(),
             Event::Carried { node, paths } => self.carry_out(node, paths),
             Event::DragReady { node, ready } => self.drag_ready(&node, ready),
         }

@@ -50,6 +50,10 @@ pub struct Greeting {
     /// Volta para casa quando lho pedem (SENT_HOME).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub yields: bool,
+    /// «Copiar e colar ficheiros» ligado para este nó: quem arrasta sabe antes de largar. Um
+    /// Bindnet antigo não o diz.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub takes_files: Option<bool>,
     #[serde(flatten)]
     pub can: Abilities,
 }

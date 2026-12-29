@@ -29,7 +29,13 @@ def run(app):
         waiting[0] = GLib.timeout_add(milliseconds, app.quit) if milliseconds else 0
 
     motion = Gtk.DropControllerMotion()
-    motion.connect('enter', lambda *_: quit_in(0))
+    entered = [False]
+
+    def enter(*_):
+        entered[0] = True
+        quit_in(0)
+
+    motion.connect('enter', enter)
     motion.connect('leave', lambda *_: quit_in(LEFT))
     window.add_controller(motion)
     if os.environ['BINDNET_STRIP_ACCEPTS'] == '1':
@@ -66,6 +72,8 @@ def run(app):
 
         target.connect('drop', dropped)
         window.add_controller(target)
+    # Nenhum arrasto chegou a entrar: o agente fica um tempo sem voltar a abrir a faixa.
+    app.connect('shutdown', lambda *_: entered[0] or print(json.dumps({'unused': []}), flush=True))
     quit_in(NEVER_ENTERED)
     GLib.timeout_add(LONGEST, app.quit)
     window.present()
