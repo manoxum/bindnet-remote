@@ -2,7 +2,9 @@
 # é preciso aqui: a saída são os executáveis, que o programa em Go leva dentro.
 # Uma glibc antiga serve para todas as distribuições mais recentes. Para macOS liga-se com o
 # zig e com as listas de `apple/`: não entra aqui nada do SDK da Apple.
-FROM rust:1-bookworm AS build
+# Versao fixa: com «rust:1» a imagem mudou sozinha para o 1.101 (2026-12-29) e o agente do
+# Windows passou a rebentar ao arrancar (0xC0000005). Só se sobe depois de ensaiado num Windows.
+FROM rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS build
 RUN apt-get update \
   && apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-aarch64-linux-gnu libc6-dev-arm64-cross python3-pip \
   && rm -rf /var/lib/apt/lists/* \
