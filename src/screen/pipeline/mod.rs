@@ -56,6 +56,7 @@ async fn encode(source: Source, request: ViewRequest, rate: u32, output: &Output
     let (width, height) = (width as u32 & !1, height as u32 & !1);
     let encoder = encoder(rate.min(width * 11), fps).await?;
     let [taken, convert, memory] = converter(&encoder).await;
+    let taken = asked(&source.element, taken);
     let line = format!(
         "{}{taken} ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! {convert} ! {memory},format=NV12,width={width},height={height},pixel-aspect-ratio=1/1 \
          ! {encoder} ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au ! gdppay ! fdsink fd=1",
@@ -82,6 +83,12 @@ async fn encode(source: Source, request: ViewRequest, rate: u32, output: &Output
             }
         }
     }
+}
+
+/// Uma origem que já acaba num formato não leva outro a seguir: o `gst-launch` recusa a linha.
+fn asked<'a>(source: &str, taken: &'a str) -> &'a str {
+    let ends_in_format = source.rsplit(" ! ").next().is_some_and(|last| last.starts_with("video/x-raw"));
+    if ends_in_format { "" } else { taken }
 }
 
 /// O tubo do sistema leva 64 KiB: num débito baixo eram várias imagens já velhas à espera.
@@ -113,4 +120,15 @@ pub fn launch(line: &str, keep: crate::input::Keep) -> Result<Child> {
     #[cfg(not(target_os = "linux"))]
     let _ = keep;
     gst.spawn().with_context(missing)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::asked;
+
+    #[test]
+    fn never_two_formats_in_a_row() {
+        assert_eq!(asked("pipewiresrc path=1 ! gldownload ! video/x-raw,format=NV12,width=2,height=2", " ! video/x-raw"), "");
+        assert_eq!(asked("pipewiresrc path=1 do-timestamp=true", " ! video/x-raw"), " ! video/x-raw");
+    }
 }
