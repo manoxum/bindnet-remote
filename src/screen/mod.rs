@@ -26,29 +26,29 @@ mod win;
 pub use cast::Casts;
 #[cfg(target_os = "linux")]
 pub use pipeline::launch;
+#[cfg(target_os = "linux")]
+#[allow(unused_imports)]
+pub(crate) use pipeline::share_source;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use stream::show;
-pub use stream::{show_phone, stream};
-#[cfg(test)]
-pub(crate) use {pace::Pace, quality::Quality};
 #[cfg(not(target_os = "macos"))]
 // Até o centro ligar a janela solta, só a usa quem está em `appwindow`.
 #[allow(unused_imports)]
 pub(crate) use stream::show;
-#[cfg(target_os = "linux")]
-#[allow(unused_imports)]
-pub(crate) use pipeline::share_source;
+pub use stream::{show_phone, stream};
 #[cfg(windows)]
 #[allow(unused_imports)]
 pub(crate) use win::share_source;
+#[cfg(test)]
+pub(crate) use {pace::Pace, quality::Quality};
 
 #[cfg(target_os = "macos")]
 use mac::share;
 #[cfg(not(any(target_os = "macos", windows)))]
 use pipeline::share;
+use recorder::record;
 #[cfg(windows)]
 use win::share;
-use recorder::record;
 
 /// Segundos entre imagens completas: a rede não perde nenhuma e, quando é preciso, recomeça-se
 /// por uma. Periódicas, cada uma é um soluço.
@@ -61,8 +61,15 @@ use tokio::sync::mpsc::UnboundedSender;
 /// O que sai de quem mostra.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Media {
-    Info { width: u32, height: u32 },
-    Video { key: bool, micros: u64, data: Arc<Vec<u8>> },
+    Info {
+        width: u32,
+        height: u32,
+    },
+    Video {
+        key: bool,
+        micros: u64,
+        data: Arc<Vec<u8>>,
+    },
     Problem(String),
     /// A forma da seta, quando é quem vê que a desenha.
     #[cfg_attr(not(windows), allow(dead_code))]

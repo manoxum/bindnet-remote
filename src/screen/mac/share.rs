@@ -10,10 +10,10 @@ use tokio::sync::mpsc::unbounded_channel;
 use super::super::{Media, Output, pace::Pace};
 use super::capture::{self, Taken};
 use super::encoder::Encoder;
-use crate::screen::size::fit;
 use super::turn::Turn;
 use crate::input::mac::{displays, permit};
 use crate::input::{Extension, Host};
+use crate::screen::size::fit;
 use crate::wire::messages::ViewRequest;
 
 /// Imagens que o sistema pode ter em mãos: menos do que três e ele começa a saltá-las. A outra é
