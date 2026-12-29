@@ -25,7 +25,7 @@ impl Hub {
         link.spoke_old(!new.reader.renews());
         let true = peer.links.add(link.clone()) else { return };
         link.through_hotspot(link.medium.kind == "network" && interfaces::hotspot(&link.path, &link.remote));
-        let greeting = greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready);
+        let greeting = greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready, self.session.locks.code(&peer.node.id));
         link.send(HELLO, encode(&greeting));
         let inbox = Arc::new(Arrivals {
             node: peer.node.id.clone(),
@@ -76,6 +76,7 @@ impl Hub {
 
     /// Ficou sem ligação ou sem acordo: nada pode ficar premido nem à vista.
     pub fn lose(&mut self, node: &str) {
+        self.session.locks.lost(node);
         let Some(peer) = self.peers.get_mut(node) else { return };
         if peer.by_adb().is_none() {
             self.pilot.forget(node);
@@ -101,7 +102,7 @@ impl Hub {
     /// Conta aos outros o que mudou neste computador.
     pub fn greet(&mut self) {
         for peer in self.peers.values_mut().filter(|peer| peer.greeting.is_some()) {
-            let hello = encode(&greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready));
+            let hello = encode(&greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready, self.session.locks.code(&peer.node.id)));
             if hello != peer.greeted {
                 peer.links.send(HELLO, hello.clone());
                 peer.greeted = hello;
@@ -119,6 +120,7 @@ impl Hub {
             peer.links.send(SHOW_MONITOR, vec![]);
         }
         self.bar_changed(node, before);
+        self.session_present(node);
         self.arrange();
         self.reopen(node);
     }
@@ -136,13 +138,15 @@ impl Hub {
     }
 }
 
-fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str, peer: &Peer, ready: bool) -> Greeting {
+fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str, peer: &Peer, ready: bool, gate: &str) -> Greeting {
     Greeting {
         name: name.into(),
         os: std::env::consts::OS.into(),
         width: size.0,
         height: size.1,
         accepts: peer.node.controls_me() && ready,
+        gate: gate.into(),
+        boot: super::session::BOOT.clone(),
         addresses: interfaces::addresses(),
         bluetooth: bluetooth.into(),
         screens: if monitors.len() > 1 { monitors.to_vec() } else { vec![] },

@@ -34,7 +34,8 @@ const LONGEST: usize = 256;
 impl Peer {
     /// Falta o PIN ou a senha do Bindnet, e há por onde os enviar.
     pub fn asks(&self) -> bool {
-        self.greeting.as_ref().is_some_and(|greeting| !greeting.gate.is_empty()) && self.node.is_mine_to_control() && self.links.of(Session::Control).is_some()
+        let reaches = self.node.is_mine_to_control() || !self.node.display.is_empty();
+        self.greeting.as_ref().is_some_and(|greeting| !greeting.gate.is_empty()) && reaches && self.links.of(Session::Control).is_some()
     }
 
     /// Falta o PIN do Bindnet: nem o cabo, que não passa pelo app, mostra ou mexe.
@@ -54,7 +55,11 @@ impl Peer {
     /// Fechado e sem o app do outro lado: ninguém pode conferir o PIN.
     pub(super) fn explain_bar(&self, kind: u8) {
         if let (VIEW, false, Some((_, window))) = (kind, self.asks(), &self.window) {
-            let error = "O ecrã do outro nó apagou-se. Abra lá o Bindnet para poder voltar a entrar.".into();
+            let error = if self.node.mobile {
+                "O ecrã do outro nó apagou-se. Abra lá o Bindnet para poder voltar a entrar.".into()
+            } else {
+                "O outro computador pede autorização: autorize lá esta sessão.".into()
+            };
             window.send(VIEW_INFO, &encode(&ViewInfo { error, ..ViewInfo::default() }));
         }
     }

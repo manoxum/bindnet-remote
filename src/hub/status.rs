@@ -40,7 +40,7 @@ impl Hub {
         let services: BTreeMap<_, _> = self.lanes.values().map(Lane::describe).collect();
         let node = |(id, peer): (&String, &Peer)| {
             let served = services.get(id).is_some_and(|links| !links.is_empty());
-            (id.clone(), status_of(peer, &self.room, target.as_ref() == Some(id), self.speaks_to(id), served))
+            (id.clone(), status_of(peer, &self.room, target.as_ref() == Some(id), self.speaks_to(id), served, self.session.locks.locked(id)))
         };
         let status = Status {
             host: self.name.clone(),
@@ -96,7 +96,7 @@ pub(super) fn describe(link: &Link, usage: &'static str) -> LinkStatus {
     }
 }
 
-fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bool) -> NodeStatus {
+fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bool, gated: bool) -> NodeStatus {
     let (control, bulk) = (peer.links.of(Session::Control), peer.links.bulk());
     let display = peer.links.of(Session::Display).filter(|_| peer.is_projecting());
     let mut links: Vec<LinkStatus> = usage::steady(peer.links.links())
@@ -138,6 +138,7 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
     NodeStatus {
         connected: peer.connected() || size.is_some(),
         awaiting_pin: peer.awaiting_pin,
+        gated,
         controlling: driving || peer.window.is_some(),
         controlled: peer.is_controlling_me(),
         projecting: peer.is_projecting(),

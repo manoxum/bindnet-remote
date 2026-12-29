@@ -32,6 +32,13 @@ pub enum Tell<'a> {
     Refused {
         node: &'a str,
     },
+    /// Um nó trancado enviou a prova do PIN ou da senha; `medium` diz se veio de perto.
+    Unlock {
+        node: &'a str,
+        entry: &'a str,
+        proof: &'a str,
+        medium: &'a str,
+    },
 }
 
 #[derive(Default, PartialEq, Serialize)]
@@ -74,6 +81,9 @@ pub struct NodeStatus {
     /// Há o que repor com ele, à espera do PIN ou da senha dele.
     #[serde(rename = "awaitingPin")]
     pub awaiting_pin: bool,
+    /// Trancado: tem de voltar a mostrar o PIN ou a senha daqui.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub gated: bool,
     pub controlling: bool,
     pub controlled: bool,
     /// Um dos dois está a ser monitor do outro neste momento.

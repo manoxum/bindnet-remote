@@ -1,0 +1,13 @@
+[
+  {"name": "sem falha", "resumeMinutes": 2, "reaskHours": 0, "gapSeconds": 0, "sameAsker": true, "restarted": false, "ageSeconds": 60, "resume": true},
+  {"name": "sem falha com nunca", "resumeMinutes": 0, "reaskHours": 0, "gapSeconds": 0, "sameAsker": true, "restarted": false, "ageSeconds": 60, "resume": true},
+  {"name": "nunca, um segundo", "resumeMinutes": 0, "reaskHours": 0, "gapSeconds": 1, "sameAsker": true, "restarted": false, "ageSeconds": 60, "resume": false},
+  {"name": "dois minutos certos", "resumeMinutes": 2, "reaskHours": 0, "gapSeconds": 120, "sameAsker": true, "restarted": false, "ageSeconds": 600, "resume": true},
+  {"name": "passou dos dois", "resumeMinutes": 2, "reaskHours": 0, "gapSeconds": 121, "sameAsker": true, "restarted": false, "ageSeconds": 600, "resume": false},
+  {"name": "quinze minutos", "resumeMinutes": 15, "reaskHours": 0, "gapSeconds": 900, "sameAsker": true, "restarted": false, "ageSeconds": 3600, "resume": true},
+  {"name": "outro arranque de quem pede", "resumeMinutes": 15, "reaskHours": 0, "gapSeconds": 5, "sameAsker": false, "restarted": false, "ageSeconds": 60, "resume": false},
+  {"name": "servicos pararam", "resumeMinutes": 15, "reaskHours": 0, "gapSeconds": 5, "sameAsker": true, "restarted": true, "ageSeconds": 60, "resume": false},
+  {"name": "antes das horas", "resumeMinutes": 2, "reaskHours": 8, "gapSeconds": 0, "sameAsker": true, "restarted": false, "ageSeconds": 28799, "resume": true},
+  {"name": "passaram as horas ligado", "resumeMinutes": 2, "reaskHours": 8, "gapSeconds": 0, "sameAsker": true, "restarted": false, "ageSeconds": 28800, "resume": false},
+  {"name": "relogio atrasado", "resumeMinutes": 2, "reaskHours": 0, "gapSeconds": 0, "sameAsker": true, "restarted": false, "ageSeconds": -5, "resume": false}
+]

@@ -15,6 +15,7 @@ mod phones;
 mod pilot;
 mod restore;
 mod screens;
+mod session;
 mod sound;
 mod start;
 mod status;
@@ -86,6 +87,7 @@ pub struct Hub {
     bluetooth: String,
     sound: sound::Sound,
     restore: restore::Memory,
+    session: session::Sessions,
     problems: Problems,
     told: Status,
     told_at: Instant,
@@ -113,6 +115,7 @@ struct Problems {
 impl Hub {
     /// Aplica a lista de acordos válidos; o que saiu dela acaba já.
     pub fn configure(&mut self, mut config: Config) {
+        let shut = self.gate_config(&mut config);
         self.name = config.name;
         self.cells = config.screens;
         self.sound.choose(config.sound);
@@ -162,6 +165,7 @@ impl Hub {
                 }
             }
         }
+        self.shut(&shut);
         for id in to_quiet {
             self.let_go(&id);
         }
@@ -211,6 +215,7 @@ impl Hub {
 
     pub fn tick(&mut self) {
         self.tend();
+        self.session_tick();
         self.check_window();
         self.greet();
         self.wish_host();

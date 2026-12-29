@@ -34,6 +34,9 @@ pub struct Greeting {
     /// O ecrã apagou: código a provar com o PIN ou a senha do Bindnet.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub gate: String,
+    /// O arranque do agente de quem se apresenta; um Bindnet antigo não o diz.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub boot: String,
     /// Um celular com o app à vista, que tem onde mostrar imagem; as versões antigas dizem-no só
     /// pela largura.
     #[serde(skip_serializing_if = "Option::is_none")]

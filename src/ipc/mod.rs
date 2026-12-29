@@ -3,12 +3,14 @@
 use std::path::PathBuf;
 
 mod card;
+mod session;
 mod tell;
 mod tunnel;
 
 use serde::Deserialize;
 
 pub use card::{CardNode, CardStatus, expired};
+pub use session::SessionRule;
 pub use tell::{Cable, DirectStatus, LinkStatus, NodeStatus, SessionUse, Status, Tell, tell};
 pub use tunnel::TunnelNode;
 
@@ -28,6 +30,11 @@ pub enum Ask {
     Cancel {
         id: String,
     },
+    /// O que o backend respondeu ao PIN ou à senha que um nó enviou.
+    Unlocked {
+        node: String,
+        result: u8,
+    },
     /// «Usar como monitor extra», pedido neste computador.
     Extend {
         node: String,
@@ -40,7 +47,7 @@ pub enum Ask {
     },
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Config {
     /// Nome deste computador para os outros.
     pub name: String,
@@ -131,6 +138,8 @@ pub struct Node {
     pub project: i64,
     /// Carimbo novo: o outro computador conferiu o PIN e pode repor-se.
     pub restore_approved: u64,
+    /// Quando tem de voltar a mostrar o PIN ou a senha daqui; ausente = nunca.
+    pub session: Option<SessionRule>,
     /// Lado deste ecrã onde o monitor extra deve ficar.
     pub monitor_side: String,
     /// Célula da grelha onde o monitor extra foi posto; (0, 0) = sem célula.

@@ -37,6 +37,7 @@ mod drop;
 mod monitor;
 mod phone;
 mod restore;
+mod session;
 mod stop;
 mod unlock;
 mod unseat;

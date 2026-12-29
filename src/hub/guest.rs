@@ -4,16 +4,16 @@ use crate::link::record_picture;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
-    AUDIO, BLOCKED, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, LEAVE, MOTION, POINTER, SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED,
-    VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
+    AUDIO, BLOCKED, BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL, SENT_HOME, SHOW_MONITOR,
+    SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
 };
-use crate::wire::frames::{BUTTON, KEY, SCROLL};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
 impl Hub {
     /// O que chega de outro nó. O acordo decide o que vale.
     pub fn frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
-        let Some(peer) = self.peers.get_mut(node) else { return };
+        let taken = self.session_takes(node, kind, &data);
+        let Some(peer) = self.peers.get_mut(node).filter(|_| !taken) else { return };
         match kind {
             HELLO => self.greeted(node, &data),
             LEAVE => self.let_go(node),
