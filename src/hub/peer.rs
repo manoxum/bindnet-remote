@@ -103,6 +103,8 @@ pub struct Peer {
     pub entered_by: Option<Side>,
     /// O visor aberto (ou a abrir) para ele é uma janela solta: sem barra.
     pub frameless: bool,
+    /// Carregou-se em «Parar»: a janela aberta dele fica só a ver.
+    pub stopped: bool,
     /// O que se lhe mostra é só uma janela daqui.
     pub windowed: bool,
     pub greeted: Vec<u8>,
@@ -152,6 +154,7 @@ impl Peer {
             clip,
             entered_by: None,
             frameless: false,
+            stopped: false,
             windowed: false,
             greeted: vec![],
             places,
@@ -174,7 +177,9 @@ impl Peer {
         }
         self.withdraw(&node);
         self.links.accept(node.rules());
+        let steering = self.node.enabled;
         self.node = node;
+        self.stop_switched(steering);
         self.clip.update(&self.node);
         self.find();
     }

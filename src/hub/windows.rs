@@ -3,6 +3,7 @@ use super::{Hub, peer::Task, phones::again};
 mod drop;
 mod state;
 pub(super) use state::window_asked;
+mod stop;
 mod withdraw;
 use crate::appwindow::protocol;
 use crate::phone::adb;
@@ -65,9 +66,7 @@ impl Hub {
                     return screen.send(VIEW_INFO, &encode(&ViewInfo { error, ..ViewInfo::default() }));
                 }
                 peer.links.watch(true);
-                if peer.frameless {
-                    screen.send(VIEW_INFO, protocol::FRAMELESS);
-                }
+                if peer.frameless { screen.send(VIEW_INFO, protocol::FRAMELESS) }
                 peer.window = Some((window, screen));
                 peer.usage.opened();
                 peer.tell_window();
@@ -97,7 +96,7 @@ impl Hub {
 
     fn window_frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
         // O pedido de imagem passa sempre: quem mostra é que decide.
-        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.window.is_some() && (kind == VIEW || peer.node.is_mine_to_control())) else { return };
+        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.window.is_some() && peer.takes(kind)) else { return };
         if kind == UNLOCK {
             return self.unlock(node, &data);
         }
