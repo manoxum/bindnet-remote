@@ -73,6 +73,9 @@ pub struct ViewRequest {
     pub height: u32,
     /// Em vez do ecrã principal, um monitor virtual novo com o tamanho de quem vê.
     pub extend: bool,
+    /// Quem vê desenha a sua própria seta: a imagem vai sem ela, e diz-se a forma em `cursor`.
+    /// Quem não souber fazê-lo ignora o campo e a seta continua na imagem.
+    pub pointer: bool,
 }
 
 impl ViewRequest {
@@ -92,6 +95,9 @@ pub struct ViewInfo {
     pub height: u32,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// A forma da seta de quem mostra, pelo nome que o CSS lhe dá; vem só se a imagem não a traz.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cursor: String,
     /// A janela deixou de ter razão de ser: a página fecha-a.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub close: bool,

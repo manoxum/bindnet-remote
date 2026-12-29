@@ -6,6 +6,7 @@ mod device;
 mod encoder;
 mod meter;
 mod mft;
+mod pointer;
 mod run;
 mod sample;
 

@@ -129,6 +129,7 @@ mod tests {
                 Media::Info { width, height } => size = (width, height),
                 Media::Video { .. } => break,
                 Media::Problem(problem) => panic!("{problem}"),
+                Media::Cursor(_) => {}
             }
         }
         eprintln!("primeira imagem em {} ms, {size:?}", started.elapsed().as_millis());

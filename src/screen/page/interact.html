@@ -19,7 +19,10 @@ $('bar').classList.add('open');
 canvas.addEventListener('pointerdown', () => $('bar').classList.remove('open'));
 
 function may(data) {
+  const before = refusal;
   refusal = new TextDecoder().decode(data.slice(1));
+  // Quem não pode controlar tem de ver a seta de lá, que só vem na imagem.
+  if (!before !== !refusal) { canvas.style.cursor = ''; ask(); }
   interact.setAttribute('aria-disabled', !!refusal); interact.title = refusal;
   if (refusal && inside) { document.exitPointerLock(); hint(refusal, 6000); }
 }
@@ -38,6 +41,8 @@ document.addEventListener('pointerlockchange', () => {
   const now = document.pointerLockElement === canvas;
   if (now === inside) return;
   inside = now;
+  // Com o rato preso não há seta deste lado: pede-se de novo, com ela na imagem.
+  canvas.style.cursor = ''; ask();
   if (inside) {
     before = controlling;
     if (!controlling) $('control').onclick();

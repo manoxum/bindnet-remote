@@ -64,6 +64,9 @@ pub enum Media {
     Info { width: u32, height: u32 },
     Video { key: bool, micros: u64, data: Arc<Vec<u8>> },
     Problem(String),
+    /// A forma da seta, quando é quem vê que a desenha.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Cursor(&'static str),
 }
 
 pub type Output = UnboundedSender<Media>;

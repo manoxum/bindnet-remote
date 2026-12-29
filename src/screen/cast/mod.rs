@@ -21,6 +21,7 @@ pub(super) struct Key {
     pub width: u32,
     pub fps: u32,
     pub rate: u32,
+    pub pointer: bool,
 }
 
 /// Uma captura nova, que escreve no canal até ser largada.
@@ -52,7 +53,7 @@ impl Casts {
     pub fn new(host: Arc<Host>) -> Arc<Casts> {
         let shown = host.clone();
         let source = move |key: Key, output: Output, pace: Arc<Pace>| {
-            let (host, request) = (shown.clone(), ViewRequest { width: key.width, fps: key.fps, ..ViewRequest::default() });
+            let (host, request) = (shown.clone(), ViewRequest { width: key.width, fps: key.fps, pointer: key.pointer, ..ViewRequest::default() });
             tokio::spawn(async move { share(host, request, key.rate, output, pace, None).await }).abort_handle()
         };
         Casts::with(host, Box::new(source))
@@ -71,7 +72,7 @@ impl Casts {
     /// Entrega o ecrã principal em `output` até ser largado; se a captura falhar, fecha-o.
     pub async fn watch(self: &Arc<Self>, request: ViewRequest, rate: u32, output: Output, pace: Arc<Pace>) {
         // Os mesmos limites da captura, para pedidos que dão no mesmo se encontrarem.
-        let key = Key { width: request.width.clamp(320, 3840), fps: request.fps.clamp(5, 60), rate };
+        let key = Key { width: request.width.clamp(320, 3840), fps: request.fps.clamp(5, 60), rate, pointer: request.pointer };
         let (over, ended) = oneshot::channel();
         let seat = self.join(key, output.clone(), pace, over);
         tokio::select! {

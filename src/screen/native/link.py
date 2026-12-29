@@ -53,7 +53,7 @@ class Link:
         self.frame(2, bytes([kind]) + data)
 
     def view(self, width, height, fps, why=None):
-        asked = {'width': width, 'height': height, 'fps': fps, 'audio': False, 'extend': False, 'why': why}
+        asked = {'width': width, 'height': height, 'fps': fps, 'audio': False, 'extend': False, 'pointer': True, 'why': why}
         self.send(VIEW, json.dumps(asked).encode())
 
     def exactly(self, size):

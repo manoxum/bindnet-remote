@@ -1,4 +1,4 @@
-//! A captura pelo Windows.Graphics.Capture, de um monitor ou de uma só janela, com a seta.
+//! A captura pelo Windows.Graphics.Capture, de um monitor ou de uma só janela, com ou sem a seta.
 use anyhow::{Context, Result};
 use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
@@ -23,7 +23,7 @@ pub struct Capture {
 
 impl Capture {
     /// `what` é `screen` (o monitor principal) ou `window:<identificador>`.
-    pub fn start(device: &ID3D11Device, what: &str) -> Result<Capture> {
+    pub fn start(device: &ID3D11Device, what: &str, cursor: bool) -> Result<Capture> {
         // SAFETY: objetos do sistema acabados de criar e identificadores que ele próprio valida.
         let (device, item) = unsafe {
             let inspectable = CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)?;
@@ -38,7 +38,7 @@ impl Capture {
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&device, DirectXPixelFormat::B8G8R8A8UIntNormalized, BUFFERS, size)?;
         let session = pool.CreateCaptureSession(&item)?;
         // O Windows 10 não deixa tirar o contorno amarelo; fica com ele.
-        let _ = session.SetIsCursorCaptureEnabled(true);
+        let _ = session.SetIsCursorCaptureEnabled(cursor);
         let _ = session.SetIsBorderRequired(false);
         session.StartCapture()?;
         Ok(Capture { device, pool, session, size: (size.Width as u32, size.Height as u32) })

@@ -8,6 +8,7 @@ pub(super) fn info(media: Media) -> Vec<u8> {
     encode(&match media {
         Media::Info { width, height } => ViewInfo { width, height, ..ViewInfo::default() },
         Media::Problem(error) => ViewInfo { error, ..ViewInfo::default() },
+        Media::Cursor(name) => ViewInfo { cursor: name.into(), ..ViewInfo::default() },
         _ => ViewInfo::default(),
     })
 }

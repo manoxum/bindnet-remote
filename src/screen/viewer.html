@@ -47,10 +47,12 @@ const i32 = n => [n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255];
 
 let audio = null, playAt = 0;
 let extend = false, fps = 60;
+// A seta é desenhada aqui enquanto se controla: mexe logo. Presa, ou só a ver, vem na imagem.
+const ownPointer = () => controlling && !inside && !watching && !refusal;
 const ask = why => {
   const width = Math.min(1920, Math.round(screen.width * devicePixelRatio));
   send(VIEW, new TextEncoder().encode(JSON.stringify({
-    width, height: Math.round(width * screen.height / screen.width), fps, audio: !!audio, extend, why })));
+    width, height: Math.round(width * screen.height / screen.width), fps, audio: !!audio, extend, pointer: ownPointer(), why })));
 };
 // Recomeçar a imagem para-a um segundo ou mais: pedidos seguidos esperam cada vez mais.
 let pause = 0, askedAt = -1e9, later = 0;
@@ -143,7 +145,7 @@ socket.onmessage = ({ data }) => {
   else if (kind === BLIND) { blind = !!view.getUint8(1); own(); drawMine(); }
   else if (kind === LOCKED) askFor(!!view.getUint8(1));
   else if (kind === UNLOCKED) unlocked(view.getUint8(1));
-  else if (kind === INFO) { const info = JSON.parse(new TextDecoder().decode(data.slice(1))); if (info.frameless) $('bar').style.display = 'none'; if (info.error) note(why = info.error); if (info.close) close(); }
+  else if (kind === INFO) { const info = JSON.parse(new TextDecoder().decode(data.slice(1))); if (info.frameless) $('bar').style.display = 'none'; if (info.error) note(why = info.error); if (info.cursor && ownPointer()) canvas.style.cursor = info.cursor; if (info.close) close(); }
 };
 
 // Controle
@@ -152,7 +154,7 @@ const held = new Set();
 function release() { if (held.size) { held.clear(); send(LEAVE); } }
 $('control').onclick = () => {
   controlling = !controlling; release();
-  $('control').setAttribute('aria-pressed', controlling); canvas.classList.toggle('look', !controlling); canvas.focus();
+  $('control').setAttribute('aria-pressed', controlling); canvas.classList.toggle('look', !controlling); canvas.style.cursor = ''; ask(); canvas.focus();
 };
 // Como monitor extra só se vê: o rato e o teclado são os do outro computador.
 $('extend').onclick = () => {

@@ -69,7 +69,10 @@ impl<Capture: Future<Output = ()>> Showing<Capture> {
     /// Envia o que a captura dá, até algo mudar.
     pub(super) async fn send(&mut self, links: &Set, link: &Option<Arc<Link>>) -> Option<End> {
         while let Some(media) = self.next().await {
-            self.pace.queued();
+            // A forma da seta não é uma imagem: não conta para o compasso.
+            if !matches!(media, Media::Cursor(_)) {
+                self.pace.queued();
+            }
             let Some(now) = self.pace.link() else { continue };
             if !link.as_ref().is_some_and(|link| Arc::ptr_eq(link, &now)) {
                 // Sem esta não se percebiam as seguintes, se a captura continuar pelo canal antigo.

@@ -5,7 +5,7 @@ use super::*;
 
 mod delay;
 
-const SEE: ViewRequest = ViewRequest { width: 1920, fps: 60, audio: false, height: 0, extend: false };
+const SEE: ViewRequest = ViewRequest { width: 1920, fps: 60, audio: false, height: 0, extend: false, pointer: false };
 
 /// Capturas de mentira: o teste escreve nelas e vê quais ainda estão abertas.
 #[derive(Clone, Default)]

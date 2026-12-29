@@ -13,6 +13,7 @@ use super::convert::Converter;
 use super::encoder::Encoder;
 use super::meter::Meter;
 use super::mft::Shape;
+use super::pointer::Pointer;
 use super::device;
 use crate::input::{Extension, Host, Source};
 use crate::screen::size::fit;
@@ -55,7 +56,7 @@ pub async fn share_source(source: Source, request: ViewRequest, rate: u32, outpu
 fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pace, rooms: &Receiver<()>, sent: &UnboundedSender<()>) -> Result<()> {
     let _runtime = device::Runtime::start()?;
     let (card, context) = device::create()?;
-    let mut capture = Capture::start(&card, what)?;
+    let mut capture = Capture::start(&card, what, !request.pointer)?;
     let fps = request.fps.clamp(5, 60);
     let size = fit(request.width, (capture.size().0.into(), capture.size().1.into()));
     let shape = Shape { size, fps, rate: rate.min(size.0 * 11) };
@@ -66,11 +67,15 @@ fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pa
     let by = if encoder.on_card() { "placa gráfica" } else { "processador" };
     eprintln!("ecra: {}x{} captado em {}x{}, {fps} img/s, até {} kbit/s, codificado: {by}", size.0, size.1, from.0, from.1, shape.rate);
     let mut meter = Meter::new();
+    let mut pointer = request.pointer.then(|| Pointer::new(output));
     let (start, gap) = (Instant::now(), Duration::from_secs(1) / fps);
     let mut last: Option<Instant> = None;
     while rooms.recv().is_ok() {
         loop {
             thread::sleep(last.map_or(Duration::ZERO, |at| gap.saturating_sub(at.elapsed())));
+            if let Some(pointer) = &mut pointer {
+                pointer.tell(output);
+            }
             let Some((frame, picture)) = capture.newest()? else {
                 if rooms.try_recv() == Err(TryRecvError::Disconnected) {
                     return Ok(());

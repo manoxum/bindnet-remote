@@ -73,6 +73,8 @@ class Viewer:
             info = json.loads(data)
             if info.get('close'):
                 self.window.close()
+            elif info.get('cursor'):
+                self.picture.set_cursor(Gdk.Cursor.new_from_name(info['cursor'], None))
             elif info.get('error'):
                 self.say(info['error'], 0)
             elif info.get('width') and info.get('height'):

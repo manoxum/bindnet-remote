@@ -48,7 +48,9 @@ pub(super) async fn run(casts: Arc<Casts>, key: Key, cast: Arc<Cast>) {
                     started |= matches!(media, Media::Video { .. });
                     cast.deliver(&media, None);
                     // Só depois de contar em cada um: senão a captura adiantava uma imagem.
-                    now.pace.queued();
+                    if !matches!(media, Media::Cursor(_)) {
+                        now.pace.queued();
+                    }
                     if matches!(media, Media::Info { .. }) {
                         info = Some(media);
                     }
