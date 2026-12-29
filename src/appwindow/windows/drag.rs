@@ -7,7 +7,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::watch::{INJECTED, MOVING, REMOTE, TARGETS, bit, button_down, tell};
 use super::{Moved, inject, window};
-use crate::appwindow::detect::{is_move, touching};
+use crate::appwindow::detect::{is_move, touching, whereabouts};
 use crate::appwindow::log::note;
 use crate::wire::frames::Side;
 
@@ -67,11 +67,11 @@ fn dropped(hwnd: HWND) {
     let Some(screen) = window::screen_at(at) else { return note("largada fora de todos os monitores") };
     let reached: Vec<Side> = touching(at, screen).collect();
     if reached.is_empty() {
-        return note("janela largada longe das bordas do ecrã");
+        return note(&format!("janela largada longe das bordas do ecrã ({})", whereabouts(at, screen)));
     }
-    let sides: Vec<Side> = reached.into_iter().filter(|side| TARGETS.load(Ordering::Relaxed) & bit(*side) != 0).collect();
+    let sides: Vec<Side> = reached.iter().copied().filter(|side| TARGETS.load(Ordering::Relaxed) & bit(*side) != 0).collect();
     if sides.is_empty() {
-        note("largada numa borda sem nó que possa mostrar a janela");
+        note(&format!("largada numa borda sem nó que possa mostrar a janela (largada em {reached:?}; {})", whereabouts(at, screen)));
     } else if window::out_of_reach(hwnd) {
         note("janela de administrador: não passa");
         window::warn_elevated();

@@ -39,6 +39,22 @@ impl Hub {
         free
     }
 
+    /// As bordas que recebem e, por nó ligado, o que o impede de receber; registado quando muda.
+    pub(super) fn report_targets(&mut self, sides: &[Side]) {
+        let beside = self.pilot.neighbours(&self.peers);
+        let mut line = format!("bordas que recebem janelas: {sides:?}");
+        for (id, peer) in self.peers.iter().filter(|(_, peer)| peer.connected()) {
+            let gate = self.gate(id);
+            let at: Vec<Side> = peer.entered_by.into_iter().chain(beside.iter().filter(|(_, node)| node == id).map(|(side, _)| *side)).collect();
+            let (name, controls, screen, shows) = (&peer.node.name, gate.controls_me, gate.screen, gate.shows_windows);
+            line += &format!("; {name}: na borda {at:?}, controla este {controls}, vê o ecrã {screen}, mostra janelas {shows}");
+        }
+        if line != self.window_share.aimed {
+            note(&line);
+            self.window_share.aimed = line;
+        }
+    }
+
     pub(super) fn warn_window(&mut self, text: &'static str) {
         self.window_share.notice = text;
         self.tell(false);

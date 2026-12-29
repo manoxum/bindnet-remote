@@ -44,11 +44,15 @@ impl Hub {
             VIEW_STOP => {
                 eprintln!("o nó deixou de pedir a imagem");
                 // Fechou o monitor que lhe dávamos: não se volta a abrir sozinho.
-                if peer.monitor {
+                let was = std::mem::take(&mut peer.monitor);
+                if was {
                     self.restore.note(node, |open| open.monitor = false);
                 }
                 (peer.showing, peer.windowed) = (None, false);
                 peer.links.watch(peer.window.is_some());
+                if was {
+                    self.drop_screen(node);
+                }
                 self.end_window(node);
                 self.arrange();
             }
@@ -75,6 +79,13 @@ impl Hub {
         }
     }
 
+    /// Quem via o monitor fechou-o: o ecrã virtual sai já, senão o rato entra nele em vez de
+    /// atravessar a borda. O clique que o deu continua a valer e um novo pedido volta a criá-lo.
+    fn drop_screen(&self, node: &str) {
+        let (host, node) = (self.host.clone(), node.to_string());
+        tokio::spawn(async move { host.drop_monitor(&node).await });
+    }
+
     /// Acabada a sessão de ecrã externo, o monitor dela sai. Perder a ligação não a acaba.
     pub fn keep_monitors(&self) {
         let nodes: Vec<String> = self
@@ -90,6 +101,14 @@ impl Hub {
     fn share_with(&mut self, node: &str, data: &[u8]) {
         let (Some(peer), Ok(request)) = (self.peers.get_mut(node), serde_json::from_slice(data)) else { return };
         let mut request: ViewRequest = request;
+        // Sair do monitor não precisa de acordo nenhum, mesmo que o pedido seguinte seja recusado.
+        if peer.monitor && !request.extend {
+            (peer.monitor, peer.showing) = (false, None);
+            self.restore.note(node, |open| open.monitor = false);
+            self.drop_screen(node);
+            self.arrange();
+        }
+        let Some(peer) = self.peers.get_mut(node) else { return };
         // Ver o ecrã principal exige o controle; o monitor extra vale pela sessão de ecrã
         // externo ou pelo clique daqui.
         let agreed = peer.node.controls_me() && peer.node.screen;

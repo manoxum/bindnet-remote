@@ -39,6 +39,10 @@ pub enum Ask {
     Extend {
         node: String,
     },
+    /// «Parar» no mesmo botão: o nó deixa de ser monitor deste computador.
+    Unextend {
+        node: String,
+    },
     /// Estado da janela no nó que serve de monitor: `maximize`, `fullscreen` ou `restore`.
     #[serde(rename_all = "camelCase")]
     WindowState {

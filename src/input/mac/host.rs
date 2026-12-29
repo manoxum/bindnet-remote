@@ -56,6 +56,7 @@ impl Host {
 
     pub async fn move_extension(&self, _: &str, _: crate::input::span::Wanted) {}
     pub async fn keep_monitors(&self, _: &[String]) {}
+    pub async fn drop_monitor(&self, _: &str) {}
 
     /// Conta quando a autorização chega ou é retirada: o macOS não avisa.
     pub async fn watch(self: Arc<Self>, problems: UnboundedSender<Input>) {

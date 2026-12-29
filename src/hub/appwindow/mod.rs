@@ -40,8 +40,8 @@ pub(super) struct State {
     shared: Option<Shared>,
     /// De quem é o arrasto em curso ou o último.
     dragger: Dragger,
-    /// As bordas ditas ao sistema, para registar só quando mudam.
-    aimed: Vec<Side>,
+    /// O último registo das bordas que recebem, para só repetir quando muda.
+    aimed: String,
     /// Porque é que a última janela não passou, para o painel o dizer.
     notice: &'static str,
 }
@@ -75,10 +75,7 @@ impl Hub {
                 sides.push(side);
             }
         }
-        if sides != self.window_share.aimed {
-            note(&format!("bordas que recebem janelas: {sides:?}"));
-            self.window_share.aimed.clone_from(&sides);
-        }
+        self.report_targets(&sides);
         system::targets(sides);
     }
 

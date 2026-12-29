@@ -42,6 +42,29 @@ impl Hub {
         }
     }
 
+    /// Desliga o monitor dado aqui; a borda volta a levar o rato. Só um novo «Estender» o repõe.
+    pub fn stop_monitor(&mut self, node: &str) {
+        if self.pending_monitor.as_deref() == Some(node) {
+            self.pending_monitor = None;
+        }
+        let Some(peer) = self.peers.get_mut(node) else { return };
+        (peer.offered, peer.unsent, peer.unseated.monitor) = (false, false, true);
+        if std::mem::take(&mut peer.monitor) {
+            peer.showing = None;
+            if peer.node.mobile {
+                peer.links.send(VIEW_STOP, br#"{"extend":true}"#.to_vec());
+            } else {
+                let gone = ViewInfo { error: "O monitor extra foi desligado no outro computador.".into(), close: true, ..ViewInfo::default() };
+                peer.links.send(VIEW_INFO, encode(&gone));
+            }
+        }
+        peer.links.watch(peer.window.is_some());
+        self.restore.note(node, |open| open.monitor = false);
+        self.keep_monitors();
+        self.arrange();
+        self.tell(false);
+    }
+
     /// Outro computador quer que este seja um monitor dele.
     pub fn show_monitor(&mut self, node: &str) {
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.window.is_none()) else { return };

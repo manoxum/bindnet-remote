@@ -87,7 +87,7 @@ function start(data) {
   if (decoder && decoder.state !== 'closed') decoder.close();
   codec = name;
   decoder = new VideoDecoder({
-    output(frame) { const now = performance.now(); if (!picture || now - drawing > 500) { drawing = now; requestAnimationFrame(draw); } picture?.close(); picture = frame; fed = 0; note(''); },
+    output(frame) { const now = performance.now(); if (!picture || now - drawing > 500) { drawing = now; requestAnimationFrame(draw); } picture?.close(); picture = frame; fed = 0; note(why = ''); },
     error(problem) { decoder = null; waiting = true; again('erro ' + problem.message); },
   });
   fed = 0; decoder.configure({ codec, optimizeForLatency: true });
@@ -145,7 +145,7 @@ socket.onmessage = ({ data }) => {
   else if (kind === BLIND) { blind = !!view.getUint8(1); own(); drawMine(); }
   else if (kind === LOCKED) askFor(!!view.getUint8(1));
   else if (kind === UNLOCKED) unlocked(view.getUint8(1));
-  else if (kind === INFO) { const info = JSON.parse(new TextDecoder().decode(data.slice(1))); if (info.frameless) $('bar').style.display = 'none'; if (info.error) note(why = info.error); if (info.cursor && ownPointer()) canvas.style.cursor = info.cursor; if (info.close) close(); }
+  else if (kind === INFO) { const info = JSON.parse(new TextDecoder().decode(data.slice(1))); if (info.frameless) $('bar').style.display = 'none'; if (info.error) { note(why = info.error); if (document.pointerLockElement) document.exitPointerLock(); } if (info.cursor && ownPointer()) canvas.style.cursor = info.cursor; if (info.close) close(); }
 };
 
 // Controle

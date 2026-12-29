@@ -7,7 +7,7 @@ mod window;
 
 pub use inject::Target;
 pub use mark::Mark;
-pub use watch::{keeps, remote_button, start, targets};
+pub use watch::{keeps, pressed, remote_button, start, targets};
 pub use window::picture;
 
 pub use super::system::Moved;

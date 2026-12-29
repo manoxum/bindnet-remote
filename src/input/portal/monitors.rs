@@ -56,6 +56,11 @@ impl Host {
         }
     }
 
+    /// Quem o via fechou-o. A paragem pedida ao sistema continua lembrada: reabrir não a desfaz.
+    pub async fn drop_monitor(&self, node: &str) {
+        self.monitors.lock().await.remove(node);
+    }
+
     /// Retira os monitores dos nós que já não têm sessão de ecrã externo.
     pub async fn keep_monitors(&self, nodes: &[String]) {
         self.monitors.lock().await.retain(|node, _| nodes.contains(node));

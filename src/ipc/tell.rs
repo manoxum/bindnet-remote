@@ -88,6 +88,8 @@ pub struct NodeStatus {
     pub controlled: bool,
     /// Um dos dois está a ser monitor do outro neste momento.
     pub projecting: bool,
+    /// Este computador está a usá-lo como monitor extra: o botão passa a «Parar».
+    pub extended: bool,
     /// O monitor extra nesse nó aceita «Maximizar», «Ecrã inteiro» e «Restaurar».
     pub window_state: bool,
     pub width: u32,

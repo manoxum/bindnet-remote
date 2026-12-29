@@ -57,6 +57,7 @@ impl Host {
     }
     pub async fn move_extension(&self, _: &str, _: crate::input::span::Wanted) {}
     pub async fn keep_monitors(&self, _: &[String]) {}
+    pub async fn drop_monitor(&self, _: &str) {}
 
     /// O ecrã principal.
     pub async fn screen(&self) -> Result<Source> {

@@ -142,6 +142,7 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
         controlling: driving || peer.window.is_some(),
         controlled: peer.is_controlling_me(),
         projecting: peer.is_projecting(),
+        extended: peer.monitor,
         window_state: peer.takes_window_state(),
         width: width as u32,
         height: height as u32,

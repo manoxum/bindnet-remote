@@ -104,6 +104,7 @@ fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
     let Some(state) = now.as_mut() else { return false };
     let high = (event.mouseData >> 16) as i16;
     if !state.active {
+        appwindow::pressed(message);
         if message != WM_MOUSEMOVE || state.suspended {
             return false;
         }

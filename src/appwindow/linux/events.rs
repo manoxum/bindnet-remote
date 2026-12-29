@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use super::view::View;
 use super::{Shared, current, lost, state, tell};
-use crate::appwindow::detect::touching;
+use crate::appwindow::detect::{touching, whereabouts};
 use crate::appwindow::log::note;
 use crate::appwindow::system::Moved;
 use crate::input::edge::Area;
@@ -52,11 +52,12 @@ fn end(id: u64, at: (f64, f64), screen: Area) {
     let Some((_, injected)) = moving.filter(|(moved, _)| *moved == id) else { return note("fim de um arrasto cujo início não contou") };
     let reached: Vec<Side> = touching(at, screen).collect();
     if reached.is_empty() {
-        return note("janela largada longe das bordas do ecrã");
+        return note(&format!("janela largada longe das bordas do ecrã ({})", whereabouts(at, screen)));
     }
-    let sides: Vec<Side> = reached.into_iter().filter(|side| state().targets.contains(side)).collect();
+    let targets = state().targets.clone();
+    let sides: Vec<Side> = reached.iter().copied().filter(|side| targets.contains(side)).collect();
     if sides.is_empty() {
-        note("largada numa borda sem nó que possa mostrar a janela");
+        note(&format!("largada numa borda sem nó que possa mostrar a janela (largada em {reached:?}; recebem {targets:?}; {})", whereabouts(at, screen)));
     } else if !window_capture_allowed() {
         note("sem a autorização direta do GNOME não se capta a janela");
     } else {

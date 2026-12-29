@@ -29,6 +29,11 @@ pub fn touching((x, y): (f64, f64), screen: Area) -> impl Iterator<Item = Side> 
     near.into_iter().filter(|(_, away)| *away <= REACH).map(|(side, _)| side)
 }
 
+/// Para o registo: onde estava o cursor, e em que ecrã, quando a janela foi largada.
+pub fn whereabouts((x, y): (f64, f64), screen: Area) -> String {
+    format!("cursor {x:.0},{y:.0}; ecrã {:.0}x{:.0} em {:.0},{:.0}", screen.width, screen.height, screen.x, screen.y)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

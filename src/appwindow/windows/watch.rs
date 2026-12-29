@@ -59,13 +59,17 @@ pub fn keeps(side: Side) -> bool {
     if moving == 0 || INJECTED.load(Ordering::Relaxed) || TARGETS.load(Ordering::Relaxed) & bit(side) == 0 {
         return false;
     }
-    // O fim do arrasto pode nunca chegar (programa que rebenta): sem janela ou botão, já acabou.
+    // Sem botão já não há arrasto para a borda, mas não se apaga: o aviso do fim chega depois de o
+    // botão subir, e sem a janela guardada a largada perdia-se sem registo (ver `pressed`).
     // SAFETY: só perguntas.
-    let dragging = button_down() && unsafe { IsWindow(moving as HWND) } != 0;
-    if !dragging {
+    button_down() && unsafe { IsWindow(moving as HWND) } != 0
+}
+
+/// Um botão premido pela pessoa: um arrasto cujo fim nunca chegou (programa que rebenta) já acabou.
+pub fn pressed(message: u32) {
+    if matches!(message, WM_LBUTTONDOWN | WM_RBUTTONDOWN) {
         MOVING.store(0, Ordering::Relaxed);
     }
-    dragging
 }
 
 /// Um botão injetado pelo agente, a pedido de outro nó: um arrasto assim não solta janelas.

@@ -69,7 +69,7 @@ impl Hub {
 
     pub fn closed(&mut self, node: &str) {
         if self.peers.get(node).is_some_and(|peer| peer.links.links().is_empty()) {
-            self.lose(node);
+            self.drop_out(node);
         }
         self.arrange();
     }
@@ -121,6 +121,7 @@ impl Hub {
         }
         self.bar_changed(node, before);
         self.session_present(node);
+        self.resume(node);
         self.arrange();
         self.reopen(node);
     }
