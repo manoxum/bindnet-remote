@@ -77,6 +77,8 @@ impl Hub {
     /// Ficou sem ligação ou sem acordo: nada pode ficar premido nem à vista.
     pub fn lose(&mut self, node: &str) {
         self.session.locks.lost(node);
+        self.drop_carry_of(node);
+        self.cancel_landing(node, true);
         let Some(peer) = self.peers.get_mut(node) else { return };
         if peer.by_adb().is_none() {
             self.pilot.forget(node);

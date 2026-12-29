@@ -1,4 +1,4 @@
-//! A origem do arrasto: uma janela mínima nossa debaixo do cursor recebe o clique injetado, e é
+//! A origem do arrasto: uma janela nossa debaixo do cursor recebe o clique injetado, e é
 //! desse clique que sai o `DoDragDrop` com os ficheiros (`CF_HDROP`, pelo objeto do próprio Shell).
 //! Só cópia: os originais nunca se movem. Corre num fio com o OLE já ligado (`OleInitialize`).
 use std::os::windows::ffi::OsStrExt;
@@ -17,7 +17,6 @@ use windows_sys::w;
 
 use super::pointer::{self, Held};
 
-/// O controlo de texto que apanha o rato (sem isto o clique atravessa-o).
 const NOTIFY: u32 = 0x100;
 const STEPS: i32 = 30;
 
@@ -42,7 +41,7 @@ fn data_of(files: &[PathBuf]) -> windows::core::Result<IDataObject> {
     data
 }
 
-/// Espera pelo clique na nossa janela, no máximo 3 s.
+/// O clique na nossa janela, no máximo 3 s.
 fn clicked(window: HWND) -> bool {
     // SAFETY: a janela é deste fio, que aqui atende as mensagens dele.
     unsafe {
@@ -88,20 +87,38 @@ fn carry(from: (i32, i32), to: (i32, i32)) -> std::thread::JoinHandle<()> {
 pub fn drag(files: &[PathBuf], from: (i32, i32), to: (i32, i32), step: &mut dyn FnMut(&str)) -> Result<bool, String> {
     let data = data_of(files).map_err(|problem| format!("o Shell não deu os dados dos ficheiros: {problem}"))?;
     step("dados do arrasto (CF_HDROP) prontos");
-    // SAFETY: a janela é deste fio e destrói-se aqui; os textos acabam em zero.
-    let window = unsafe {
-        let (none, menu, extra) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
-        let style = WS_POPUP | WS_VISIBLE | WS_BORDER | NOTIFY;
-        let above = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
-        CreateWindowExW(above, w!("STATIC"), w!("Bindnet"), style, from.0 - 40, from.1 - 40, 80, 80, none, menu, extra, std::ptr::null())
-    };
-    if window.is_null() {
-        return Err("a janela própria não se criou".into());
-    }
+    let window = own_window(from)?;
     let dropped = from_window(window, &data, from, to, step);
     // SAFETY: criada acima.
     unsafe { DestroyWindow(window) };
     dropped
+}
+
+/// A janela em `at`, pronta para o botão injetado; o arrasto acaba quando quem controla o largar.
+pub fn offer(files: &[PathBuf], at: (i32, i32), ready: tokio::sync::oneshot::Sender<bool>) -> Result<(), String> {
+    let data = data_of(files).map_err(|problem| format!("o Shell não deu os dados dos ficheiros: {problem}"))?;
+    let window = own_window(at)?;
+    // SAFETY: só uma pergunta.
+    let ours = unsafe { WindowFromPoint(windows_sys::Win32::Foundation::POINT { x: at.0, y: at.1 }) } == window;
+    super::live::publish(window as usize);
+    let _ = ready.send(ours);
+    // SAFETY: janela e objeto vivos até ao fim da chamada; só se permite copiar.
+    let run = || unsafe { SHDoDragDrop(Some(ShellWindow(window)), &data, None::<&IDropSource>, DROPEFFECT_COPY) };
+    let ended = (ours && clicked(window)).then(run).ok_or("o clique injetado não chegou à janela própria".to_string());
+    // SAFETY: criada acima.
+    unsafe { DestroyWindow(window) };
+    ended?.map(|_| ()).map_err(|problem| problem.to_string())
+}
+
+fn own_window(at: (i32, i32)) -> Result<HWND, String> {
+    // SAFETY: a janela é deste fio e destrói-se por quem a pediu; os textos acabam em zero.
+    let window = unsafe {
+        let (none, menu, extra) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let style = WS_POPUP | WS_VISIBLE | WS_BORDER | NOTIFY;
+        let above = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+        CreateWindowExW(above, w!("STATIC"), w!("Bindnet"), style, at.0 - 40, at.1 - 40, 80, 80, none, menu, extra, std::ptr::null())
+    };
+    if window.is_null() { Err("a janela própria não se criou".into()) } else { Ok(window) }
 }
 
 fn from_window(window: HWND, data: &IDataObject, from: (i32, i32), to: (i32, i32), step: &mut dyn FnMut(&str)) -> Result<bool, String> {

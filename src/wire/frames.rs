@@ -53,6 +53,9 @@ pub const WINDOW_OPEN: u8 = 70;
 pub const WINDOW_RESIZE: u8 = 71;
 /// Há (1) ou deixou de haver (0) em foco uma janela que recusa os gestos. Só a quem disse `hears_blocked`.
 pub const BLOCKED: u8 = 72;
+/// Um arrasto de ficheiros atravessou com o botão premido (`1`) ou foi cancelado (`0`), seguido do
+/// número do lote (4 bytes). Só a quem disse `carries`.
+pub const CARRY: u8 = 73;
 
 /// Quem está cá, em JSON, e onde está o cursor de cada um (ver crowd.rs). Só para quem os anuncia.
 pub const CROWD: u8 = 120;

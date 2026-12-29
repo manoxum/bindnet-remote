@@ -6,6 +6,7 @@ mod arbiter;
 mod bench;
 mod colors;
 mod owner;
+mod stuck;
 mod tell;
 #[cfg(test)]
 mod tests;
@@ -45,13 +46,14 @@ pub(super) struct Room {
     cursors: Vec<u8>,
     cursors_at: Instant,
     pub moved: bool,
+    stuck: stuck::Stuck,
 }
 
 impl Room {
     pub fn new(shared: watch::Sender<Watching>) -> Room {
         let (arbiter, colors, now) = (Arbiter::default(), Colors::default(), Instant::now());
         let (told, warned) = (BTreeMap::new(), BTreeMap::new());
-        Room { arbiter, colors, max: 0, shared, told, warned, tried: now, cursors: vec![], cursors_at: now, moved: false }
+        Room { arbiter, colors, max: 0, shared, told, warned, tried: now, cursors: vec![], cursors_at: now, moved: false, stuck: Default::default() }
     }
 
     /// Quando é preciso voltar aqui sem que aconteça mais nada.

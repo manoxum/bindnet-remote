@@ -39,7 +39,7 @@ impl Inbound {
 
     fn settle(&self, inner: &mut Inner, id: u32) {
         if let Some(batch) = inner.slot(id).and_then(|slot| slot.take_if(|batch| batch.missing.is_empty())) {
-            let whole = Whole { batch: batch.id, dropped: batch.dropped, root: batch.root, entries: batch.entries };
+            let whole = Whole { batch: batch.id, dropped: batch.dropped, carried: batch.carried, root: batch.root, entries: batch.entries };
             self.tell(News::Arrived(whole));
         }
     }

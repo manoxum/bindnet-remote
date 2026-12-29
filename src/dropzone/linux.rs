@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use tokio::process::Command;
 
-use super::Zone;
+use serde::Deserialize;
+
+use super::{Given, Zone};
 use crate::appwindow::linux::strip;
 use crate::wire::frames::Side;
 
@@ -26,11 +28,33 @@ pub fn ask(side: Side) {
 
 pub fn dismiss() {}
 
-pub fn show(zone: Zone) -> impl Future<Output = Vec<PathBuf>> + Send + 'static {
+/// Aqui a faixa só se abre quando o centro pede: não há nada a marcar.
+pub fn carrying(_on: bool) {}
+
+pub fn released() {}
+
+pub fn can_carry() -> bool {
+    strip::can_carry()
+}
+
+/// Um Escape da própria extensão: o compositor cancela o arrasto que o programa tinha começado.
+pub fn cancel_drag() {
+    strip::escape();
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Said {
+    Drop(Vec<PathBuf>),
+    Carry(Vec<PathBuf>),
+}
+
+pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
     let mut program = Command::new(PYTHON);
     program.args(["-I", "-c", SCRIPT]).stdin(Stdio::null()).stdout(Stdio::piped()).kill_on_drop(true);
     program.env("BINDNET_STRIP", &zone.text).env("BINDNET_STRIP_SIDE", zone.side.name());
     program.env("BINDNET_STRIP_ACCEPTS", if zone.accepts { "1" } else { "0" });
+    program.env("BINDNET_STRIP_CARRIES", if zone.carries { "1" } else { "0" });
     let child = program.spawn();
     if let Ok(child) = &child
         && let Some(pid) = child.id()
@@ -43,6 +67,10 @@ pub fn show(zone: Zone) -> impl Future<Output = Vec<PathBuf>> + Send + 'static {
             Err(_) => None,
         };
         strip::close();
-        ended.and_then(|out| serde_json::from_slice(&out.stdout).ok()).unwrap_or_default()
+        match ended.and_then(|out| serde_json::from_slice(&out.stdout).ok()) {
+            Some(Said::Drop(paths)) if !paths.is_empty() => Given::Drop(paths),
+            Some(Said::Carry(paths)) if !paths.is_empty() => Given::Carry(paths),
+            _ => Given::Nothing,
+        }
     }
 }

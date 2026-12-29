@@ -23,6 +23,9 @@ pub struct Abilities {
     /// Guarda nas Transferências um lote largado na borda (`Clip::dropped`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub drops: bool,
+    /// Continua aqui um arrasto de ficheiros que atravessou a borda (CARRY, `Clip::carried`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub carries: bool,
     /// Sabe mostrar uma janela solta de outro nó (WINDOW_OPEN).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub windows: bool,
@@ -48,6 +51,7 @@ impl Abilities {
         resumes: true,
         copies_files: cfg!(any(target_os = "linux", windows)),
         drops: cfg!(any(target_os = "linux", windows)),
+        carries: cfg!(any(target_os = "linux", windows)),
         windows: true,
         window_source: crate::appwindow::system::SOURCE,
         window_resizes: crate::appwindow::system::SOURCE,

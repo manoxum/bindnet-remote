@@ -30,6 +30,7 @@ struct Batch {
     id: u32,
     /// Largado na borda (ver `Clip::dropped`).
     dropped: bool,
+    carried: bool,
     root: PathBuf,
     entries: Vec<Entry>,
     /// Os ficheiros que faltam, pelo número na lista a começar em 1.
@@ -43,8 +44,8 @@ struct Inner {
     /// Os gestos dele valem aqui: pode oferecer sem se lhe pedir.
     drives: bool,
     asked: Option<Instant>,
-    /// Um lote de copiar e colar e um largado na borda: nenhum deita fora o outro.
-    batches: [Option<Batch>; 2],
+    /// Um de copiar e colar, um largado na borda e um que atravessou: nenhum deita fora o outro.
+    batches: [Option<Batch>; 3],
 }
 
 impl Inner {
@@ -94,7 +95,7 @@ impl Inbound {
 
     /// A recusa que o outro nó vê, ou onde guardar.
     pub fn open(self: &Arc<Self>, notice: &FileNotice) -> Result<Box<dyn Target>, String> {
-        let Some(Clip { batch, entry, dropped }) = notice.clip else { return Err(REFUSED.into()) };
+        let Some(Clip { batch, entry, dropped, carried }) = notice.clip else { return Err(REFUSED.into()) };
         let mut inner = self.inner.lock().unwrap();
         if !inner.allowed {
             return Err(REFUSED.into());
@@ -105,11 +106,12 @@ impl Inbound {
             if !(inner.drives || asked) || notice.size == 0 || notice.size > MAX_LIST {
                 return Err(REFUSED.into());
             }
-            if let Some(old) = inner.batches[usize::from(dropped)].take() {
+            let slot = if carried { 2 } else { usize::from(dropped) };
+            if let Some(old) = inner.batches[slot].take() {
                 store::remove(old.root);
             }
             let root = store::batch(&self.dir.lock().unwrap(), &self.node, dropped).map_err(|_| REFUSED)?;
-            inner.batches[usize::from(dropped)] = Some(Batch { id: batch, dropped, root, entries: vec![], missing: HashSet::new() });
+            inner.batches[slot] = Some(Batch { id: batch, dropped, carried, root, entries: vec![], missing: HashSet::new() });
             return Ok(targets::list(self.clone(), batch, notice.size));
         }
         let now = inner.batch(batch).filter(|now| now.missing.contains(&entry)).ok_or(REFUSED)?;

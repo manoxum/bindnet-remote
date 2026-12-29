@@ -2,7 +2,7 @@
 //! (`gesture`): o que muda é só que o sistema os prende à janela, ou se deitam fora.
 use tokio::time::Instant;
 
-use crate::appwindow::origin::Route;
+use crate::appwindow::origin::{Route, is_release};
 use crate::hub::Hub;
 use crate::wire::frames::POINTER;
 
@@ -36,7 +36,8 @@ impl Hub {
                 self.room.unplace(node);
                 let act = shared.target.take(gesture);
                 if kind != POINTER {
-                    if act.is_some() {
+                    // Largar segue sempre, também se a janela já não se souber onde está.
+                    if act.is_some() || is_release(kind, data) {
                         self.gesture(node, kind, data);
                     }
                     return true;

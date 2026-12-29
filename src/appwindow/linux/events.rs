@@ -30,6 +30,13 @@ enum Heard {
     Held {
         side: String,
         held: bool,
+        #[serde(default)]
+        carries: bool,
+    },
+    /// Resposta a `over`.
+    Over {
+        pid: u32,
+        over: bool,
     },
 }
 
@@ -39,7 +46,11 @@ pub fn heard(line: &str) {
         Ok(Heard::End { id, x, y, at: [left, top, width, height] }) => end(id, (x, y), Area { x: left, y: top, width, height }),
         Ok(Heard::Window(view)) => seen(view),
         Ok(Heard::Gone { id }) => lost(id),
-        Ok(Heard::Held { side, held }) => pressed(&side, held),
+        Ok(Heard::Held { side, held, carries }) => {
+            super::strip::learnt(carries);
+            pressed(&side, held);
+        }
+        Ok(Heard::Over { pid, over }) => super::strip::answered(pid, over),
         Err(_) => note("a extensão disse algo que não se percebe (versões diferentes?)"),
     }
 }

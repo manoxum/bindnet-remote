@@ -132,6 +132,9 @@ pub struct Clip {
     /// disse `drops`; ausente = lote de copiar e colar.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dropped: bool,
+    /// Vem de um arrasto que atravessou: espera em `remote-drops` para continuar lá o arrasto.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub carried: bool,
 }
 
 pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {

@@ -4,8 +4,8 @@ use crate::link::record_picture;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
-    AUDIO, BLOCKED, BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL, SENT_HOME, SHOW_MONITOR,
-    SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
+    AUDIO, BLOCKED, BUTTON, CARRY, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL, SENT_HOME,
+    SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
 };
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
@@ -25,7 +25,7 @@ impl Hub {
                 }
             }
             ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.node.controls_me() => {
-                if !self.refuses_now(kind) && !self.window_gesture(node, kind, &data) {
+                if !self.landing_takes(node, kind, &data) && !self.refuses_now(kind) && !self.window_gesture(node, kind, &data) {
                     self.gesture(node, kind, &data);
                 }
                 if kind == ENTER {
@@ -34,6 +34,7 @@ impl Hub {
                 }
             }
             BLOCKED => self.node_blocked(node, &data),
+            CARRY if peer.node.controls_me() => self.carry_in(node, &data),
             WINDOW_OPEN => self.show_window(node, &data),
             WINDOW_RESIZE => self.resize_window(node, &data),
             // Com a área de transferência desligada para este nó, ele também não a lê.

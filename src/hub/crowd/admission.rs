@@ -10,6 +10,7 @@ impl Hub {
             peer.held.release();
         }
         self.room.arbiter.leave(node);
+        self.cancel_landing(node, false);
         self.settle_room();
         #[cfg(windows)]
         if !self.peers.values().any(|peer| self.is_inside(peer)) {

@@ -1,8 +1,10 @@
-//! Largar ficheiros na borda, com uma faixa a fingir.
+//! Largar ficheiros na borda, e levar o arrasto para o outro ecrã, com uma faixa a fingir.
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio::time::sleep;
+
+mod carry;
 
 use super::*;
 use crate::appwindow::system::Moved;
@@ -10,7 +12,7 @@ use crate::clipboard::files::PASTED_FILES;
 use crate::dropzone::{DROPPED, SHOWN};
 
 /// `a` controla `b`, que fica à direita e guarda em `dir`.
-async fn ready(dir: &Path, files: bool) -> (Computer, Computer) {
+pub(super) async fn ready(dir: &Path, files: bool) -> (Computer, Computer) {
     let (mut a, mut b) = pair(("send", "receive")).await;
     for computer in [&mut a, &mut b] {
         computer.change(|node| node.clipboard_files = files);
@@ -25,11 +27,11 @@ async fn ready(dir: &Path, files: bool) -> (Computer, Computer) {
     (a, b)
 }
 
-fn held(computer: &Computer) {
+pub(super) fn held(computer: &Computer) {
     let _ = computer.events.send(Event::Window(Moved::Held(Side::Right)));
 }
 
-fn tree(name: &str) -> PathBuf {
+pub(super) fn tree(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("bindnet-drop-{}-{name}", std::process::id()));
     std::fs::create_dir_all(dir.join("enviar/pasta")).unwrap();
     std::fs::create_dir_all(dir.join("downloads")).unwrap();

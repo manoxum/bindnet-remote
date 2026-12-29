@@ -1,7 +1,7 @@
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::time::{Duration, Instant, interval, sleep_until};
 
-use super::Hub;
+use super::{Hub, edgedrop};
 use crate::input::Input;
 use crate::ipc::Ask;
 use crate::net::Connected;
@@ -64,6 +64,16 @@ pub enum Event {
     Thrown {
         node: String,
         paths: Vec<std::path::PathBuf>,
+    },
+    /// Um arrasto de ficheiros daqui levado até à borda: vai continuar no nó desse lado.
+    Carried {
+        node: String,
+        paths: Vec<std::path::PathBuf>,
+    },
+    /// A origem do arrasto neste computador está (ou não) debaixo do cursor.
+    DragReady {
+        node: String,
+        ready: bool,
     },
     /// Texto copiado neste computador, para um nó.
     Copied {
@@ -164,6 +174,8 @@ impl Hub {
             Event::Clip { node, news } => self.clip_news(&node, news),
             Event::Window(moved) => self.window_moved(moved),
             Event::Thrown { node, paths } => self.throw_files(&node, paths),
+            Event::Carried { node, paths } => self.carry_out(node, paths),
+            Event::DragReady { node, ready } => self.drag_ready(&node, ready),
         }
     }
 
@@ -179,6 +191,7 @@ impl Hub {
             input => {
                 let pushed = if let Input::Activated { side, .. } = input { Some(side) } else { None };
                 let before = self.pilot.target();
+                let gesture = edgedrop::gesture_of(&input);
                 self.pilot.handle(input, &mut self.peers);
                 let now = self.pilot.target();
                 if before != now {
@@ -187,6 +200,7 @@ impl Hub {
                 if let Some(side) = pushed {
                     self.probe_edge(side);
                 }
+                self.carry_follows(gesture);
                 return;
             }
         }

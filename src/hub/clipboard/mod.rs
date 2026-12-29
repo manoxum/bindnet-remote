@@ -15,6 +15,7 @@ use crate::wire::frames::{CLIPBOARD, CLIPBOARD_REQUEST, MAX_CLIPBOARD};
 
 mod incoming;
 mod outgoing;
+mod thrown;
 
 pub use incoming::{Inbound, Whole};
 
@@ -90,14 +91,6 @@ impl Hub {
         });
     }
 
-    /// Envia a um nó o que foi largado na borda dele, se o interruptor e a versão o deixarem.
-    pub fn throw_files(&mut self, node: &str, paths: Vec<PathBuf>) {
-        let fits = |peer: &&mut super::Peer| peer.takes_drops() && peer.node.clipboard_files;
-        if let Some(peer) = self.peers.get_mut(node).filter(fits) {
-            outgoing::throw(peer, paths);
-        }
-    }
-
     pub fn offer_clipboard(&mut self, node: &str, text: String) {
         if let Some(peer) = self.peers.get_mut(node)
             // Entre computadores não se repõe o que já lá está; num celular foi a pessoa que pediu.
@@ -137,6 +130,7 @@ impl Hub {
             News::Local(paths) => outgoing::look(&self.events, node, paths),
             News::Marked(paths, mark) => outgoing::offer(peer, &dir, paths, mark),
             News::Started(batch) => peer.clip.before = Some((batch, tokio::spawn(files::read_any()))),
+            News::Arrived(whole) if whole.carried => self.landed(node, whole.batch, whole.tops()),
             News::Arrived(whole) if whole.dropped => drop(tokio::spawn(incoming::keep(whole, dir))),
             News::Arrived(whole) => {
                 let Some((_, before)) = peer.clip.before.take().filter(|(batch, _)| *batch == whole.batch) else { return };

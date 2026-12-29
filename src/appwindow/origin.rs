@@ -94,7 +94,9 @@ impl Origin {
             return Route::Screen;
         }
         // O gesto era para a janela: recusado, não passa para o ecrã inteiro.
-        let Some(window) = share.window.filter(|_| gate.open()) else { return Route::Drop };
+        // Um largar nunca se perde, mesmo recusado ou já sem janela: premido repetia-se sem parar.
+        let up = is_release(kind, data);
+        let Some(window) = share.window.filter(|_| gate.open()) else { return if up { Route::Screen } else { Route::Drop } };
         let gesture = match kind {
             POINTER => read_pointer(data).map(|(x, y)| Gesture::Point(f64::from(x) / 65535.0, f64::from(y) / 65535.0)),
             BUTTON => read_code(data).map(|(code, down)| Gesture::Button(code, down)),
@@ -107,6 +109,11 @@ impl Origin {
         };
         gesture.map_or(Route::Drop, |gesture| Route::Window(window, gesture))
     }
+}
+
+/// Largar uma tecla ou um botão.
+pub fn is_release(kind: u8, data: &[u8]) -> bool {
+    matches!(kind, KEY | BUTTON) && read_code(data).is_some_and(|(_, down)| !down)
 }
 
 #[cfg(test)]

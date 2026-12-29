@@ -9,6 +9,7 @@ pub const LEFT_SHIFT: u16 = 42;
 #[cfg(target_os = "linux")]
 pub const INSERT: u16 = 110;
 pub const HOME: u16 = 102;
+pub const ESCAPE: u16 = 1;
 pub const LEFT_BUTTON: u16 = 272;
 
 /// HID (página 7) dos códigos evdev 0 a 127; 0 = sem tecla.

@@ -1,4 +1,5 @@
-# A faixa na borda onde se largam ficheiros. Escreve na saída a lista dos caminhos largados e sai.
+# A faixa na borda onde se largam ficheiros. Escreve na saída o que se fez ({"drop": caminhos} ou,
+# levado até ao extremo do ecrã, {"carry": caminhos}) e sai.
 # A extensão do GNOME põe-na no lugar; sem arrasto por cima, fecha-se sozinha.
 import json
 import os
@@ -33,11 +34,34 @@ def run(app):
     window.add_controller(motion)
     if os.environ['BINDNET_STRIP_ACCEPTS'] == '1':
         target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        # Os caminhos lêem-se logo à entrada, para o arrasto poder atravessar.
+        target.set_preload(True)
+        side, done = os.environ['BINDNET_STRIP_SIDE'], []
+
+        def say(what, value):
+            paths = [file.get_path() for file in value.get_files()]
+            done.append(what)
+            print(json.dumps({what: [path for path in paths if path]}), flush=True)
+            app.quit()
+
+        # A faixa abre com o ponteiro já encostado: o extremo só conta depois de ele ter estado
+        # uns píxeis para dentro, senão atravessava logo e não se podia largar nela.
+        armed = [False]
+
+        def moved(_motion, x, y):
+            from_edge = {'left': x, 'right': window.get_width() - 1 - x,
+                         'top': y, 'bottom': window.get_height() - 1 - y}[side]
+            armed[0] = armed[0] or from_edge >= 12
+            value = target.get_value()
+            if armed[0] and from_edge <= 2 and value is not None and not done:
+                say('carry', value)
+
+        if os.environ['BINDNET_STRIP_CARRIES'] == '1':
+            motion.connect('motion', moved)
 
         def dropped(_target, value, _x, _y):
-            paths = [file.get_path() for file in value.get_files()]
-            print(json.dumps([path for path in paths if path]), flush=True)
-            app.quit()
+            if not done:
+                say('drop', value)
             return True
 
         target.connect('drop', dropped)

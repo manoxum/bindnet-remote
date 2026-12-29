@@ -96,6 +96,8 @@ pub struct Hub {
     /// A janela solta: a daqui que um nó mostra, e os visores que outros pedem.
     window_share: appwindow::State,
     blocked: blocked::Blocked,
+    /// O arrasto de ficheiros a atravessar, de cá para lá e de lá para cá.
+    carry: edgedrop::Carry,
 }
 
 /// Por onde se mexe neste computador.
@@ -218,6 +220,8 @@ impl Hub {
     pub fn tick(&mut self) {
         self.tend();
         self.session_tick();
+        self.note_stuck();
+        self.carry_tick();
         self.check_window();
         self.greet();
         self.wish_host();

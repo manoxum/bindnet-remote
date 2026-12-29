@@ -10,8 +10,17 @@ use crate::clipboard::files::{self, Copied, downloads, store};
 pub struct Whole {
     pub batch: u32,
     pub dropped: bool,
+    pub carried: bool,
     pub(super) root: PathBuf,
     pub(super) entries: Vec<Entry>,
+}
+
+impl Whole {
+    /// Acaba de pôr o lote no disco e diz a pasta dele e o que arrastar.
+    pub fn tops(self) -> Option<(PathBuf, Vec<PathBuf>)> {
+        let tops = store::complete(&self.root, &self.entries).ok()?;
+        Some((self.root, tops))
+    }
 }
 
 /// Um lote largado na borda vai para as Transferências, sem tocar no que está copiado.
