@@ -26,6 +26,11 @@ pub struct Encoder {
 }
 
 impl Encoder {
+    /// Se quem codifica é a placa gráfica.
+    pub fn on_card(&self) -> bool {
+        self.events.is_some()
+    }
+
     pub fn open(device: &ID3D11Device, context: &ID3D11DeviceContext, shape: Shape) -> Result<Encoder> {
         for transform in mft::hardware() {
             if let Ok(encoder) = Encoder::start(transform, true, device, context, shape) {
@@ -134,17 +139,7 @@ impl Encoder {
         }
     }
 
-    /// O SPS e o PPS, para os codificadores que não os repetem em cada imagem-chave.
     pub fn header(&self) -> Vec<u8> {
-        // SAFETY: lê o tipo de saída já configurado para um buffer do tamanho que ele diz.
-        unsafe {
-            let Ok(kind) = self.transform.GetOutputCurrentType(0) else { return Vec::new() };
-            let Ok(size) = kind.GetBlobSize(&MF_MT_MPEG_SEQUENCE_HEADER) else { return Vec::new() };
-            let mut header = vec![0; size as usize];
-            if kind.GetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, &mut header, None).is_err() {
-                header.clear();
-            }
-            header
-        }
+        mft::header(&self.transform)
     }
 }

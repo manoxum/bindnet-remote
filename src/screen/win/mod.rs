@@ -4,6 +4,7 @@ mod capture;
 mod convert;
 mod device;
 mod encoder;
+mod meter;
 mod mft;
 mod run;
 mod sample;

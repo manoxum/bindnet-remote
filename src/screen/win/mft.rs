@@ -69,3 +69,17 @@ pub fn configure(transform: &IMFTransform, shape: Shape) -> Result<()> {
     }
     Ok(())
 }
+
+/// O SPS e o PPS, para os codificadores que não os repetem em cada imagem-chave.
+pub fn header(transform: &IMFTransform) -> Vec<u8> {
+    // SAFETY: lê o tipo de saída já configurado para um buffer do tamanho que ele diz.
+    unsafe {
+        let Ok(kind) = transform.GetOutputCurrentType(0) else { return Vec::new() };
+        let Ok(size) = kind.GetBlobSize(&MF_MT_MPEG_SEQUENCE_HEADER) else { return Vec::new() };
+        let mut header = vec![0; size as usize];
+        if kind.GetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, &mut header, None).is_err() {
+            header.clear();
+        }
+        header
+    }
+}

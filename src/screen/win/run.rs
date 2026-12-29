@@ -11,6 +11,7 @@ use super::super::{Media, Output, pace::Pace};
 use super::capture::Capture;
 use super::convert::Converter;
 use super::encoder::Encoder;
+use super::meter::Meter;
 use super::mft::Shape;
 use super::device;
 use crate::input::{Extension, Host, Source};
@@ -62,6 +63,9 @@ fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pa
     let mut from = capture.size();
     let mut converter = Converter::new(&card, &context, from, size)?;
     output.send(Media::Info { width: size.0, height: size.1 })?;
+    let by = if encoder.on_card() { "placa gráfica" } else { "processador" };
+    eprintln!("ecra: {}x{} captado em {}x{}, {fps} img/s, até {} kbit/s, codificado: {by}", size.0, size.1, from.0, from.1, shape.rate);
+    let mut meter = Meter::new();
     let (start, gap) = (Instant::now(), Duration::from_secs(1) / fps);
     let mut last: Option<Instant> = None;
     while rooms.recv().is_ok() {
@@ -78,14 +82,20 @@ fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pa
                 from = capture.size();
                 converter = Converter::new(&card, &context, from, size)?;
             }
+            let captured = frame.SystemRelativeTime()?.Duration;
+            let before = Instant::now();
             let ready = converter.convert(&picture)?;
             drop(frame);
+            let converted = before.elapsed();
             last = Some(Instant::now());
             let micros = start.elapsed().as_micros() as u64;
+            let before = Instant::now();
             let units = encoder.encode(&ready, micros)?;
+            let encoded = before.elapsed();
             if units.is_empty() {
                 continue;
             }
+            meter.picture(captured, converted, encoded, units.iter().map(|(_, data)| data.len()).sum());
             for (key, mut data) in units {
                 if key && !has_parameters(&data) {
                     data.splice(0..0, encoder.header());
