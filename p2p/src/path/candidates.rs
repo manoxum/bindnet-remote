@@ -34,6 +34,24 @@ pub async fn gather(sockets: &Sockets, stun: &str, local: &[IpAddr]) -> Candidat
     Candidates { addresses, seen: !seen.is_empty() }
 }
 
+/// O endereço IPv4 com que o servidor vê este socket, que é só de quem chama.
+pub async fn seen_by(socket: &tokio::net::UdpSocket, stun: &str, patience: Duration) -> Option<SocketAddr> {
+    let end = Instant::now() + patience;
+    let server = timeout_at(end, tokio::net::lookup_host(stun)).await.ok()?.ok()?.find(SocketAddr::is_ipv4)?;
+    let (query, mut buffer, mut pause) = (Query::new().ok()?, [0; 1500], AGAIN);
+    while Instant::now() < end {
+        socket.send_to(&query.packet(), server).await.ok()?;
+        let again = (Instant::now() + pause).min(end);
+        pause *= 2;
+        while let Ok(Ok((size, from))) = timeout_at(again, socket.recv_from(&mut buffer)).await {
+            if from == server && let Some(address) = query.read(&buffer[..size]) {
+                return Some(address);
+            }
+        }
+    }
+    None
+}
+
 /// O que o servidor vê, em cada família de endereços em que ele responda.
 async fn outside(sockets: &Sockets, stun: &str) -> Vec<SocketAddr> {
     let mut end = Instant::now() + PATIENCE;

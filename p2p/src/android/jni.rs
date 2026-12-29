@@ -22,21 +22,20 @@ fn node(handle: jlong) -> Option<Arc<Node>> {
     NODES.lock().unwrap().get(&handle).cloned()
 }
 
-fn fail<T: Default>(env: &mut JNIEnv, reason: &str) -> T {
+pub(super) fn fail<T: Default>(env: &mut JNIEnv, reason: &str) -> T {
     let _ = env.throw_new("java/io/IOException", reason);
     T::default()
 }
 
-fn text(env: &mut JNIEnv, text: &JString) -> Option<String> {
+pub(super) fn text(env: &mut JNIEnv, text: &JString) -> Option<String> {
     env.get_string(text).ok().map(Into::into)
 }
 
-fn open(env: &mut JNIEnv, class: &JClass, stun: &JString) -> Option<jlong> {
-    home::start();
-    let stun = text(env, stun)?;
+/// `NativeDirect.protect` chamado do fio da rede, que não conhece as classes do app.
+pub(super) fn protector(env: &mut JNIEnv, class: &JClass) -> Option<Box<dyn Fn(&Socket) -> bool + Send + Sync>> {
     let (vm, class) = (env.get_java_vm().ok()?, env.new_global_ref(class).ok()?);
-    // O fio da rede não conhece as classes do app: usa-se a que nos chamou.
-    let protect = move |socket: &Socket| {
+    // Usa-se a classe que nos chamou.
+    Some(Box::new(move |socket: &Socket| {
         use std::os::fd::AsRawFd;
         let Ok(mut env) = vm.attach_current_thread_as_daemon() else { return false };
         let class: &JClass = class.as_obj().into();
@@ -46,7 +45,13 @@ fn open(env: &mut JNIEnv, class: &JClass, stun: &JString) -> Option<jlong> {
             return false;
         }
         done.and_then(|done| done.z()).unwrap_or(false)
-    };
+    }))
+}
+
+fn open(env: &mut JNIEnv, class: &JClass, stun: &JString) -> Option<jlong> {
+    home::start();
+    let stun = text(env, stun)?;
+    let protect = protector(env, class)?;
     let mut nodes = NODES.lock().unwrap();
     if nodes.len() >= MAX {
         return None;

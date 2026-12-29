@@ -7,4 +7,5 @@ pub mod home;
 pub mod meeting;
 pub mod near;
 pub mod path;
+pub mod phone;
 pub mod quic;
