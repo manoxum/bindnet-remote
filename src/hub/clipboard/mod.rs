@@ -43,12 +43,16 @@ pub struct State {
     warned: outgoing::Warned,
     before: Option<(u32, JoinHandle<Option<files::Copied>>)>,
     pub inbound: Arc<Inbound>,
+    /// Os envios largados na borda, um de cada vez (o outro lado junta um lote de cada vez).
+    thrown: Vec<Task>,
+    turn: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl State {
     pub fn new(node: &Node, dir: &Path, links: Arc<Set>, events: &UnboundedSender<Event>) -> State {
         let inbound = Arc::new(Inbound::new(&node.id, dir, links, events.clone()));
-        let state = State { text: String::new(), asked: None, sending: None, sent: Default::default(), warned: Default::default(), before: None, inbound };
+        let (sent, warned, turn) = (Default::default(), Default::default(), Default::default());
+        let state = State { text: String::new(), asked: None, sending: None, sent, warned, before: None, inbound, thrown: vec![], turn };
         state.inbound.agree(node);
         state
     }
@@ -58,6 +62,7 @@ impl State {
         self.inbound.agree(node);
         if !node.clipboard_files {
             (self.sending, self.sent) = (None, Default::default());
+            self.thrown.clear();
         }
     }
 }
@@ -83,6 +88,14 @@ impl Hub {
                 _ => return,
             });
         });
+    }
+
+    /// Envia a um nó o que foi largado na borda dele, se o interruptor e a versão o deixarem.
+    pub fn throw_files(&mut self, node: &str, paths: Vec<PathBuf>) {
+        let fits = |peer: &&mut super::Peer| peer.takes_drops() && peer.node.clipboard_files;
+        if let Some(peer) = self.peers.get_mut(node).filter(fits) {
+            outgoing::throw(peer, paths);
+        }
     }
 
     pub fn offer_clipboard(&mut self, node: &str, text: String) {
@@ -124,6 +137,7 @@ impl Hub {
             News::Local(paths) => outgoing::look(&self.events, node, paths),
             News::Marked(paths, mark) => outgoing::offer(peer, &dir, paths, mark),
             News::Started(batch) => peer.clip.before = Some((batch, tokio::spawn(files::read_any()))),
+            News::Arrived(whole) if whole.dropped => drop(tokio::spawn(incoming::keep(whole, dir))),
             News::Arrived(whole) => {
                 let Some((_, before)) = peer.clip.before.take().filter(|(batch, _)| *batch == whole.batch) else { return };
                 // O que veio dele passa a ser o copiado aqui: o texto igual ao de antes volta a valer.

@@ -20,6 +20,9 @@ pub struct Abilities {
     /// Recebe e envia a área de transferência de ficheiros (`FileNotice::clip`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub copies_files: bool,
+    /// Guarda nas Transferências um lote largado na borda (`Clip::dropped`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub drops: bool,
     /// Sabe mostrar uma janela solta de outro nó (WINDOW_OPEN).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub windows: bool,
@@ -44,6 +47,7 @@ impl Abilities {
         parks: true,
         resumes: true,
         copies_files: cfg!(any(target_os = "linux", windows)),
+        drops: cfg!(any(target_os = "linux", windows)),
         windows: true,
         window_source: crate::appwindow::system::SOURCE,
         window_resizes: crate::appwindow::system::SOURCE,

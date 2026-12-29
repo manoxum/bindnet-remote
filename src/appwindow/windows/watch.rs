@@ -32,7 +32,7 @@ pub fn start() -> UnboundedReceiver<Moved> {
     waiting
 }
 
-pub(super) fn tell(moved: Moved) {
+pub fn tell(moved: Moved) {
     if let Some(events) = EVENTS.get() {
         let _ = events.send(moved);
     }
@@ -56,7 +56,14 @@ pub fn targets(sides: impl IntoIterator<Item = Side>) {
 /// Chamado pelo gancho do rato: sem arrasto custa uma leitura.
 pub fn keeps(side: Side) -> bool {
     let moving = MOVING.load(Ordering::Relaxed);
-    if moving == 0 || INJECTED.load(Ordering::Relaxed) || TARGETS.load(Ordering::Relaxed) & bit(side) == 0 {
+    if moving == 0 {
+        // Sem janela a mover-se, um botão premido pode ser um arrasto de ficheiros.
+        #[cfg(not(test))]
+        return crate::dropzone::holds(side);
+        #[cfg(test)]
+        return false;
+    }
+    if INJECTED.load(Ordering::Relaxed) || TARGETS.load(Ordering::Relaxed) & bit(side) == 0 {
         return false;
     }
     // Sem botão já não há arrasto para a borda, mas não se apaga: o aviso do fim chega depois de o

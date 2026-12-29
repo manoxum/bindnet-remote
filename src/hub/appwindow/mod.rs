@@ -128,6 +128,7 @@ impl Hub {
         }
         self.clear_notice();
         self.aim_windows();
+        self.aim_drops();
     }
 
     fn close_viewer(&mut self, node: &str) {

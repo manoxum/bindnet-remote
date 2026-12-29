@@ -128,6 +128,10 @@ pub struct FileNotice {
 pub struct Clip {
     pub batch: u32,
     pub entry: u32,
+    /// Largado na borda: guarda-se nas Transferências e não na área de transferência. Só a quem
+    /// disse `drops`; ausente = lote de copiar e colar.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dropped: bool,
 }
 
 pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {

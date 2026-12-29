@@ -11,37 +11,41 @@ impl Inbound {
             return Err(std::io::Error::other("os ficheiros não cabem"));
         }
         let mut inner = self.inner.lock().unwrap();
-        let batch = inner.batch.as_mut().filter(|now| now.id == id).ok_or_else(|| std::io::Error::other(REFUSED))?;
+        let batch = inner.slot(id).and_then(Option::as_mut).ok_or_else(|| std::io::Error::other(REFUSED))?;
         let files = entries.iter().enumerate().filter(|(_, entry)| !entry.dir && entry.size > 0);
         batch.missing = files.map(|(at, _)| at as u32 + 1).collect();
         batch.entries = entries;
-        self.tell(News::Started(id));
-        self.settle(&mut inner);
+        // Só um lote de copiar e colar mexe na área de transferência.
+        if !batch.dropped {
+            self.tell(News::Started(id));
+        }
+        self.settle(&mut inner, id);
         Ok(())
     }
 
     pub(super) fn arrived(&self, id: u32, entry: u32) -> std::io::Result<()> {
         let mut inner = self.inner.lock().unwrap();
-        let batch = inner.batch.as_mut().filter(|now| now.id == id).ok_or_else(|| std::io::Error::other(REFUSED))?;
+        let batch = inner.slot(id).and_then(Option::as_mut).ok_or_else(|| std::io::Error::other(REFUSED))?;
         batch.missing.remove(&entry);
-        self.settle(&mut inner);
+        self.settle(&mut inner, id);
         Ok(())
     }
 
     /// O lote ainda vale? Revogado ou substituído, não se grava mais nada dele.
     pub(super) fn wants(&self, id: u32) -> std::io::Result<()> {
         let inner = self.inner.lock().unwrap();
-        inner.batch.as_ref().filter(|now| now.id == id).map(|_| ()).ok_or_else(|| std::io::Error::other(REFUSED))
+        inner.batch(id).map(|_| ()).ok_or_else(|| std::io::Error::other(REFUSED))
     }
 
-    fn settle(&self, inner: &mut Inner) {
-        if let Some(batch) = inner.batch.take_if(|batch| batch.missing.is_empty()) {
-            self.tell(News::Arrived(Whole { batch: batch.id, root: batch.root, entries: batch.entries }));
+    fn settle(&self, inner: &mut Inner, id: u32) {
+        if let Some(batch) = inner.slot(id).and_then(|slot| slot.take_if(|batch| batch.missing.is_empty())) {
+            let whole = Whole { batch: batch.id, dropped: batch.dropped, root: batch.root, entries: batch.entries };
+            self.tell(News::Arrived(whole));
         }
     }
 
     pub(super) fn abandon(&self, id: u32) {
-        if let Some(batch) = self.inner.lock().unwrap().batch.take_if(|batch| batch.id == id) {
+        if let Some(batch) = self.inner.lock().unwrap().slot(id).and_then(Option::take) {
             store::remove(batch.root);
         }
     }

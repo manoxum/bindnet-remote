@@ -4,13 +4,25 @@ use std::path::PathBuf;
 use tokio::task::JoinHandle;
 
 use crate::clipboard::files::manifest::Entry;
-use crate::clipboard::files::{self, Copied, store};
+use crate::clipboard::files::{self, Copied, downloads, store};
 
 /// Um lote que chegou inteiro.
 pub struct Whole {
     pub batch: u32,
+    pub dropped: bool,
     pub(super) root: PathBuf,
     pub(super) entries: Vec<Entry>,
+}
+
+/// Um lote largado na borda vai para as Transferências, sem tocar no que está copiado.
+pub async fn keep(whole: Whole, private: PathBuf) {
+    let Whole { root, entries, .. } = whole;
+    let Some(into) = downloads::folder(&private).await else { return store::remove(root) };
+    match tokio::task::spawn_blocking(move || downloads::save(&root, &entries, &into)).await {
+        Ok(Ok(saved)) => eprintln!("largar na borda: {} ficheiros e pastas guardados nas Transferências", saved.len()),
+        Ok(Err(problem)) => eprintln!("largar na borda: não foi possível guardar nas Transferências: {problem}"),
+        Err(_) => {}
+    }
 }
 
 /// Põe o lote na área de transferência, se entretanto a pessoa não copiou outra coisa.

@@ -119,6 +119,13 @@ impl Pilot {
         }
     }
 
+    /// Volta já a este computador, para onde se tinha saído.
+    pub fn abort(&mut self, peers: &mut BTreeMap<String, Peer>) {
+        if let Some(peer) = self.target().and_then(|node| peers.get_mut(&node)) {
+            self.come_home(peer, None);
+        }
+    }
+
     fn release(&mut self, at: Option<(f64, f64)>) {
         self.held.release();
         let _ = self.grab.send(Grab::Release(at));

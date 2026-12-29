@@ -34,6 +34,7 @@ mod crowd;
 mod delay;
 mod direct;
 mod drop;
+mod edgedrop;
 mod monitor;
 mod phone;
 mod restore;

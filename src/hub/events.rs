@@ -60,6 +60,11 @@ pub enum Event {
         node: String,
         news: super::clipboard::News,
     },
+    /// Ficheiros largados na borda deste computador, para o nó desse lado.
+    Thrown {
+        node: String,
+        paths: Vec<std::path::PathBuf>,
+    },
     /// Texto copiado neste computador, para um nó.
     Copied {
         node: String,
@@ -158,6 +163,7 @@ impl Hub {
             Event::Copied { node, text } => self.offer_clipboard(&node, text),
             Event::Clip { node, news } => self.clip_news(&node, news),
             Event::Window(moved) => self.window_moved(moved),
+            Event::Thrown { node, paths } => self.throw_files(&node, paths),
         }
     }
 
@@ -171,11 +177,15 @@ impl Hub {
                 self.refresh_monitors();
             }
             input => {
+                let pushed = if let Input::Activated { side, .. } = input { Some(side) } else { None };
                 let before = self.pilot.target();
                 self.pilot.handle(input, &mut self.peers);
                 let now = self.pilot.target();
                 if before != now {
                     self.crossed(before, now);
+                }
+                if let Some(side) = pushed {
+                    self.probe_edge(side);
                 }
                 return;
             }

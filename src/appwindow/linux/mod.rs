@@ -16,6 +16,7 @@ mod events;
 #[cfg(test)]
 mod isolated;
 mod link;
+pub mod strip;
 mod target;
 mod view;
 
@@ -84,7 +85,7 @@ pub fn targets(sides: impl IntoIterator<Item = Side>) {
 /// A arrastar uma janela, a borda deste lado não leva o rato: a janela é que vai, ao largar.
 pub fn keeps(side: Side) -> bool {
     let state = state();
-    *state.dragging.borrow() && state.targets.contains(&side)
+    strip::holds(side) || *state.dragging.borrow() && state.targets.contains(&side)
 }
 
 pub fn dragging() -> watch::Receiver<bool> {

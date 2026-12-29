@@ -1,6 +1,7 @@
 //! Área de transferência de ficheiros: a lista do que se copiou e onde fica o que chega.
 use std::path::PathBuf;
 
+pub mod downloads;
 pub mod manifest;
 pub mod room;
 pub mod scan;

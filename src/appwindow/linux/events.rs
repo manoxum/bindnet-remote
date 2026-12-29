@@ -13,10 +13,24 @@ use crate::wire::frames::Side;
 #[derive(Deserialize)]
 #[serde(tag = "e", rename_all = "lowercase")]
 enum Heard {
-    Begin { id: u64 },
-    End { id: u64, x: f64, y: f64, at: [f64; 4] },
+    Begin {
+        id: u64,
+    },
+    End {
+        id: u64,
+        x: f64,
+        y: f64,
+        at: [f64; 4],
+    },
     Window(View),
-    Gone { id: u64 },
+    Gone {
+        id: u64,
+    },
+    /// Resposta a `held`: há um botão premido na borda.
+    Held {
+        side: String,
+        held: bool,
+    },
 }
 
 pub fn heard(line: &str) {
@@ -25,7 +39,15 @@ pub fn heard(line: &str) {
         Ok(Heard::End { id, x, y, at: [left, top, width, height] }) => end(id, (x, y), Area { x: left, y: top, width, height }),
         Ok(Heard::Window(view)) => seen(view),
         Ok(Heard::Gone { id }) => lost(id),
+        Ok(Heard::Held { side, held }) => pressed(&side, held),
         Err(_) => note("a extensão disse algo que não se percebe (versões diferentes?)"),
+    }
+}
+
+/// A mover uma janela o botão também está premido: isso não é arrastar ficheiros.
+fn pressed(side: &str, held: bool) {
+    if let Some(side) = Side::from_name(side).filter(|_| held && state().moving.is_none()) {
+        tell(Moved::Held(side));
     }
 }
 

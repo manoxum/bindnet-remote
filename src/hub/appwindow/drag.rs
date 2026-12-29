@@ -9,9 +9,12 @@ pub const SEEING_HERE: &str = "A janela não abriu: este computador já mostra u
 
 impl Hub {
     pub(in crate::hub) fn drag_started(&mut self, injected: bool) {
-        let hands: Vec<Hand> =
-            self.peers.iter().map(|(id, peer)| Hand { node: id.clone(), holds: peer.held.buttons(), steers: peer.is_steering_me() }).collect();
-        self.window_share.dragger = Dragger::of(injected, &hands);
+        self.window_share.dragger = Dragger::of(injected, &self.hands());
+    }
+
+    /// Quem, de fora, tem um botão premido aqui ou mexeu há pouco.
+    pub(in crate::hub) fn hands(&self) -> Vec<Hand> {
+        self.peers.iter().map(|(id, peer)| Hand { node: id.clone(), holds: peer.held.buttons(), steers: peer.is_steering_me() }).collect()
     }
 
     /// O nó para onde a janela largada nestas bordas vai; sem nenhum, regista porquê.

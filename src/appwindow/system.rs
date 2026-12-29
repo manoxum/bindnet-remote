@@ -32,6 +32,8 @@ pub enum Moved {
     Dropped { window: isize, sides: Vec<Side>, injected: bool },
     /// A janela solta fechou, foi minimizada ou a pessoa puxou-a de volta.
     Lost(isize),
+    /// O rato empurra uma borda com um botão premido: pode ser um arrasto de ficheiros.
+    Held(Side),
     /// Mudou de tamanho: a imagem tem de recomeçar.
     Resized(isize),
 }

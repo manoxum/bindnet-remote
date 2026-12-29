@@ -7,6 +7,7 @@ mod clipboard;
 mod crash;
 mod devices;
 mod direct;
+mod dropzone;
 mod files;
 mod hub;
 mod input;

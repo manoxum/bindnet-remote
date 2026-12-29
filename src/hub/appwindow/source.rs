@@ -16,6 +16,7 @@ impl Hub {
             Moved::Dropped { window, sides, injected } => self.window_dropped(window, &sides, injected),
             Moved::Lost(window) => self.window_lost(window),
             Moved::Resized(window) => self.window_resized(window),
+            Moved::Held(side) => self.edge_held(side),
         }
     }
 

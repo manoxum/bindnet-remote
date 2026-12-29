@@ -20,6 +20,15 @@ impl Side {
         })
     }
 
+    pub fn name(self) -> &'static str {
+        match self {
+            Side::Left => "left",
+            Side::Right => "right",
+            Side::Top => "top",
+            Side::Bottom => "bottom",
+        }
+    }
+
     fn from_byte(byte: u8) -> Option<Side> {
         [Side::Left, Side::Right, Side::Top, Side::Bottom].get(byte as usize).copied()
     }

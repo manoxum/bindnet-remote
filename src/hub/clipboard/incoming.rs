@@ -20,7 +20,7 @@ mod progress;
 mod publish;
 mod targets;
 
-pub use publish::{Whole, publish};
+pub use publish::{Whole, keep, publish};
 
 /// Quanto depois de pedir ainda se aceita a lista, que pode esperar por outro ficheiro em curso.
 const ASKED: Duration = Duration::from_secs(10);
@@ -28,6 +28,8 @@ pub(super) const REFUSED: &str = "o outro computador não aceita estes ficheiros
 
 struct Batch {
     id: u32,
+    /// Largado na borda (ver `Clip::dropped`).
+    dropped: bool,
     root: PathBuf,
     entries: Vec<Entry>,
     /// Os ficheiros que faltam, pelo número na lista a começar em 1.
@@ -41,7 +43,18 @@ struct Inner {
     /// Os gestos dele valem aqui: pode oferecer sem se lhe pedir.
     drives: bool,
     asked: Option<Instant>,
-    batch: Option<Batch>,
+    /// Um lote de copiar e colar e um largado na borda: nenhum deita fora o outro.
+    batches: [Option<Batch>; 2],
+}
+
+impl Inner {
+    fn batch(&self, id: u32) -> Option<&Batch> {
+        self.batches.iter().flatten().find(|now| now.id == id)
+    }
+
+    fn slot(&mut self, id: u32) -> Option<&mut Option<Batch>> {
+        self.batches.iter_mut().find(|slot| slot.as_ref().is_some_and(|now| now.id == id))
+    }
 }
 
 pub struct Inbound {
@@ -74,31 +87,32 @@ impl Inbound {
     pub fn revoke(&self) {
         let mut inner = self.inner.lock().unwrap();
         (inner.allowed, inner.asked) = (false, None);
-        if let Some(batch) = inner.batch.take() {
+        for batch in std::mem::take(&mut inner.batches).into_iter().flatten() {
             store::remove(batch.root);
         }
     }
 
     /// A recusa que o outro nó vê, ou onde guardar.
     pub fn open(self: &Arc<Self>, notice: &FileNotice) -> Result<Box<dyn Target>, String> {
-        let Some(Clip { batch, entry }) = notice.clip else { return Err(REFUSED.into()) };
+        let Some(Clip { batch, entry, dropped }) = notice.clip else { return Err(REFUSED.into()) };
         let mut inner = self.inner.lock().unwrap();
         if !inner.allowed {
             return Err(REFUSED.into());
         }
         if entry == 0 {
-            let asked = inner.asked.take().is_some_and(|at| at.elapsed() < ASKED);
+            // Largar na borda é um gesto de quem controla este computador; um pedido nosso não o traz.
+            let asked = !dropped && inner.asked.take().is_some_and(|at| at.elapsed() < ASKED);
             if !(inner.drives || asked) || notice.size == 0 || notice.size > MAX_LIST {
                 return Err(REFUSED.into());
             }
-            if let Some(old) = inner.batch.take() {
+            if let Some(old) = inner.batches[usize::from(dropped)].take() {
                 store::remove(old.root);
             }
-            let root = store::batch(&self.dir.lock().unwrap(), &self.node).map_err(|_| REFUSED)?;
-            inner.batch = Some(Batch { id: batch, root, entries: vec![], missing: HashSet::new() });
+            let root = store::batch(&self.dir.lock().unwrap(), &self.node, dropped).map_err(|_| REFUSED)?;
+            inner.batches[usize::from(dropped)] = Some(Batch { id: batch, dropped, root, entries: vec![], missing: HashSet::new() });
             return Ok(targets::list(self.clone(), batch, notice.size));
         }
-        let now = inner.batch.as_ref().filter(|now| now.id == batch && now.missing.contains(&entry)).ok_or(REFUSED)?;
+        let now = inner.batch(batch).filter(|now| now.missing.contains(&entry)).ok_or(REFUSED)?;
         let listed = &now.entries[entry as usize - 1];
         if listed.size != notice.size {
             return Err(REFUSED.into());

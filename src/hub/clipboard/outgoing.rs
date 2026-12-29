@@ -61,7 +61,7 @@ pub fn offer(peer: &mut Peer, dir: &Path, paths: Vec<PathBuf>, mark: u64) {
     peer.clip.sending = None;
     let (warned, node) = (peer.clip.warned.clone(), peer.node.id.clone());
     peer.clip.sending = Some(Task::spawn(async move {
-        match send(&sender, &links, paths).await {
+        match send(&sender, &links, paths, false).await {
             Ok(count) => {
                 warned.store(false, Ordering::Relaxed);
                 eprintln!("área de transferência: {count} ficheiros e pastas enviados");
@@ -77,6 +77,24 @@ pub fn offer(peer: &mut Peer, dir: &Path, paths: Vec<PathBuf>, mark: u64) {
     }));
 }
 
+/// Um envio explícito: repete-se se a pessoa largar outra vez, e não mexe na área de transferência.
+pub fn throw(peer: &mut Peer, paths: Vec<PathBuf>) {
+    let (sender, links, turn) = (peer.sender.clone(), peer.links.clone(), peer.clip.turn.clone());
+    let node = peer.node.id.clone();
+    peer.clip.thrown.push(Task::spawn(async move {
+        let _turn = turn.lock().await;
+        match send(&sender, &links, paths, true).await {
+            Ok(count) => eprintln!("largar na borda: {count} ficheiros e pastas enviados"),
+            Err(problem) => {
+                if problem.to_string() == REFUSED {
+                    tell(&Tell::Refused { node: &node });
+                }
+                eprintln!("largar na borda: os ficheiros não seguiram: {problem:#}");
+            }
+        }
+    }));
+}
+
 /// Os caminhos copiados, com o tamanho e a data de cada um.
 fn mark(paths: &[PathBuf]) -> u64 {
     let mut hash = DefaultHasher::new();
@@ -87,18 +105,18 @@ fn mark(paths: &[PathBuf]) -> u64 {
     hash.finish()
 }
 
-async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>) -> Result<usize> {
+async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>, dropped: bool) -> Result<usize> {
     let found = tokio::task::spawn_blocking(move || scan::scan(&paths)).await?.map_err(|problem| anyhow!(problem))?;
     ensure!(room::total(&found.entries) <= room::limit(links), "pelo canal que há agora os ficheiros passam do limite");
     let list = encode(&found.entries);
     let size = list.len() as u64;
     ensure!(size <= MAX_LIST, "a lista de ficheiros é grande demais");
     let batch = getrandom::u32().map_err(|problem| anyhow!("{problem}"))?;
-    sender.send_part(&mut Cursor::new(list), Clip { batch, entry: 0 }, size).await?;
+    sender.send_part(&mut Cursor::new(list), Clip { batch, entry: 0, dropped }, size).await?;
     for (at, (entry, source)) in found.entries.iter().zip(&found.sources).enumerate() {
         if entry.size > 0 {
             let mut file = scan::open(source, entry.size).await?;
-            sender.send_part(&mut file, Clip { batch, entry: at as u32 + 1 }, entry.size).await?;
+            sender.send_part(&mut file, Clip { batch, entry: at as u32 + 1, dropped }, entry.size).await?;
         }
     }
     Ok(found.entries.len())

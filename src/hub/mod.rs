@@ -4,6 +4,7 @@ mod blocked;
 mod cards;
 mod clipboard;
 mod crowd;
+mod edgedrop;
 mod events;
 mod files;
 mod guest;

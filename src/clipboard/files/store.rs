@@ -9,9 +9,15 @@ pub fn base(dir: &Path) -> PathBuf {
     dir.join("remote-clipboard")
 }
 
+/// O largado na borda fica à parte: `prune`, que limpa os lotes colados, não lhe pode tocar.
+fn drops(dir: &Path) -> PathBuf {
+    dir.join("remote-drops")
+}
+
 /// No arranque: o que ficou da última vez já não está na área de transferência de ninguém.
 pub fn clear(dir: &Path) {
     remove(base(dir));
+    remove(drops(dir));
 }
 
 /// Apaga sem atrasar o fio de quem chama.
@@ -20,16 +26,20 @@ pub fn remove(path: PathBuf) {
 }
 
 /// A pasta de um lote novo deste nó; ainda não se cria.
-pub fn batch(dir: &Path, node: &str) -> Result<PathBuf> {
+pub fn batch(dir: &Path, node: &str, dropped: bool) -> Result<PathBuf> {
     let mut random = [0; 8];
     getrandom::fill(&mut random).map_err(std::io::Error::other)?;
     let name: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-    Ok(of_node(dir, node).join(name))
+    let root = if dropped { drops(dir) } else { base(dir) };
+    Ok(root.join(plain(node)).join(name))
 }
 
 pub fn of_node(dir: &Path, node: &str) -> PathBuf {
-    let node: String = node.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
-    base(dir).join(node)
+    base(dir).join(plain(node))
+}
+
+fn plain(node: &str) -> String {
+    node.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect()
 }
 
 fn folder(path: &Path) -> Result<()> {
@@ -81,5 +91,23 @@ pub fn prune(root: &Path) {
     let Some(Ok(all)) = root.parent().map(std::fs::read_dir) else { return };
     for old in all.filter_map(|old| old.ok()).map(|old| old.path()).filter(|old| old != root) {
         let _ = std::fs::remove_dir_all(old);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pasting_never_takes_what_was_dropped_on_the_edge() {
+        let dir = std::env::temp_dir().join(format!("bindnet-store-{}", std::process::id()));
+        let dropped = batch(&dir, "a", true).unwrap();
+        let (old, new) = (batch(&dir, "a", false).unwrap(), batch(&dir, "a", false).unwrap());
+        for root in [&dropped, &old, &new] {
+            folder(root).unwrap();
+        }
+        prune(&new);
+        assert!(dropped.exists() && new.exists() && !old.exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

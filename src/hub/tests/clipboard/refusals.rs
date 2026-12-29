@@ -33,7 +33,7 @@ async fn an_old_node_gets_nothing_new() {
 async fn offered(b: &Computer, batch: u32, entry: u32, size: u64) -> bool {
     let (tell, told) = tokio::sync::oneshot::channel();
     let _ = b.events.send(Event::Look(Box::new(move |hub| {
-        let notice = FileNotice { id: 1, size, clip: Some(Clip { batch, entry }), ..FileNotice::default() };
+        let notice = FileNotice { id: 1, size, clip: Some(Clip { batch, entry, dropped: false }), ..FileNotice::default() };
         let _ = tell.send(hub.peers[ID].clip.inbound.open(&notice).is_ok());
     })));
     told.await.unwrap()
@@ -55,13 +55,28 @@ async fn only_who_may_is_heard_and_revoking_ends_it() {
     assert!(!offered(&b, 1, 1, 10).await && !offered(&b, 2, 0, 100).await);
 }
 
+/// Largar na borda é um gesto de quem controla: a um pedido nosso não se responde com um.
+#[tokio::test]
+async fn a_drop_is_only_taken_from_who_controls_this_computer() {
+    let tree = Tree::new("largar");
+    let (_a, watched) = ready(&tree.0, ("send", "")).await;
+    let (tell, told) = tokio::sync::oneshot::channel();
+    let _ = watched.events.send(Event::Look(Box::new(move |hub| {
+        let inbound = &hub.peers[ID].clip.inbound;
+        inbound.ask();
+        let notice = FileNotice { id: 1, size: 100, clip: Some(Clip { batch: 1, entry: 0, dropped: true }), ..FileNotice::default() };
+        let _ = tell.send(inbound.open(&notice).is_ok());
+    })));
+    assert!(!told.await.unwrap());
+}
+
 #[tokio::test]
 async fn a_cancelled_file_takes_the_batch_with_it() {
     let tree = Tree::new("meio");
     let (_a, b) = ready(&tree.0, ("send", "receive")).await;
     let _ = b.events.send(Event::Look(Box::new(|hub| {
         let inbound = &hub.peers[ID].clip.inbound;
-        let open = |entry, size| inbound.open(&FileNotice { id: 1, size, clip: Some(Clip { batch: 1, entry }), ..FileNotice::default() });
+        let open = |entry, size| inbound.open(&FileNotice { id: 1, size, clip: Some(Clip { batch: 1, entry, dropped: false }), ..FileNotice::default() });
         let list = br#"[{"path":"a","size":8}]"#;
         let mut target = open(0, list.len() as u64).unwrap();
         target.write_at(list, 0).unwrap();
