@@ -61,7 +61,7 @@ impl Host {
     /// O ecrã principal.
     pub async fn screen(&self) -> Result<Source> {
         let (width, height) = main_screen();
-        let element = "d3d11screencapturesrc show-cursor=true ! d3d11download".into();
+        let element = "screen".into();
         Ok(Source { element, width, height, keep: None })
     }
 

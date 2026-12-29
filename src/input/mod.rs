@@ -98,8 +98,11 @@ pub type Keep = Option<std::os::fd::OwnedFd>;
 #[cfg(windows)]
 pub type Keep = Option<()>;
 
-/// De onde o GStreamer tira a imagem deste computador.
+/// De onde se tira a imagem deste computador: no Linux um elemento do GStreamer, no Windows
+/// `screen` ou `window:<identificador>`.
 #[cfg(not(target_os = "macos"))]
+// No Windows o tamanho vem da própria captura.
+#[cfg_attr(windows, allow(dead_code))]
 pub struct Source {
     pub element: String,
     pub width: f64,

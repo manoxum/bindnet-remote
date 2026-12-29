@@ -3,8 +3,6 @@
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod annexb;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-mod size;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod turn;
 
 #[cfg(target_os = "macos")]

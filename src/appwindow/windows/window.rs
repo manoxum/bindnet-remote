@@ -145,6 +145,6 @@ pub fn picture(handle: isize) -> Option<Picture> {
         title: String::from_utf16_lossy(&title[..length]),
         width: area.width as u32,
         height: area.height as u32,
-        element: format!("d3d11screencapturesrc capture-api=wgc window-handle={handle} show-cursor=true ! d3d11download"),
+        element: format!("window:{handle}"),
     })
 }

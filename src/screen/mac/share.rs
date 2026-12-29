@@ -10,7 +10,7 @@ use tokio::sync::mpsc::unbounded_channel;
 use super::super::{Media, Output, pace::Pace};
 use super::capture::{self, Taken};
 use super::encoder::Encoder;
-use super::size::fit;
+use crate::screen::size::fit;
 use super::turn::Turn;
 use crate::input::mac::{displays, permit};
 use crate::input::{Extension, Host};

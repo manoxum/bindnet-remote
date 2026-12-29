@@ -12,12 +12,16 @@ mod nal;
 #[cfg(target_os = "linux")]
 mod native;
 mod pace;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 mod pipeline;
 mod quality;
 mod recorder;
+#[cfg(any(target_os = "macos", windows, test))]
+mod size;
 mod stream;
 pub mod viewer;
+#[cfg(windows)]
+mod win;
 
 pub use cast::Casts;
 #[cfg(target_os = "linux")]
@@ -30,12 +34,20 @@ pub(crate) use {pace::Pace, quality::Quality};
 #[cfg(not(target_os = "macos"))]
 // Até o centro ligar a janela solta, só a usa quem está em `appwindow`.
 #[allow(unused_imports)]
-pub(crate) use {pipeline::share_source, stream::show};
+pub(crate) use stream::show;
+#[cfg(target_os = "linux")]
+#[allow(unused_imports)]
+pub(crate) use pipeline::share_source;
+#[cfg(windows)]
+#[allow(unused_imports)]
+pub(crate) use win::share_source;
 
 #[cfg(target_os = "macos")]
 use mac::share;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 use pipeline::share;
+#[cfg(windows)]
+use win::share;
 use recorder::record;
 
 /// Segundos entre imagens completas: a rede não perde nenhuma e, quando é preciso, recomeça-se
