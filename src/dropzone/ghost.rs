@@ -15,6 +15,7 @@ use super::Spot;
 
 pub mod card;
 mod folder;
+mod icon;
 
 /// A referência viva e a que se mandou largar; um número novo acaba com a anterior.
 static NOW: AtomicU32 = AtomicU32::new(0);
@@ -64,9 +65,13 @@ fn run(label: &str, local: bool, mine: u32) -> Option<Spot> {
     // SAFETY: a janela é deste fio, que atende as mensagens até a fechar; o texto acaba em zero.
     unsafe {
         let (none, menu, shape) = (std::ptr::null_mut(), std::ptr::null_mut(), WS_POPUP | WS_VISIBLE | WS_BORDER | CENTRED);
-        let window = CreateWindowExW(style, w!("STATIC"), text.as_ptr(), shape, -500, -500, 260, 36, none, menu, none, std::ptr::null());
+        let window = CreateWindowExW(style, w!("STATIC"), text.as_ptr(), shape, -500, -500, 280, 48, none, menu, none, std::ptr::null());
         if window.is_null() {
             return None;
+        }
+        let icon = icon::of(label);
+        if let Some(icon) = icon {
+            SetPropW(window, card::ICON, icon);
         }
         card::dress(window);
         SetLayeredWindowAttributes(window, 0, 235, LWA_ALPHA);
@@ -89,7 +94,11 @@ fn run(label: &str, local: bool, mine: u32) -> Option<Spot> {
             SetWindowPos(window, HWND_TOPMOST, at.x + 16, at.y + 16, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
             std::thread::sleep(STEP);
         };
+        RemovePropW(window, card::ICON);
         DestroyWindow(window);
+        if let Some(icon) = icon {
+            DestroyIcon(icon);
+        }
         dropped.then(folder::under_cursor)
     }
 }

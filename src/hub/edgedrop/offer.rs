@@ -25,6 +25,8 @@ pub(super) struct Offer {
     node: String,
     batch: u32,
     paths: Vec<PathBuf>,
+    /// O que se lê na referência; lê-se o disco uma só vez, ao apanhar.
+    label: String,
     /// A referência já está do outro lado; e se foi este rato que a levou.
     shown: bool,
     carried: bool,
@@ -37,10 +39,13 @@ pub fn message(kind: u8, batch: u32, label: &str) -> Vec<u8> {
     [&[kind][..], &batch.to_be_bytes(), label.as_bytes()].concat()
 }
 
-/// O que se lê na referência: o primeiro nome e quantos mais.
+/// O que se lê na referência: o primeiro nome (com `/` se for pasta) e quantos mais.
 fn label(paths: &[PathBuf]) -> String {
     let first = paths.first().and_then(|path| path.file_name()).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let first: String = first.chars().filter(|c| !c.is_control()).take(60).collect();
+    let mut first: String = first.chars().filter(|c| !c.is_control()).take(60).collect();
+    if paths.first().is_some_and(|path| path.is_dir()) {
+        first.push('/');
+    }
     match paths.len() {
         0 | 1 => first,
         more => format!("{first} (+{})", more - 1),
@@ -53,11 +58,12 @@ impl Hub {
         let batch = getrandom::u32().unwrap_or_default();
         // Arrastado com o rato dele: não sai daqui com o botão premido, volta ele para casa.
         let theirs = peer.is_steering_me();
+        let label = label(&paths);
         if theirs {
-            peer.links.send(CARRY, message(BACK, batch, &label(&paths)));
+            peer.links.send(CARRY, message(BACK, batch, &label));
         }
         dropzone::carrying(!theirs);
-        self.carry.offer = Some(Offer { node, batch, paths, shown: theirs, carried: !theirs, released: false, since: Instant::now() });
+        self.carry.offer = Some(Offer { node, batch, paths, label, shown: theirs, carried: !theirs, released: false, since: Instant::now() });
     }
 
     /// O botão continua premido e o rato já está no nó: mostra-se lá a referência.
@@ -66,7 +72,7 @@ impl Hub {
         let Some(offer) = self.carry.offer.as_mut().filter(|offer| !offer.shown && target.as_ref() == Some(&offer.node)) else { return };
         offer.shown = true;
         if let Some(peer) = self.peers.get_mut(&offer.node) {
-            peer.drive(CARRY, message(GHOST, offer.batch, &label(&offer.paths)));
+            peer.drive(CARRY, message(GHOST, offer.batch, &offer.label));
         }
     }
 

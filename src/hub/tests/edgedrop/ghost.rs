@@ -28,7 +28,7 @@ async fn nothing_goes_before_the_drop_and_then_lands_where_pointed() {
     let dir = tree("referencia");
     let (a, _b) = crossed(&dir).await;
     assert!(SHOWN.with_borrow(|all| all[0].take));
-    assert!(GHOSTS.with_borrow(|all| matches!(&all[..], [(label, false)] if label.starts_with("pasta (+1) · "))));
+    assert!(GHOSTS.with_borrow(|all| matches!(&all[..], [(label, false)] if label.starts_with("pasta/ (+1) · "))));
     assert!(!dir.join("apontada/nota.txt").exists() && !dir.join("apontada/pasta").exists());
     a.input(Input::Button(272, false));
     assert!(arrives(&dir.join("apontada/pasta/dentro")).await);

@@ -25,6 +25,19 @@ pub use ghost::{can_take, ghost, hooked, land, unghost};
 pub use linux::{can_take, ghost, land, unghost};
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
 pub use other::{can_take, ghost, land, unghost};
+/// Do que a referência diz (`nome/ (+2) · computador`): a extensão do primeiro, só letras e
+/// números (o texto vem do outro lado e não pode chegar ao sistema como caminho), e se é pasta.
+#[cfg(any(windows, test))]
+pub fn kind_of(label: &str) -> (&str, bool) {
+    let name = label.rsplit_once(" · ").map_or(label, |(name, _)| name);
+    let name = name.rsplit_once(" (+").filter(|(_, more)| more.ends_with(')')).map_or(name, |(name, _)| name);
+    if name.ends_with('/') {
+        return ("", true);
+    }
+    let plain = |end: &&str| end.len() <= 10 && end.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    (name.rsplit_once('.').map(|(_, end)| end).filter(plain).unwrap_or(""), false)
+}
+
 /// Onde se largou a referência: a pasta por baixo do ponteiro, ou nenhuma (Transferências).
 pub type Spot = Option<PathBuf>;
 
@@ -91,7 +104,15 @@ mod other;
 
 #[cfg(test)]
 mod tests {
-    use super::past;
+    use super::{kind_of, past};
+
+    #[test]
+    fn the_reference_says_what_kind_of_thing_it_is() {
+        assert_eq!(kind_of("relatório.pdf (+2) · Sala"), ("pdf", false));
+        assert_eq!(kind_of("fotos/ · Sala"), ("", true));
+        assert_eq!(kind_of("LEIAME · Sala"), ("", false));
+        assert_eq!(kind_of(r"a.\\outro\x · Sala"), ("", false), "nada que pareça um caminho");
+    }
 
     #[test]
     fn the_edge_only_counts_after_having_been_inward() {

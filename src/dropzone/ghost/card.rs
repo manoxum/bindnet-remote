@@ -5,12 +5,17 @@ use windows_sys::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_R
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, GetWindowTextW, WM_ERASEBKGND, WM_NCDESTROY, WM_PAINT};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    DI_NORMAL, DrawIconEx, GetCursorPos, GetPropW, GetWindowRect, GetWindowTextW, WM_ERASEBKGND, WM_NCDESTROY, WM_PAINT,
+};
 use windows_sys::w;
 
 /// Fundo, texto, apagado, linha, realce e o seu fundo (como em `panel/static/app.css`).
 const LIGHT: [u32; 6] = [0xffffff, 0x151922, 0x626a79, 0xe1e4ea, 0x087e58, 0xe6f4ee];
 const DARK: [u32; 6] = [0x151b28, 0xf1f4f8, 0x98a3b5, 0x263041, 0x1fbf86, 0x14332a];
+
+/// Onde a janela guarda o ícone a desenhar à esquerda do texto.
+pub const ICON: *const u16 = w!("bindnet-icon");
 
 /// Cantos redondos e o desenho próprio numa janela de texto.
 pub fn dress(window: HWND) {
@@ -75,13 +80,18 @@ unsafe fn draw(window: HWND) {
         let tall = area.bottom > 70;
         let parts = [(lines.next(), -18, 700, ink), (lines.next(), -15, 400, muted)];
         let mut top = if tall { area.bottom / 2 - 24 } else { 8 };
+        let icon = GetPropW(window, ICON);
+        let (left, align) = if icon.is_null() { (12, DT_CENTER) } else { (52, DT_LEFT) };
+        if !icon.is_null() {
+            DrawIconEx(dc, 10, area.bottom / 2 - 16, icon, 32, 32, 0, std::ptr::null_mut(), DI_NORMAL);
+        }
         for (line, height, weight, tone) in parts {
             let Some(line) = line else { continue };
             let font = CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET.into(), 0, 0, CLEARTYPE_QUALITY.into(), 0, w!("Segoe UI"));
             let old = SelectObject(dc, font);
             SetTextColor(dc, colour(tone));
-            let mut place = RECT { left: 12, top, right: area.right - 12, bottom: area.bottom };
-            let used = DrawTextW(dc, line.as_ptr(), line.len() as i32, &mut place, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+            let mut place = RECT { left, top, right: area.right - 12, bottom: area.bottom };
+            let used = DrawTextW(dc, line.as_ptr(), line.len() as i32, &mut place, align | DT_WORDBREAK | DT_NOPREFIX);
             top += used + 6;
             SelectObject(dc, old);
             DeleteObject(font);
