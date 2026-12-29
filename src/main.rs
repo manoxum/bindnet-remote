@@ -3,6 +3,8 @@
 mod appwindow;
 mod bulk;
 mod clipboard;
+#[cfg(windows)]
+mod crash;
 mod devices;
 mod direct;
 mod files;
@@ -27,6 +29,8 @@ use ipc::Ask;
 // Um só fio: nada espera por trancas, e a memória fica pequena.
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> anyhow::Result<()> {
+    #[cfg(windows)]
+    crash::watch();
     tokio::task::LocalSet::new().run_until(serve()).await
 }
 
@@ -44,9 +48,11 @@ async fn serve() -> anyhow::Result<()> {
             None => return Ok(()),
         }
     };
+    step("configuração recebida");
     bindnet_p2p::home::start();
     let (events, waiting) = unbounded_channel();
     let hub = Hub::start(first, events.clone()).await?;
+    step("centro pronto");
     let read = async {
         while let Ok(Some(line)) = lines.next_line().await {
             match serde_json::from_str(&line) {
@@ -57,4 +63,9 @@ async fn serve() -> anyhow::Result<()> {
     };
     tokio::select! { _ = hub.run(waiting) => {}, _ = read => {} }
     Ok(())
+}
+
+/// Marcos do arranque no registo: se o agente cair, sabe-se até onde chegou.
+fn step(reached: &str) {
+    eprintln!("arranque: {reached}");
 }
