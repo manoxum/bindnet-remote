@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use super::frame::{BACK, CANCEL, GHOST, label, message};
+use super::note::note;
 use super::out::Gesture;
 use crate::dropzone;
 use crate::hub::Hub;
@@ -14,12 +16,6 @@ use crate::wire::frames::CARRY;
 const CROSSING: Duration = Duration::from_secs(5);
 /// Com a referência do outro lado, à espera de ser largada.
 const LONGEST: Duration = Duration::from_secs(90);
-
-/// Os tipos de `CARRY` da travessia por referência (0 e 1 são os do arrasto a continuar).
-pub const CANCEL: u8 = 0;
-pub const GHOST: u8 = 2;
-pub const SEND: u8 = 3;
-pub const BACK: u8 = 4;
 
 pub(super) struct Offer {
     node: String,
@@ -35,30 +31,16 @@ pub(super) struct Offer {
     since: Instant,
 }
 
-pub fn message(kind: u8, batch: u32, label: &str) -> Vec<u8> {
-    [&[kind][..], &batch.to_be_bytes(), label.as_bytes()].concat()
-}
-
-/// O que se lê na referência: o primeiro nome (com `/` se for pasta) e quantos mais.
-fn label(paths: &[PathBuf]) -> String {
-    let first = paths.first().and_then(|path| path.file_name()).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut first: String = first.chars().filter(|c| !c.is_control()).take(60).collect();
-    if paths.first().is_some_and(|path| path.is_dir()) {
-        first.push('/');
-    }
-    match paths.len() {
-        0 | 1 => first,
-        more => format!("{first} (+{})", more - 1),
-    }
-}
-
 impl Hub {
     pub(in crate::hub) fn caught(&mut self, node: String, paths: Vec<PathBuf>) {
-        let Some(peer) = self.peers.get_mut(&node).filter(|peer| peer.takes_ghost() && peer.node.clipboard_files) else { return };
+        let Some(peer) = self.peers.get_mut(&node).filter(|peer| peer.takes_ghost() && peer.node.clipboard_files) else {
+            return note("arrasto apanhado, mas o nó já não o aceita (ligação ou interruptor)");
+        };
         let batch = getrandom::u32().unwrap_or_default();
         // Arrastado com o rato dele: não sai daqui com o botão premido, volta ele para casa.
         let theirs = peer.is_steering_me();
         let label = label(&paths);
+        note(if theirs { "arrasto apanhado: o rato do outro volta para casa com a referência" } else { "arrasto apanhado: à espera que o rato passe" });
         if theirs {
             peer.links.send(CARRY, message(BACK, batch, &label));
         }
@@ -71,6 +53,7 @@ impl Hub {
         let target = self.pilot.target();
         let Some(offer) = self.carry.offer.as_mut().filter(|offer| !offer.shown && target.as_ref() == Some(&offer.node)) else { return };
         offer.shown = true;
+        note("o rato passou com o botão premido: referência pedida ao outro lado");
         if let Some(peer) = self.peers.get_mut(&offer.node) {
             peer.drive(CARRY, message(GHOST, offer.batch, &offer.label));
         }
@@ -89,11 +72,12 @@ impl Hub {
                 offer.released = true;
                 dropzone::carrying(false);
                 dropzone::released();
+                note("largado no outro lado: à espera do pedido dos ficheiros");
             }
-            Gesture::Released => self.drop_offer(true),
-            Gesture::Cancelled => self.drop_offer(true),
+            Gesture::Released => self.give_up_offer("largado antes de a referência estar no outro lado"),
+            Gesture::Cancelled => self.give_up_offer("cancelado com Escape"),
             // O rato voltou atrás.
-            Gesture::Other if offer.shown && !there => self.drop_offer(true),
+            Gesture::Other if offer.shown && !there => self.give_up_offer("o rato saiu do computador de destino"),
             Gesture::Other => {}
         }
     }
@@ -102,9 +86,18 @@ impl Hub {
     pub(super) fn offer_wanted(&mut self, node: &str, batch: u32) {
         // O que daqui se levou só sai depois de o botão ter sido largado aqui.
         let ready = |offer: &mut Offer| offer.node == node && offer.batch == batch && offer.shown && (!offer.carried || offer.released);
-        let Some(offer) = self.carry.offer.take_if(ready) else { return };
+        let Some(offer) = self.carry.offer.take_if(ready) else {
+            return note("pedido de envio sem oferta à espera (expirou, ou o botão daqui não foi visto a subir)");
+        };
         dropzone::carrying(false);
-        self.carry_files(node, offer.paths, batch);
+        if !self.carry_files(node, offer.paths, batch) {
+            note("pedido de envio recebido, mas o nó já não o aceita");
+        }
+    }
+
+    fn give_up_offer(&mut self, why: &str) {
+        note(why);
+        self.drop_offer(true);
     }
 
     /// `tell`: o outro lado tira a referência.
@@ -118,12 +111,14 @@ impl Hub {
 
     pub(super) fn offer_cancelled(&mut self, node: &str, batch: u32) {
         if self.carry.offer.as_ref().is_some_and(|offer| offer.node == node && offer.batch == batch) {
+            note("o outro lado desistiu (recusou, não mostrou a referência, ou largou-se cedo demais)");
             self.drop_offer(false);
         }
     }
 
     pub(super) fn offer_gone(&mut self, node: &str) {
         if self.carry.offer.as_ref().is_some_and(|offer| offer.node == node) {
+            note("perdeu-se a ligação ao nó da oferta");
             self.drop_offer(false);
         }
     }
@@ -131,15 +126,16 @@ impl Hub {
     pub(super) fn recheck_offer(&mut self) {
         let off = |offer: &&Offer| self.peers.get(&offer.node).is_none_or(|peer| !peer.node.clipboard_files);
         if self.carry.offer.as_ref().filter(off).is_some() {
-            self.drop_offer(true);
+            self.give_up_offer("o acordo ou a ligação deixaram de o cobrir");
         }
     }
 
     pub(super) fn offer_tick(&mut self) {
         let late = |offer: &&Offer| offer.since.elapsed() > if offer.shown { LONGEST } else { CROSSING };
-        if self.carry.offer.as_ref().filter(late).is_some() {
-            eprintln!("atravessar ficheiros: não se largaram a tempo; nada foi enviado");
-            self.drop_offer(true);
+        if let Some(offer) = self.carry.offer.as_ref().filter(late) {
+            let why =
+                if offer.shown { "não se largaram a tempo; nada foi enviado" } else { "o rato não passou para o outro computador em 5 s; nada foi enviado" };
+            self.give_up_offer(why);
         }
     }
 }

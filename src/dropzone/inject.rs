@@ -5,8 +5,10 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
 
 fn send(input: INPUT) {
-    // SAFETY: um gesto nosso, do tamanho dito.
-    unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) };
+    // SAFETY: um gesto nosso, do tamanho dito. Devolve 0 se o sistema o recusar.
+    if unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) } == 0 {
+        crate::appwindow::log::note_as("atravessar ficheiros", "o Windows recusou o gesto injetado (janela de administrador à frente?)");
+    }
 }
 
 /// Um Escape: o programa que começou o arrasto cancela-o, ainda com o botão premido.

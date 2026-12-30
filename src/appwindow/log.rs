@@ -9,11 +9,16 @@ const AGAIN: Duration = Duration::from_secs(5);
 static LAST: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
 pub fn note(message: &str) {
+    note_as("janela", message);
+}
+
+/// O mesmo para outro assunto, com a sua palavra à frente.
+pub fn note_as(area: &str, message: &str) {
     let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let now = Instant::now();
     if last.as_ref().is_some_and(|(said, at)| said == message && now.duration_since(*at) < AGAIN) {
         return;
     }
     *last = Some((message.into(), now));
-    eprintln!("janela: {message}");
+    eprintln!("{area}: {message}");
 }

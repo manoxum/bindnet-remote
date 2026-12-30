@@ -95,6 +95,18 @@ pub fn button_down() -> bool {
     [VK_LBUTTON, VK_RBUTTON].into_iter().any(|key| unsafe { GetAsyncKeyState(key.into()) } < 0)
 }
 
+/// Porque é que o arrasto não se apanhou; sem nomes, e fora dos ganchos.
+pub fn report(entered: bool, cancelled: bool, released: bool, away: bool) {
+    let why = match () {
+        _ if !entered => "nenhum arrasto entrou na faixa (não era de ficheiros, ou o programa corre como administrador)",
+        _ if !cancelled => "o arrasto entrou sem ficheiros no disco (ZIP, telefone, anexo)",
+        _ if released => "o botão subiu antes de o arrasto sair da faixa",
+        _ if away => "o ponteiro saiu da faixa e o arrasto não se deu por cancelado",
+        _ => "o Escape não cancelou o arrasto",
+    };
+    crate::appwindow::log::note_as("atravessar ficheiros", why);
+}
+
 /// Os ficheiros que o arrasto traz.
 pub fn paths(data: &IDataObject) -> Vec<PathBuf> {
     let format = FORMATETC { cfFormat: CF_HDROP.0, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };

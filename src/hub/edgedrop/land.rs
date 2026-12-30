@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::offer::{BACK, CANCEL, GHOST, SEND, message};
+use super::frame::{BACK, CANCEL, GHOST, SEND, message};
+use super::note::note;
 use crate::dropzone::{self, Spot};
 use crate::hub::{Event, Hub};
 use crate::wire::frames::CARRY;
@@ -47,13 +48,19 @@ impl Hub {
             // Só quem manda neste computador mostra cá uma referência; um nó «só ver» não.
             GHOST if self.peers.get(node).is_some_and(|peer| peer.node.drives_me()) => self.show_ghost(node, batch, label, false),
             // Arrastámos no nó com o rato daqui, ainda premido: o rato volta, e a referência com ele.
-            BACK if self.pilot.target().as_deref() == Some(node) && self.pilot.drags_home() && self.may_land(node) => {
+            BACK if self.pilot.target().as_deref() == Some(node) && self.pilot.drags_home() && self.land_refusal(node, true).is_none() => {
                 let before = self.pilot.target();
                 self.pilot.abort(&mut self.peers);
                 self.crossed(before, None);
                 self.show_ghost(node, batch, label, true);
             }
             GHOST | BACK => {
+                note(match () {
+                    _ if kind == GHOST => "referência recusada: esse nó não manda neste computador (acordo ou «só ver»)",
+                    _ if self.pilot.target().as_deref() != Some(node) => "volta recusada: o rato daqui já não está nesse nó",
+                    _ if !self.pilot.drags_home() => "volta recusada: sem empurrão para este computador com o botão premido há menos de 3 s",
+                    _ => self.land_refusal(node, true).unwrap_or("volta recusada"),
+                });
                 if let Some(peer) = self.peers.get_mut(node) {
                     peer.links.send(CARRY, message(CANCEL, batch, ""));
                 }
@@ -70,14 +77,9 @@ impl Hub {
         }
     }
 
-    fn may_land(&self, node: &str) -> bool {
-        let agreed = self.peers.get(node).is_some_and(|peer| peer.node.clipboard_files && !peer.node.mobile);
-        agreed && self.ready && self.admits(node) && !self.room.crowded()
-    }
-
     fn show_ghost(&mut self, node: &str, batch: u32, label: String, local: bool) {
-        if !self.may_land(node) {
-            return;
+        if let Some(why) = self.land_refusal(node, local) {
+            return note(why);
         }
         self.hide_ghost(true);
         // De quem é o que vai cair aqui.
@@ -91,15 +93,24 @@ impl Hub {
 
     pub(in crate::hub) fn ghost_landed(&mut self, node: &str, batch: u32, spot: Option<Spot>) {
         let Some(ghost) = self.carry.land.ghost.take_if(|ghost| ghost.node == node && ghost.batch == batch) else { return };
-        let allowed = self.may_land(node) && (ghost.local || self.peers.get(node).is_some_and(|peer| peer.node.drives_me()));
+        let refusal = self.land_refusal(node, ghost.local);
+        let allowed = refusal.is_none() && (ghost.local || self.peers.get(node).is_some_and(|peer| peer.node.drives_me()));
         let Some(peer) = self.peers.get_mut(node) else { return };
         let kind = match spot {
             Some(spot) if allowed && ghost.since.elapsed() >= SEEN => {
                 peer.clip.inbound.expect(batch, !ghost.local);
                 self.carry.land.waiting = Some((node.into(), batch, spot, Instant::now()));
+                note("referência largada: pedem-se os ficheiros");
                 SEND
             }
-            _ => CANCEL,
+            spot => {
+                note(match spot {
+                    None => "desistiu-se da referência (Escape, saída, ou o sistema não a conseguiu mostrar)",
+                    Some(_) if !allowed => refusal.unwrap_or("o nó deixou de mandar aqui"),
+                    Some(_) => "largada antes de a referência se ver (menos de 300 ms)",
+                });
+                CANCEL
+            }
         };
         peer.links.send(CARRY, message(kind, batch, ""));
     }
@@ -107,8 +118,11 @@ impl Hub {
     /// A lista pedida que não veio, e a referência esquecida, acabam.
     pub(super) fn land_tick(&mut self) {
         let coming = |node: &str, batch| self.peers.get(node).is_some_and(|peer| peer.clip.inbound.holds(batch));
-        self.carry.land.waiting.take_if(|(node, batch, _, since)| since.elapsed() > LIST && !coming(node, *batch));
+        if self.carry.land.waiting.take_if(|(node, batch, _, since)| since.elapsed() > LIST && !coming(node, *batch)).is_some() {
+            note("os ficheiros pedidos não chegaram a começar em 30 s");
+        }
         if self.carry.land.ghost.as_ref().is_some_and(|ghost| ghost.since.elapsed() > SHOWN_FOR) {
+            note("referência à vista há 90 s sem se largar: retirada");
             self.hide_ghost(true);
         }
     }

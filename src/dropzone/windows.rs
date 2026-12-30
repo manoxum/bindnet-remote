@@ -12,7 +12,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
 use super::ghost::card;
-use super::screen::{button_down, place, primary_down, unused};
+use super::screen::{button_down, place, primary_down, report, unused};
 use super::{Given, QUIET, Zone, drop_target};
 use crate::appwindow::system::Moved;
 use crate::wire::frames::Side;
@@ -135,6 +135,9 @@ fn run(zone: &Zone) -> Given {
                 given = found;
                 break;
             }
+        }
+        if zone.take && !matches!(given, Given::Caught(_)) {
+            report(target.as_ref().is_some_and(drop_target::Registered::entered), cancelled, released >= RELEASED, away >= AWAY);
         }
         if target.as_ref().is_some_and(|target| !target.entered()) {
             given = Given::Unused;

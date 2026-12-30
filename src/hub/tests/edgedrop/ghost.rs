@@ -37,6 +37,18 @@ async fn nothing_goes_before_the_drop_and_then_lands_where_pointed() {
 }
 
 #[tokio::test]
+async fn coming_back_needs_no_permission_to_be_controlled() {
+    // Quem só controla nunca pede ao sistema para ser controlado: o arrasto de volta vale na mesma.
+    let dir = tree("so-controla");
+    let (a, _b) = super::guard::dragging_there(&dir, true, false).await;
+    assert!(GHOSTS.with_borrow(|all| all.len() == 1));
+    sleep(Duration::from_millis(400)).await;
+    a.input(Input::Button(272, false));
+    assert!(arrives(&dir.join("apontada/nota.txt")).await);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
 async fn going_back_gives_up_without_sending() {
     let dir = tree("desiste");
     let (a, _b) = crossed(&dir).await;

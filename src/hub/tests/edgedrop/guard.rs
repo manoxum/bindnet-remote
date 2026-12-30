@@ -34,12 +34,15 @@ async fn back_without_the_button_held_is_refused() {
 }
 
 /// `a` arrasta em `b`; `shove`: empurra a borda de `b` que dá para casa.
-async fn dragging_there(dir: &Path, shove: bool) -> (Computer, Computer) {
+pub(super) async fn dragging_there(dir: &Path, shove: bool, ready_here: bool) -> (Computer, Computer) {
     TAKES.set(true);
     let (a, b) = ready(dir, true).await;
     std::fs::create_dir_all(dir.join("apontada")).unwrap();
     let store = dir.to_path_buf();
-    let _ = a.events.send(Event::Look(Box::new(move |hub| hub.peers[ID].clip.inbound.move_to(&store))));
+    let _ = a.events.send(Event::Look(Box::new(move |hub| {
+        hub.peers[ID].clip.inbound.move_to(&store);
+        hub.ready = ready_here;
+    })));
     SPOT.set(Some(dir.join("apontada")));
     DROPPED.set(vec![dir.join("enviar/nota.txt")]);
     a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
@@ -56,7 +59,7 @@ async fn dragging_there(dir: &Path, shove: bool) -> (Computer, Computer) {
 #[tokio::test]
 async fn the_node_hands_the_drag_back_and_it_lands_only_on_release() {
     let dir = tree("volta");
-    let (a, _b) = dragging_there(&dir, true).await;
+    let (a, _b) = dragging_there(&dir, true, true).await;
     assert!(GHOSTS.with_borrow(|all| matches!(&all[..], [(label, true)] if label.starts_with("nota.txt · "))));
     sleep(Duration::from_millis(400)).await;
     nothing_landed(&dir).await;
@@ -68,7 +71,7 @@ async fn the_node_hands_the_drag_back_and_it_lands_only_on_release() {
 #[tokio::test]
 async fn a_plain_click_on_the_node_does_not_let_it_hand_files_over() {
     let dir = tree("clique");
-    let (a, _b) = dragging_there(&dir, false).await;
+    let (a, _b) = dragging_there(&dir, false, true).await;
     sleep(Duration::from_millis(400)).await;
     a.input(Input::Button(272, false));
     assert!(GHOSTS.with_borrow(Vec::is_empty));
@@ -79,7 +82,7 @@ async fn a_plain_click_on_the_node_does_not_let_it_hand_files_over() {
 #[tokio::test]
 async fn a_release_right_as_the_reference_shows_cancels() {
     let dir = tree("cedo");
-    let (a, _b) = dragging_there(&dir, true).await;
+    let (a, _b) = dragging_there(&dir, true, true).await;
     a.input(Input::Button(272, false));
     nothing_landed(&dir).await;
     let _ = std::fs::remove_dir_all(dir);
