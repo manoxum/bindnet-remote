@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use super::Act;
+use super::{Act, keys};
 use crate::wire::frames::{self, BUTTON, ENTER, HELD, KEY, LEAVE, MOTION, POINTER, SCROLL, TEXT};
 
 /// Primeiro código evdev de botão de rato; abaixo são teclas.
@@ -57,11 +57,18 @@ impl Held {
                 self.set(code, down);
                 press(code, down)
             }),
-            HELD => return self.become_(frames::read_codes(data).into_iter().collect()),
+            HELD => return self.confirm(frames::read_codes(data).into_iter().collect()),
             LEAVE => return self.release(),
             _ => None,
         };
         one.into_iter().collect()
+    }
+
+    /// Um HELD larga o que já não diz, mas só volta a premir o que não se repete: um estado velho
+    /// de quem controla deixava uma tecla a repetir-se sem parar.
+    fn confirm(&mut self, mut wanted: BTreeSet<u16>) -> Vec<Act> {
+        wanted.retain(|&code| self.0.contains(&code) || !keys::repeats(code));
+        self.become_(wanted)
     }
 
     fn become_(&mut self, wanted: BTreeSet<u16>) -> Vec<Act> {
@@ -96,8 +103,22 @@ mod tests {
     #[test]
     fn a_refused_list_still_releases() {
         let mut held = Held::default();
-        held.read(HELD, &frames::codes([30, 46, 272]));
+        for (kind, code) in [(KEY, 30), (KEY, 46), (BUTTON, 272)] {
+            held.read(kind, &frames::code(code, true));
+        }
         assert_eq!(held.let_up(&[46]), [(KEY, frames::code(30, false)), (BUTTON, frames::code(272, false))]);
         assert!(held.let_up(&[30, 46, 272, 1]).is_empty());
+    }
+
+    #[test]
+    fn a_list_never_presses_a_key_that_repeats() {
+        let mut held = Held::default();
+        // O C já largado aqui que quem controla ainda julga premido: não volta.
+        assert!(held.read(HELD, &frames::codes([46])).is_empty());
+        assert!(held.is_empty());
+        // Modificadores e botões voltam; o C que continua premido fica.
+        assert_eq!(held.read(HELD, &frames::codes([42, 46, 272])), [Act::Key(42, true), Act::Button(272, true)]);
+        assert_eq!(held.read(KEY, &frames::code(46, true)), [Act::Key(46, true)]);
+        assert!(held.read(HELD, &frames::codes([42, 46, 272])).is_empty());
     }
 }

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use super::super::Hub;
 use super::super::peer::{Peer, Task};
+use super::reply;
 use crate::clipboard::image;
 use crate::wire::messages::Clip;
 
@@ -20,6 +21,12 @@ pub enum Picture {
 pub struct Pictures {
     mark: Arc<Mutex<Option<u64>>>,
     sending: Option<Task>,
+}
+
+impl Pictures {
+    pub(super) fn sending(&self) -> bool {
+        self.sending.as_ref().is_some_and(Task::running)
+    }
 }
 
 pub(super) fn takes(peer: &Peer) -> bool {
@@ -46,12 +53,13 @@ impl Hub {
             Picture::Local(png, mark) if peer.connected() && takes(peer) => send(peer, png, mark),
             Picture::Local(..) => {}
             Picture::Arrived(png) => {
+                let Some(reply) = peer.clip.answered() else { return };
                 peer.clip.pictures = Pictures { mark: Arc::new(Mutex::new(Some(mark(&png)))), sending: None };
                 // O que se copiou antes já lá não está: volta a poder seguir.
                 peer.clip.text.clear();
                 (peer.clip.sending, peer.clip.sent) = (None, Default::default());
                 eprintln!("área de transferência: imagem recebida");
-                tokio::spawn(async move { image::write(&png).await });
+                reply::write_unless_changed(reply, async move { image::write(&png).await });
             }
         }
     }
@@ -64,6 +72,7 @@ fn send(peer: &mut Peer, png: Vec<u8>, mark: u64) {
     let sent = Arc::new(Mutex::new(Some(mark)));
     peer.clip.pictures = Pictures { mark: sent.clone(), sending: None };
     peer.clip.text.clear();
+    peer.clip.overtake();
     (peer.clip.sending, peer.clip.sent) = (None, Default::default());
     let sender = peer.sender.clone();
     peer.clip.pictures.sending = Some(Task::spawn(async move {

@@ -11,7 +11,7 @@ use super::{Event, Hub, peer::Task};
 use crate::clipboard::{self, files};
 use crate::ipc::Node;
 use crate::link::Set;
-use crate::wire::frames::{CLIPBOARD, CLIPBOARD_REQUEST, MAX_CLIPBOARD};
+use crate::wire::frames::CLIPBOARD;
 
 use first::first_name;
 mod first;
@@ -19,6 +19,7 @@ pub mod image;
 mod incoming;
 mod news;
 mod outgoing;
+mod reply;
 mod thrown;
 
 pub use incoming::{Inbound, Whole};
@@ -42,6 +43,8 @@ pub struct State {
     /// O último texto trocado com ele.
     text: String,
     asked: Option<Instant>,
+    /// O pedido por responder: o que ele trouxer não passa por cima de uma cópia mais nova.
+    reply: Option<reply::Reply>,
     /// Os ficheiros que se lhe estão a enviar ou enviaram: a mesma seleção não se repete.
     sending: Option<Task>,
     sent: outgoing::Sent,
@@ -59,8 +62,19 @@ impl State {
     pub fn new(node: &Node, dir: &Path, links: Arc<Set>, events: &UnboundedSender<Event>) -> State {
         let inbound = Arc::new(Inbound::new(&node.id, dir, links, events.clone()));
         let (sent, warned, turn) = (Default::default(), Default::default(), Default::default());
-        let state =
-            State { text: String::new(), asked: None, sending: None, sent, warned, pictures: Default::default(), before: None, inbound, thrown: vec![], turn };
+        let state = State {
+            text: String::new(),
+            asked: None,
+            reply: None,
+            sending: None,
+            sent,
+            warned,
+            pictures: Default::default(),
+            before: None,
+            inbound,
+            thrown: vec![],
+            turn,
+        };
         state.inbound.agree(node);
         state
     }
@@ -115,29 +129,8 @@ impl Hub {
         {
             peer.links.send(CLIPBOARD, text.clone().into_bytes());
             peer.clip.text = text;
+            peer.clip.overtake();
             (peer.clip.sending, peer.clip.sent, peer.clip.pictures) = (None, Default::default(), Default::default());
-        }
-    }
-
-    pub(super) fn paste(&mut self, node: &str, data: Vec<u8>) {
-        let Some(peer) = self.peers.get_mut(node) else { return };
-        let asked = peer.clip.asked.take().is_some_and(|at| at.elapsed() < ASKED);
-        let Ok(text) = String::from_utf8(data) else { return };
-        if peer.node.clipboard && (peer.node.drives_me() || asked) && text.len() <= MAX_CLIPBOARD && text != peer.clip.text {
-            peer.clip.text.clone_from(&text);
-            peer.clip.pictures = Default::default();
-            tokio::spawn(async move { clipboard::write(&text).await });
-        }
-    }
-
-    pub fn request_clipboard(&mut self, node: &str) {
-        if let Some(peer) = self.peers.get_mut(node)
-            && peer.node.syncs()
-            && !peer.node.mobile
-        {
-            peer.clip.asked = Some(Instant::now());
-            peer.clip.inbound.ask();
-            peer.links.send(CLIPBOARD_REQUEST, vec![]);
         }
     }
 }

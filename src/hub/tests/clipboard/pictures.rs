@@ -1,6 +1,11 @@
 //! Uma imagem copiada cola-se no outro computador, e não volta.
 use super::*;
+use crate::clipboard::PASTED;
 use crate::clipboard::image::{COPIED_IMAGE, MAX_IMAGE, PASTED_IMAGES, valid};
+use crate::hub::Hub;
+use crate::hub::clipboard::News;
+use crate::hub::clipboard::image::Picture;
+use crate::wire::frames::CLIPBOARD;
 
 /// Cabeçalho de um PNG de `width` por `height`, com enchimento de vários blocos.
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -56,4 +61,74 @@ async fn the_text_switch_also_covers_images() {
     settle().await;
     cross(&a);
     assert_eq!(arrived().await, 0, "quem envia tem-na desligada");
+}
+
+fn look(computer: &Computer, then: impl FnOnce(&mut Hub) + Send + 'static) {
+    let _ = computer.events.send(Event::Look(Box::new(then)));
+}
+
+/// A resposta do outro, com o que ele tinha antes: um texto e uma imagem, cada um a um pedido.
+async fn old_answers(a: &Computer, meanwhile: impl Fn()) -> (usize, usize) {
+    for picture in [false, true] {
+        look(a, |hub| hub.request_clipboard(ID));
+        settle().await;
+        meanwhile();
+        look(a, move |hub| match picture {
+            true => hub.clip_news(ID, News::Picture(Picture::Arrived(png(10, 10)))),
+            false => hub.frame(ID, CLIPBOARD, b"velho".to_vec()),
+        });
+        settle().await;
+    }
+    (PASTED.with_borrow(Vec::len), arrived().await)
+}
+
+/// `b` não responde: as respostas são as que o teste entrega.
+async fn silent(dir: &Path) -> (Computer, Computer) {
+    let (a, mut b) = ready(dir, ("send", "receive")).await;
+    b.change(|node| (node.clipboard, node.clipboard_files) = (false, false));
+    settle().await;
+    (a, b)
+}
+
+#[tokio::test]
+async fn an_answer_is_written_if_nothing_was_copied_meanwhile() {
+    let tree = Tree::new("resposta");
+    let (a, _b) = silent(&tree.0).await;
+    COPIED_IMAGE.set(png(800, 600));
+    assert_eq!(old_answers(&a, || {}).await, (1, 1));
+}
+
+#[tokio::test]
+async fn an_answer_does_not_erase_a_newer_screenshot() {
+    let tree = Tree::new("captura-nova");
+    let (a, _b) = silent(&tree.0).await;
+    COPIED_IMAGE.set(png(800, 600));
+    let next = std::cell::Cell::new(801);
+    let screenshot = || {
+        next.set(next.get() + 1);
+        COPIED_IMAGE.set(png(next.get(), 600));
+    };
+    assert_eq!(old_answers(&a, screenshot).await, (0, 0));
+}
+
+#[tokio::test]
+async fn an_answer_older_than_the_image_being_sent_is_dropped() {
+    let tree = Tree::new("a-caminho");
+    let (a, _b) = silent(&tree.0).await;
+    for sent_first in [true, false] {
+        // Tudo de uma vez: o envio ainda não andou quando a resposta chega.
+        look(&a, move |hub| {
+            let send = |hub: &mut Hub| hub.clip_news(ID, News::Picture(Picture::Local(png(640, 480), u64::from(sent_first))));
+            if sent_first {
+                send(hub);
+            }
+            hub.request_clipboard(ID);
+            if !sent_first {
+                send(hub);
+            }
+            hub.frame(ID, CLIPBOARD, b"velho".to_vec());
+        });
+        settle().await;
+    }
+    assert_eq!(PASTED.with_borrow(Vec::len), 0);
 }
