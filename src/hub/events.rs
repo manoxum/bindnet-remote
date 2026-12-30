@@ -196,7 +196,7 @@ impl Hub {
             Event::Shown { node, task } => self.view_ended(&node, task),
             Event::Outputs(found) => {
                 self.sound.found(found);
-                self.tell(false);
+                self.arrange();
             }
             Event::Support(found) => {
                 self.deck.support = Some(found);

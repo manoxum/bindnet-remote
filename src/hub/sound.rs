@@ -61,7 +61,7 @@ impl Sound {
     /// extra, e sem ser escolhido em «Som», toca-o a janela dele. É uma só placa, para nada sair
     /// a dobrar, e sem ninguém a usar não envia nada.
     pub(super) fn carries(&self, node: &str, peer: &Peer) -> Option<u8> {
-        if !self.allows(node) {
+        if !self.allows(node) || self.deaf() && peer.window.is_some() {
             return None;
         }
         let (alone, window) = (peer.node.shows_mine() && peer.can_speak(), peer.hears && peer.is_my_monitor());

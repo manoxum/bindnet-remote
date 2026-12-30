@@ -39,3 +39,14 @@ fn plays_here_only_while_nobody_else_can() {
     sound.choose(SoundGroup { outputs: vec!["hdmi".into()], ..SoundGroup::default() });
     assert_eq!(sound.unheard(), None, "já toca na saída escolhida");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn has_no_output_only_without_a_real_one() {
+    let mut sound = Sound::default();
+    assert!(sound.deaf());
+    for (id, deaf) in [("auto_null", true), ("alsa", false)] {
+        sound.found(Found { outputs: vec![Output { id: id.into(), name: id.into() }], current: id.into() });
+        assert_eq!(sound.deaf(), deaf);
+    }
+}

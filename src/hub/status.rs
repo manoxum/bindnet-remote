@@ -50,7 +50,7 @@ impl Hub {
             problem: problems
                 .into_iter()
                 .map(String::as_str)
-                .chain([crate::input::layout_notice(), self.blocked_notice(), self.window_notice()])
+                .chain([crate::input::layout_notice(), self.blocked_notice(), self.window_notice(), self.deaf_notice()])
                 .filter(|text| !text.is_empty())
                 .collect::<Vec<_>>()
                 .join(" "),
