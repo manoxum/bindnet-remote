@@ -6,7 +6,7 @@ use tokio::time::sleep;
 
 use super::ghost::crossed;
 use super::*;
-use crate::dropzone::{GHOSTS, SPOT, TAKES, land};
+use crate::dropzone::{GHOSTS, SPOT, Spot, TAKES, land};
 use crate::hub::edgedrop::{BACK, GHOST, message};
 use crate::wire::frames::CARRY;
 
@@ -43,7 +43,7 @@ pub(super) async fn dragging_there(dir: &Path, shove: bool, ready_here: bool) ->
         hub.peers[ID].clip.inbound.move_to(&store);
         hub.ready = ready_here;
     })));
-    SPOT.set(Some(dir.join("apontada")));
+    SPOT.set(Spot::Folder(Some(dir.join("apontada"))));
     DROPPED.set(vec![dir.join("enviar/nota.txt")]);
     a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
     a.input(Input::Button(272, true));

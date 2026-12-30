@@ -38,9 +38,6 @@ pub fn kind_of(label: &str) -> (&str, bool) {
     (name.rsplit_once('.').map(|(_, end)| end).filter(plain).unwrap_or(""), false)
 }
 
-/// Onde se largou a referência: a pasta por baixo do ponteiro, ou nenhuma (Transferências).
-pub type Spot = Option<PathBuf>;
-
 #[cfg(all(windows, not(test)))]
 pub use inject::{cancel_drag, released};
 #[cfg(all(target_os = "linux", not(test)))]
@@ -101,6 +98,9 @@ pub use other::{aim, ask, can_carry, cancel_drag, carrying, dismiss, released, s
 
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
 mod other;
+
+mod spot;
+pub use spot::{Aim, Spot};
 
 #[cfg(test)]
 mod tests {

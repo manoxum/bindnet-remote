@@ -34,7 +34,7 @@ pub fn primary() -> u16 {
 }
 
 /// Com `panic = "abort"` nada se larga sozinho: um arrasto a meio deixava o botão premido.
-fn release_on_panic() {
+pub(super) fn release_on_panic() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let before = std::panic::take_hook();

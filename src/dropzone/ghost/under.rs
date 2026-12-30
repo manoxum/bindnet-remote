@@ -8,9 +8,39 @@ use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+use super::folder;
+use crate::dropzone::{Aim, Spot};
+
 const EVERY: Duration = Duration::from_millis(150);
 /// Parado este tempo na mesma janela, ela vem para a frente.
 const DWELL: Duration = Duration::from_millis(700);
+
+/// Um sítio do sistema (ambiente de trabalho, Explorador ou barra), onde não se arrasta por gesto.
+fn system(class: &str) -> bool {
+    matches!(class, "Progman" | "WorkerW" | "CabinetWClass" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
+}
+
+fn root_at(at: POINT) -> (HWND, String) {
+    let mut class = [0u16; 32];
+    // SAFETY: só perguntas; o vetor tem o tamanho dito.
+    let (root, length) = unsafe {
+        let root = GetAncestor(WindowFromPoint(at), GA_ROOT);
+        (root, GetClassNameW(root, class.as_mut_ptr(), class.len() as i32).max(0) as usize)
+    };
+    (root, String::from_utf16_lossy(&class[..length]))
+}
+
+/// Onde se largou: uma pasta, ou a aplicação que lá está.
+pub fn spot() -> Spot {
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: `at` é nosso.
+    unsafe { GetCursorPos(&mut at) };
+    let (root, class) = root_at(at);
+    if root.is_null() || system(&class) {
+        return Spot::Folder(folder::under_cursor());
+    }
+    Spot::App(Aim { window: root as usize as u64, x: at.x, y: at.y, since: Instant::now(), local: false })
+}
 
 pub struct Under {
     root: HWND,
@@ -32,17 +62,12 @@ impl Under {
             return;
         }
         self.looked = Instant::now();
-        let mut class = [0u16; 32];
-        // SAFETY: só perguntas; o vetor tem o tamanho dito.
-        let (root, length) = unsafe {
-            let root = GetAncestor(WindowFromPoint(at), GA_ROOT);
-            (root, GetClassNameW(root, class.as_mut_ptr(), class.len() as i32).max(0) as usize)
-        };
-        let class = String::from_utf16_lossy(&class[..length]);
+        let (root, class) = root_at(at);
         let hint = match class.as_str() {
             "Progman" | "WorkerW" => "Largar no ambiente de trabalho",
             "CabinetWClass" => "Largar nesta pasta",
-            _ => "Largar nas Transferências",
+            "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => "Largar nas Transferências",
+            _ => "Largar nesta aplicação",
         };
         if hint != self.hint {
             self.hint = hint;

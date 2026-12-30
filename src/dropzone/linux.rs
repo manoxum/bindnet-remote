@@ -63,7 +63,10 @@ pub fn ghost(label: String, local: bool) -> impl Future<Output = Option<super::S
     let spot = strip::ghost(&label, local);
     async move {
         match spot.await {
-            Ok(Some(spot)) => Some(crate::appwindow::linux::folder(spot).await),
+            Ok(Some(spot)) if spot.at == "app" && spot.id != 0 => {
+                Some(super::Spot::App(super::Aim { window: spot.id, x: 0, y: 0, since: std::time::Instant::now(), local }))
+            }
+            Ok(Some(spot)) => Some(super::Spot::Folder(crate::appwindow::linux::folder(spot).await)),
             _ => None,
         }
     }

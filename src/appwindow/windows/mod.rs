@@ -8,6 +8,6 @@ mod window;
 pub use inject::Target;
 pub use mark::Mark;
 pub use watch::{keeps, pressed, remote_button, shoved, start, targets, tell};
-pub use window::picture;
+pub use window::{out_of_reach, picture};
 
 pub use super::system::Moved;

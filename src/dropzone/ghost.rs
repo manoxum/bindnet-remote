@@ -102,6 +102,6 @@ fn run(label: &str, local: bool, mine: u32) -> Option<Spot> {
         if let Some(icon) = icon {
             DestroyIcon(icon);
         }
-        dropped.then(folder::under_cursor)
+        dropped.then(under::spot)
     }
 }

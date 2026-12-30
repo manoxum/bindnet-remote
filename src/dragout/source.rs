@@ -21,7 +21,7 @@ const NOTIFY: u32 = 0x100;
 const STEPS: i32 = 30;
 
 /// Os ficheiros como o Explorador os daria a arrastar.
-fn data_of(files: &[PathBuf]) -> windows::core::Result<IDataObject> {
+pub(super) fn data_of(files: &[PathBuf]) -> windows::core::Result<IDataObject> {
     let mut lists: Vec<*const ITEMIDLIST> = vec![];
     let wide = |path: &Path| path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<u16>>();
     let parsed = files.iter().try_for_each(|file| {
@@ -42,7 +42,7 @@ fn data_of(files: &[PathBuf]) -> windows::core::Result<IDataObject> {
 }
 
 /// O clique na nossa janela, no máximo 3 s.
-fn clicked(window: HWND) -> bool {
+pub(super) fn clicked(window: HWND) -> bool {
     // SAFETY: a janela é deste fio, que aqui atende as mensagens dele.
     unsafe {
         SetTimer(window, 1, 3000, None);
@@ -110,7 +110,7 @@ pub fn offer(files: &[PathBuf], at: (i32, i32), ready: tokio::sync::oneshot::Sen
     ended?.map(|_| ()).map_err(|problem| problem.to_string())
 }
 
-fn own_window(at: (i32, i32)) -> Result<HWND, String> {
+pub(super) fn own_window(at: (i32, i32)) -> Result<HWND, String> {
     // SAFETY: a janela é deste fio e destrói-se por quem a pediu; os textos acabam em zero.
     let window = unsafe {
         let (none, menu, extra) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());

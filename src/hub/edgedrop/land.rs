@@ -99,7 +99,7 @@ impl Hub {
         let kind = match spot {
             Some(spot) if allowed && ghost.since.elapsed() >= SEEN => {
                 peer.clip.inbound.expect(batch, !ghost.local);
-                self.carry.land.waiting = Some((node.into(), batch, spot, Instant::now()));
+                self.carry.land.waiting = Some((node.into(), batch, spot.taken_by(ghost.local), Instant::now()));
                 note("referência largada: pedem-se os ficheiros");
                 SEND
             }

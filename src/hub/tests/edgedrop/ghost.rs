@@ -5,14 +5,15 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 use super::*;
-use crate::dropzone::{GHOSTS, SPOT, TAKES};
+use crate::dragout::DELIVERED;
+use crate::dropzone::{Aim, GHOSTS, SPOT, Spot, TAKES};
 
 /// `a` arrasta, o arrasto é apanhado e o rato passa para `b`, onde aparece a referência.
 pub(super) async fn crossed(dir: &Path) -> (Computer, Computer) {
     TAKES.set(true);
     let (a, b) = ready(dir, true).await;
     std::fs::create_dir_all(dir.join("apontada")).unwrap();
-    SPOT.set(Some(dir.join("apontada")));
+    SPOT.set(Spot::Folder(Some(dir.join("apontada"))));
     DROPPED.set(vec![dir.join("enviar/pasta"), dir.join("enviar/nota.txt")]);
     held(&a);
     settle().await;
@@ -45,6 +46,39 @@ async fn coming_back_needs_no_permission_to_be_controlled() {
     sleep(Duration::from_millis(400)).await;
     a.input(Input::Button(272, false));
     assert!(arrives(&dir.join("apontada/nota.txt")).await);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn dropped_on_an_application_it_is_saved_and_then_dragged_from_there() {
+    let dir = tree("aplicacao");
+    let (a, b) = crossed(&dir).await;
+    let store = dir.clone();
+    let _ = b.events.send(Event::Look(Box::new(move |hub| hub.dir = store)));
+    SPOT.set(Spot::App(Aim { window: 7, x: 0, y: 0, since: std::time::Instant::now(), local: false }));
+    a.input(Input::Button(272, false));
+    assert!(arrives(&dir.join("downloads/pasta/dentro")).await);
+    sleep(Duration::from_millis(200)).await;
+    let dragged = DELIVERED.with_borrow(Clone::clone);
+    assert!(dragged.len() == 1 && dragged[0].contains(&dir.join("downloads/nota (2).txt")), "{dragged:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn an_application_gets_nothing_without_the_permission_to_act_here() {
+    let dir = tree("sem-licenca");
+    let (a, b) = crossed(&dir).await;
+    SPOT.set(Spot::App(Aim { window: 7, x: 0, y: 0, since: std::time::Instant::now(), local: false }));
+    a.input(Input::Button(272, false));
+    assert!(arrives(&dir.join("downloads/pasta/dentro")).await);
+    let _ = b.events.send(Event::Look(Box::new(|hub| {
+        hub.ready = false;
+        let aim = Aim { window: 7, x: 0, y: 0, since: std::time::Instant::now(), local: false };
+        DELIVERED.with_borrow_mut(Vec::clear);
+        hub.deliver(Some((ID.into(), aim, vec!["x".into()])));
+    })));
+    sleep(Duration::from_millis(200)).await;
+    assert!(DELIVERED.with_borrow(Vec::is_empty));
     let _ = std::fs::remove_dir_all(dir);
 }
 

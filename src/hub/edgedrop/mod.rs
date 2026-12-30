@@ -31,6 +31,8 @@ pub struct Carry {
     /// Por referência: o que daqui se oferece e o que de lá se mostra cá.
     offer: Option<offer::Offer>,
     land: land::Land,
+    /// O nó cujos ficheiros se arrastam agora para uma aplicação daqui.
+    delivering: Option<String>,
     /// Quando fechou a última faixa em que nada entrou.
     unused: Option<Instant>,
 }

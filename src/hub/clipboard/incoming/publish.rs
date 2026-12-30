@@ -1,10 +1,13 @@
 //! O lote inteiro passa para a área de transferência deste computador.
 use std::path::PathBuf;
 
+use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::JoinHandle;
 
 use crate::clipboard::files::manifest::Entry;
 use crate::clipboard::files::{self, Copied, downloads, store};
+use crate::dropzone::Spot;
+use crate::hub::Event;
 use crate::ipc::{Tell, tell};
 
 /// Um lote que chegou inteiro.
@@ -24,9 +27,23 @@ impl Whole {
     }
 }
 
+/// Guarda o lote onde se largou; em cima de uma aplicação, guarda e pede ao centro que o arraste.
+pub fn keep_at(whole: Whole, private: PathBuf, node: String, spot: Spot, events: UnboundedSender<Event>) {
+    tokio::spawn(async move {
+        let (folder, aim) = match spot {
+            Spot::Folder(folder) => (folder, None),
+            Spot::App(aim) => (None, Some(aim)),
+        };
+        let paths = keep(whole, private, node.clone(), folder).await;
+        if let Some(aim) = aim {
+            let _ = events.send(Event::Deliver(Some((node, aim, paths))));
+        }
+    });
+}
+
 /// Um lote largado na borda vai para as Transferências, sem tocar no que está copiado; um largado
 /// por referência vai para a pasta apontada, se a houver.
-pub async fn keep(whole: Whole, private: PathBuf, node: String, spot: Option<PathBuf>) {
+async fn keep(whole: Whole, private: PathBuf, node: String, spot: Option<PathBuf>) -> Vec<PathBuf> {
     let Whole { root, entries, .. } = whole;
     let spot = match spot {
         Some(spot) => Some(spot),
@@ -34,21 +51,25 @@ pub async fn keep(whole: Whole, private: PathBuf, node: String, spot: Option<Pat
     };
     let Some(into) = spot else {
         store::remove(root);
-        return tell(&Tell::Dropped { node: &node, sent: false, error: "não há pasta de Transferências".into(), path: String::new() });
+        tell(&Tell::Dropped { node: &node, sent: false, error: "não há pasta de Transferências".into(), path: String::new() });
+        return vec![];
     };
     let path = into.display().to_string();
+    let mut kept = vec![];
     let error = match tokio::task::spawn_blocking(move || downloads::save(&root, &entries, &into)).await {
         Ok(Ok(saved)) => {
             eprintln!("largar na borda: {} ficheiros e pastas guardados", saved.len());
+            kept = saved;
             String::new()
         }
         Ok(Err(problem)) => {
             eprintln!("largar na borda: não foi possível guardar: {problem}");
             problem.to_string()
         }
-        Err(_) => return,
+        Err(_) => return kept,
     };
     tell(&Tell::Dropped { node: &node, sent: false, error, path });
+    kept
 }
 
 /// Põe o lote na área de transferência, se entretanto a pessoa não copiou outra coisa.

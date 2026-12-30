@@ -23,7 +23,7 @@ mod publish;
 mod targets;
 
 use batch::Batch;
-pub use publish::{Whole, keep, publish};
+pub use publish::{Whole, keep_at, publish};
 
 /// Quanto depois de pedir ainda se aceita a lista, que pode esperar por outro ficheiro em curso.
 const ASKED: Duration = Duration::from_secs(10);

@@ -71,6 +71,8 @@ pub enum Event {
     Caught { node: String, paths: Vec<std::path::PathBuf> },
     /// A referência de um nó foi largada (`None`: desistiu-se).
     Landed { node: String, batch: u32, spot: Option<crate::dropzone::Spot> },
+    /// Ficheiros já guardados a arrastar para a aplicação onde se largaram; `None`: acabou.
+    Deliver(Option<(String, crate::dropzone::Aim, Vec<std::path::PathBuf>)>),
     /// Um arrasto de ficheiros daqui levado até à borda: vai continuar no nó desse lado.
     Carried {
         node: String,
@@ -184,6 +186,7 @@ impl Hub {
             Event::StripUnused => self.strip_unused(),
             Event::Caught { node, paths } => self.caught(node, paths),
             Event::Landed { node, batch, spot } => self.ghost_landed(&node, batch, spot),
+            Event::Deliver(found) => self.deliver(found),
             Event::Carried { node, paths } => self.carry_out(node, paths),
             Event::DragReady { node, ready } => self.drag_ready(&node, ready),
         }
