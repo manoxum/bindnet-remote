@@ -140,6 +140,7 @@ impl Hub {
             Event::Closed(node) => self.closed(&node),
             Event::GiveUp { node, since } => self.give_up(&node, since),
             Event::Host { ready, problem } => {
+                self.note_host(ready, &problem);
                 (self.ready, self.problems.host) = (ready, problem);
                 self.arrange();
             }
@@ -189,6 +190,9 @@ impl Hub {
     }
 
     fn input(&mut self, input: Input) {
+        if self.note_input(&input) {
+            return;
+        }
         match input {
             Input::Problem(problem) => self.problems.capture = problem,
             Input::Blocked(on) => self.blocked_here(on),

@@ -2,6 +2,7 @@
 //! permissões, mas as janelas abertas como administrador não aceitam gestos deste programa.
 mod capture;
 mod cursor;
+mod edge;
 mod elevated;
 mod events;
 mod host;

@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use tokio::sync::mpsc::UnboundedSender;
 
 mod homeward;
+mod notes;
 mod speed;
 mod targets;
 mod travel;
@@ -17,7 +18,7 @@ use crate::input::grid::Cell;
 use crate::input::held::Held;
 use crate::input::span::Span;
 use crate::phone::Gain;
-use crate::wire::frames::{LEAVE, Side};
+use crate::wire::frames::Side;
 
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
 
@@ -37,6 +38,8 @@ pub struct Pilot {
     /// Quando se empurrou, a arrastar, a borda do nó que dá para casa.
     shoved: Option<tokio::time::Instant>,
     away: Option<Away>,
+    /// A última razão registada para o rato não passar.
+    why: String,
 }
 
 /// O cursor está noutro nó.
@@ -53,7 +56,19 @@ struct Away {
 
 impl Pilot {
     pub fn new(grab: UnboundedSender<Grab>) -> Pilot {
-        Pilot { area: None, home: vec![], grab, edges: Borders::default(), late: false, suspended: false, told: false, held: Held::default(), shoved: None, away: None }
+        Pilot {
+            area: None,
+            home: vec![],
+            grab,
+            edges: Borders::default(),
+            late: false,
+            suspended: false,
+            told: false,
+            held: Held::default(),
+            shoved: None,
+            away: None,
+            why: String::new(),
+        }
     }
 
     pub fn driving(&self) -> bool {
@@ -68,7 +83,10 @@ impl Pilot {
         if let Some(node) = self.target() {
             match peers.get_mut(&node) {
                 Some(peer) if peer.node.enabled && !peer.unseated.view && peer.reachable().is_some() && !peer.is_my_monitor() => {}
-                Some(peer) => self.come_home(peer, None),
+                Some(peer) => {
+                    let why = peer.unusable().unwrap_or("o nó deixou de estar disponível");
+                    self.come_home(peer, None, why);
+                }
                 None => self.forget(&node),
             }
         }
@@ -81,6 +99,7 @@ impl Pilot {
                 self.announce();
             }
         }
+        self.note_reasons(peers, may_grab);
     }
 
     /// Diz à captura as bordas que ainda não sabe.
@@ -101,38 +120,5 @@ impl Pilot {
             self.told = self.suspended;
             let _ = self.grab.send(Grab::Suspend(self.told));
         }
-    }
-
-    /// O nó entrou aqui: se o rato daqui estava nele, volta. Um não fica preso no outro.
-    pub fn yield_to(&mut self, peer: &mut Peer) {
-        if self.away.as_ref().is_some_and(|away| away.node == peer.node.id) {
-            // Sem repor a posição: a entrada dele é que diz onde o ponteiro fica.
-            peer.drive(LEAVE, vec![]);
-            self.away = None;
-            self.release(None);
-        }
-    }
-
-    /// O nó deixou de estar disponível: o rato volta a este computador.
-    pub fn forget(&mut self, node: &str) {
-        if self.away.as_ref().is_some_and(|away| away.node == node)
-            && let Some(away) = self.away.take()
-        {
-            self.release(Some(away.from));
-        }
-    }
-
-    /// Volta já a este computador, para onde se tinha saído.
-    pub fn abort(&mut self, peers: &mut BTreeMap<String, Peer>) {
-        if let Some(peer) = self.target().and_then(|node| peers.get_mut(&node)) {
-            self.come_home(peer, None);
-        }
-    }
-
-    fn release(&mut self, at: Option<(f64, f64)>) {
-        self.held.release();
-        let _ = self.grab.send(Grab::Release(at));
-        self.tell_suspended();
-        self.announce();
     }
 }

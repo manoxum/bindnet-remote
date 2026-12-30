@@ -36,6 +36,7 @@ impl Hub {
         let inside: Vec<String> = self.peers.iter().filter(|(_, peer)| peer.yields_to_person()).map(|(id, _)| id.clone()).collect();
         for id in &inside {
             let Some(peer) = self.peers.get_mut(id) else { continue };
+            eprintln!("ponteiro de {} mandado para casa: alguém mexe neste computador", peer.node.name);
             peer.links.send(SENT_HOME, vec![]);
             (peer.sent_home, peer.entered, peer.last_gesture) = (Some(Instant::now()), false, None);
             self.leave_room(id);

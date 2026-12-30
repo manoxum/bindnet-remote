@@ -68,6 +68,9 @@ impl Hub {
     }
 
     pub fn closed(&mut self, node: &str) {
+        if let Some(peer) = self.peers.get(node) {
+            eprintln!("canal com {} fechou; restam {}", peer.node.name, peer.links.links().len());
+        }
         if self.peers.get(node).is_some_and(|peer| peer.links.links().is_empty()) {
             self.drop_out(node);
         }

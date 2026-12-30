@@ -12,6 +12,9 @@ use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 impl Hub {
     /// O que chega de outro nó. O acordo decide o que vale.
     pub fn frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
+        if kind == ENTER {
+            self.note_enter(node);
+        }
         let taken = self.session_takes(node, kind, &data);
         let Some(peer) = self.peers.get_mut(node).filter(|_| !taken) else { return };
         match kind {

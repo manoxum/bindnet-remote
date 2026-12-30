@@ -1,0 +1,42 @@
+//! Se o rato empurrou uma borda por onde pode sair, e o que se regista quando não sai.
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use tokio::sync::mpsc::UnboundedSender;
+use windows_sys::Win32::Foundation::POINT;
+use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
+use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+use super::monitors;
+use crate::input::Input;
+use crate::input::edge::borders::Borders;
+use crate::wire::frames::Side;
+
+/// O mesmo aviso não se repete enquanto se continua a empurrar.
+const AGAIN: Duration = Duration::from_secs(30);
+
+static NOTED: Mutex<Option<(&str, Instant)>> = Mutex::new(None);
+
+/// A borda empurrada no monitor onde está o cursor, e o cursor. O ponto vem por cortar: fora de todos os
+/// monitores é um empurrão, e a passagem de um para outro não é borda.
+pub(super) fn pushed(edges: &Borders, to: POINT) -> Option<(Side, f64, f64)> {
+    if !unsafe { MonitorFromPoint(to, MONITOR_DEFAULTTONULL) }.is_null() {
+        return None;
+    }
+    let mut at = POINT { x: 0, y: 0 };
+    unsafe { GetCursorPos(&mut at) };
+    let (x, y) = (f64::from(at.x), f64::from(at.y));
+    let screen = monitors::list().iter().map(monitors::area).find(|screen| screen.holds(x, y))?;
+    let crossed: Vec<Side> = screen.beyond(to.x.into(), to.y.into()).collect();
+    edges.at(x, y).find(|side| crossed.contains(side)).map(|side| (side, x, y))
+}
+
+/// Só envia: escrever dentro do gancho podia atrasá-lo, e o Windows retira um gancho lento.
+pub(super) fn note(inputs: &UnboundedSender<Input>, why: &'static str) {
+    let mut last = NOTED.lock().unwrap();
+    if last.is_some_and(|(before, at)| before == why && at.elapsed() < AGAIN) {
+        return;
+    }
+    *last = Some((why, Instant::now()));
+    let _ = inputs.send(Input::Note(why));
+}

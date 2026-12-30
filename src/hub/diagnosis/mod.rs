@@ -1,0 +1,60 @@
+//! O que se regista para saber porque o rato não passa ou volta: uma linha por acontecimento,
+//! nunca por movimento, e sem teclas nem endereços.
+use super::{Hub, Peer};
+use crate::input::Input;
+
+impl Peer {
+    /// Porque é que o rato daqui não pode ir para este nó; `None` se pode.
+    pub(in crate::hub) fn unusable(&self) -> Option<&'static str> {
+        let why = match &self.greeting {
+            _ if !self.node.enabled => "desligado na grelha",
+            _ if !self.node.is_mine_to_control() => "o acordo não deixa este computador controlá-lo",
+            _ if self.unseated.view => "retirado da grelha",
+            _ if self.is_my_monitor() => "está a ser monitor extra deste computador",
+            _ if self.gated() => "falta o PIN ou a senha dele",
+            _ if self.reachable().is_some() => return None,
+            None => "ainda não se apresentou (sem canal)",
+            Some(greeting) if !greeting.accepts => "ele diz que não se deixa controlar (permissão do sistema ou acordo do lado dele)",
+            Some(_) => "sem canal de controlo ou sem tamanho do ecrã",
+        };
+        Some(why)
+    }
+}
+
+impl Hub {
+    /// Chegou a entrada de um nó: aceite, ou o que a recusa.
+    pub(super) fn note_enter(&self, node: &str) {
+        let Some(peer) = self.peers.get(node) else { return };
+        let outcome = match () {
+            _ if !peer.node.controls_me() => "recusada: o acordo não o deixa controlar este computador",
+            _ if self.session.locks.held(node) => "recusada: trancado, falta o PIN ou a senha daqui",
+            _ if !self.admits(node) => "recusada: já cá está o máximo de pessoas",
+            _ if !peer.node.drives_me() => "recusada: este computador só o deixa ver",
+            _ if !self.ready => "recebida, mas o sistema ainda não deu a permissão para mexer aqui",
+            _ => "aceite",
+        };
+        eprintln!("entrada de {}: {outcome}", peer.node.name);
+    }
+
+    /// Muda o que o sistema deixa fazer aqui.
+    pub(super) fn note_host(&self, ready: bool, problem: &str) {
+        if (ready, problem) != (self.ready, self.problems.host.as_str()) {
+            eprintln!("este computador pode ser controlado: {} {problem}", if ready { "sim" } else { "não" });
+        }
+    }
+
+    /// O que a captura conta e merece registo; diz se era só isso.
+    pub(super) fn note_input(&self, input: &Input) -> bool {
+        match input {
+            Input::Note(text) => {
+                eprintln!("captura: {text}");
+                return true;
+            }
+            Input::Blocked(true) => eprintln!("janela de administrador ou ecrã seguro em foco: o sistema não entrega nem aceita gestos"),
+            Input::Blocked(false) => eprintln!("a janela de administrador saiu do foco"),
+            Input::Deactivated if self.pilot.driving() => eprintln!("rato volta: o sistema devolveu-o"),
+            _ => {}
+        }
+        false
+    }
+}

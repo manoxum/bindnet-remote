@@ -14,7 +14,12 @@ impl Link {
     pub async fn run(&self, mut reader: Reader, writer: Writer, mut receive: impl FnMut(u8, Vec<u8>)) {
         let read = async {
             let mut pile = Pile::default();
-            while let Ok(Ok((kind, data))) = timeout(self.health.dead(), reader.read()).await {
+            loop {
+                let (kind, data) = match timeout(self.health.dead(), reader.read()).await {
+                    Ok(Ok(frame)) => frame,
+                    Ok(Err(problem)) => break format!("erro de leitura: {problem:#}"),
+                    Err(_) => break "sem notícias no prazo".into(),
+                };
                 if kind != PIECE {
                     self.arrived(kind, data, &mut receive);
                     continue;
@@ -23,16 +28,18 @@ impl Link {
                 match pile.add(data) {
                     Ok(Some((kind, data))) => self.arrived(kind, data, &mut receive),
                     Ok(None) => {}
-                    Err(problem) => return eprintln!("canal fechado: {problem}"),
+                    Err(problem) => break problem.to_string(),
                 }
             }
         };
-        tokio::select! {
-            _ = read => {}
-            _ = self.write(writer) => {}
-            _ = self.ping() => {}
-            _ = self.closing() => {}
-        }
+        let why = tokio::select! {
+            why = read => why,
+            _ = self.write(writer) => "falhou a escrita".into(),
+            _ = self.ping() => "falhou o ping".into(),
+            _ = self.closing() => "fechado por este lado".into(),
+        };
+        let (by, silent, open) = (if self.udp { " por UDP" } else { "" }, self.health.waiting().as_millis(), self.since.elapsed().as_secs());
+        eprintln!("canal {}{by} fechado: {why}; sem resposta há {silent} ms; aberto há {open} s", self.medium.kind);
         self.ended();
     }
 

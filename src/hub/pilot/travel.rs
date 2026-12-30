@@ -50,7 +50,7 @@ impl Pilot {
                 let escape =
                     code == keys::HOME && self.held.contains(&[keys::LEFT_CTRL, keys::RIGHT_CTRL]) && self.held.contains(&[keys::LEFT_ALT, keys::RIGHT_ALT]);
                 if escape && down {
-                    return self.come_home(peer, None);
+                    return self.come_home(peer, None, "Ctrl+Alt+Home");
                 }
                 // A repetição é feita do outro lado, enquanto a tecla estiver premida.
                 if down && self.held.contains(&[code]) {
@@ -66,7 +66,7 @@ impl Pilot {
                 self.tell_suspended();
                 self.announce();
             }
-            Input::Motion(..) | Input::Activated { .. } | Input::Screen(_) | Input::Problem(_) | Input::Blocked(_) => {}
+            Input::Motion(..) | Input::Activated { .. } | Input::Screen(_) | Input::Problem(_) | Input::Blocked(_) | Input::Note(_) => {}
         }
     }
 
@@ -80,13 +80,14 @@ impl Pilot {
         let chosen = grid::step(&nodes, &screens, from, side, at).map(|(cell, entry)| (cell, entry, Place::of(&found[&cell])));
         match chosen.filter(|_| !self.suspended) {
             Some((cell, entry, place)) => self.visit(peers, place, cell, side, entry, back),
-            None => self.release(Some(back)),
+            None => self.release(Some(back), self.nowhere()),
         }
     }
 
     /// Entra num nó pela borda virada para onde se vinha.
     fn visit(&mut self, peers: &mut BTreeMap<String, Peer>, place: Place, cell: Cell, side: Side, at: f64, from: (f64, f64)) {
         let Some(peer) = peers.get_mut(&place.node) else { return };
+        eprintln!("rato passa para {} (borda {side:?})", peer.node.name);
         // Pelo app o cursor é o que aqui se conta, sem a aceleração do Android.
         let phone = peer.by_adb().is_some();
         let door = side.opposite();
@@ -129,7 +130,7 @@ impl Pilot {
         let next = beyond.filter(|_| !dragging);
         let Some(peer) = peers.get_mut(&node) else { return };
         match next {
-            Some((side, at, _, Some(area), _)) => self.come_home(peer, Some(area.inside(side.opposite(), at))),
+            Some((side, at, _, Some(area), _)) => self.come_home(peer, Some(area.inside(side.opposite(), at)), "empurrão de volta a casa"),
             Some((side, at, there, None, Some(place))) => {
                 peer.drive(LEAVE, vec![]);
                 self.held.release();
@@ -141,9 +142,9 @@ impl Pilot {
     }
 
     /// Volta a este computador, em `at` ou onde se tinha saído.
-    pub(super) fn come_home(&mut self, peer: &mut Peer, at: Option<(f64, f64)>) {
+    pub(super) fn come_home(&mut self, peer: &mut Peer, at: Option<(f64, f64)>, why: &str) {
         peer.drive(LEAVE, vec![]);
         let Some(away) = self.away.take() else { return };
-        self.release(Some(at.unwrap_or(away.from)));
+        self.release(Some(at.unwrap_or(away.from)), why);
     }
 }

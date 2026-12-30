@@ -63,6 +63,9 @@ pub enum Input {
     Key(u16, bool),
     /// A captura não está disponível; texto para a pessoa. Vazio: voltou a funcionar.
     Problem(String),
+    /// Só para o registo: porque é que a captura não levou o rato.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Note(&'static str),
 }
 
 /// O que se pede à captura.

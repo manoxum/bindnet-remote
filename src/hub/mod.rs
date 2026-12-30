@@ -4,6 +4,7 @@ mod blocked;
 mod cards;
 mod clipboard;
 mod crowd;
+mod diagnosis;
 mod edgedrop;
 mod events;
 mod files;
@@ -129,6 +130,7 @@ impl Hub {
         let kept = |id: &str, key: &str| config.nodes.iter().any(|node| node.id == id && node.key == key);
         let gone: Vec<String> = self.peers.iter().filter(|(id, peer)| !kept(id, &peer.node.key)).map(|(id, _)| id.clone()).collect();
         for id in gone {
+            eprintln!("a configuração retirou um nó ou mudou-lhe a chave");
             self.lose(&id);
             self.peers.remove(&id);
         }

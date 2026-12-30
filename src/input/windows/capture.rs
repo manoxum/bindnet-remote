@@ -2,14 +2,16 @@ use std::sync::Mutex;
 
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use super::{desktop, monitors};
+use super::{desktop, edge};
 use crate::appwindow::windows as appwindow;
 use crate::input::edge::borders::Borders;
-use crate::input::{Grab, Input, keys};
-use crate::wire::frames::Side;
+use crate::input::{Grab, Input};
+
+mod keyboard;
+
+use keyboard::on_key;
 
 /// O Windows chama os ganchos sem contexto: o estado tem de ser global.
 static NOW: Mutex<Option<State>> = Mutex::new(None);
@@ -69,6 +71,9 @@ fn hook() {
             }
             return;
         }
+        if let Some(state) = NOW.lock().unwrap().as_ref() {
+            edge::note(&state.inputs, "ganchos do rato e do teclado postos");
+        }
         let mut message = std::mem::zeroed();
         while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {}
     }
@@ -79,24 +84,23 @@ const SWALLOW: LRESULT = 1;
 unsafe extern "system" fn on_mouse(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
     let event = unsafe { &*(data as *const MSLLHOOKSTRUCT) };
     // O que outro nó injeta aqui não volta a sair.
-    if code >= 0 && event.flags & LLMHF_INJECTED == 0 && mouse(message as u32, event) {
-        return SWALLOW;
+    if code >= 0 {
+        if event.flags & LLMHF_INJECTED != 0 {
+            injected(message as u32, event);
+        } else if mouse(message as u32, event) {
+            return SWALLOW;
+        }
     }
     unsafe { CallNextHookEx(std::ptr::null_mut(), code, message, data) }
 }
 
-/// A borda empurrada no monitor onde está o cursor, e o cursor. O ponto vem por cortar: fora de todos os
-/// monitores é um empurrão, e a passagem de um para outro não é borda.
-fn pushed(edges: &Borders, to: POINT) -> Option<(Side, f64, f64)> {
-    if !unsafe { MonitorFromPoint(to, MONITOR_DEFAULTTONULL) }.is_null() {
-        return None;
+/// Um rato movido por outro programa não passa a borda; diz-se, porque parece avaria.
+fn injected(message: u32, event: &MSLLHOOKSTRUCT) {
+    let now = NOW.lock().unwrap();
+    let Some(state) = now.as_ref().filter(|state| !state.active && message == WM_MOUSEMOVE) else { return };
+    if edge::pushed(&state.edges, event.pt).is_some() {
+        edge::note(&state.inputs, "borda empurrada por um rato injetado (AnyDesk ou outro programa): não passa");
     }
-    let mut at = POINT { x: 0, y: 0 };
-    unsafe { GetCursorPos(&mut at) };
-    let (x, y) = (f64::from(at.x), f64::from(at.y));
-    let screen = monitors::list().iter().map(monitors::area).find(|screen| screen.holds(x, y))?;
-    let crossed: Vec<Side> = screen.beyond(to.x.into(), to.y.into()).collect();
-    edges.at(x, y).find(|side| crossed.contains(side)).map(|side| (side, x, y))
 }
 
 fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
@@ -106,11 +110,19 @@ fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
     if !state.active {
         appwindow::pressed(message);
         crate::dropzone::hooked(message);
-        if message != WM_MOUSEMOVE || state.suspended {
+        if message != WM_MOUSEMOVE {
             return false;
         }
         // A arrastar uma janela para um nó que a mostra, a borda não leva o rato.
-        let Some((side, x, y)) = pushed(&state.edges, event.pt).filter(|&(side, ..)| !appwindow::keeps(side)) else { return false };
+        let Some((side, x, y)) = edge::pushed(&state.edges, event.pt) else { return false };
+        if state.suspended {
+            edge::note(&state.inputs, "borda empurrada, mas suspensa: o outro está a mexer aqui ou deixou uma tecla premida");
+            return false;
+        }
+        if appwindow::keeps(side) {
+            edge::note(&state.inputs, "borda empurrada a arrastar uma janela: o rato fica cá");
+            return false;
+        }
         state.active = true;
         let _ = state.inputs.send(Input::Activated { side, x, y });
         return true;
@@ -133,18 +145,4 @@ fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
     };
     let _ = state.inputs.send(input);
     true
-}
-
-unsafe extern "system" fn on_key(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
-    let event = unsafe { &*(data as *const KBDLLHOOKSTRUCT) };
-    if code >= 0
-        && event.flags & LLKHF_INJECTED == 0
-        && let Some(state) = NOW.lock().unwrap().as_ref().filter(|state| state.active)
-    {
-        if let Some(key) = keys::from_scan(event.scanCode as u16, event.flags & LLKHF_EXTENDED != 0) {
-            let _ = state.inputs.send(Input::Key(key, event.flags & LLKHF_UP == 0));
-        }
-        return SWALLOW;
-    }
-    unsafe { CallNextHookEx(std::ptr::null_mut(), code, message, data) }
 }

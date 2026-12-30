@@ -49,6 +49,10 @@ pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, presence:
         presence.end();
         if result.is_err() != failing {
             failing = !failing;
+            match &result {
+                Ok(()) => eprintln!("mexer neste computador voltou a funcionar"),
+                Err(problem) => eprintln!("falhou mexer neste computador: {problem:#}"),
+            }
             let text = result.err().map(|problem| format!("Não é possível usar o rato e o teclado deste computador: {problem:#}"));
             let _ = problems.send(Input::Problem(text.unwrap_or_default()));
         }
