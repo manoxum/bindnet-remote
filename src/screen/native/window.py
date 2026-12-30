@@ -2,7 +2,7 @@
 ASKS = 1.0  # s depois de mexer no tamanho em que o que o sistema fizer não conta como pedido
 
 
-class Viewer:
+class Viewer(Notes):
     def __init__(self, app):
         self.link = Link()
         self.window = Gtk.ApplicationWindow(application=app, title=TITLE)
@@ -36,7 +36,7 @@ class Viewer:
         threading.Thread(target=self.receive, daemon=True).start()
 
     def receive(self):
-        for kind, data in self.link.messages():
+        for kind, data in self.link.messages(lambda: GLib.idle_add(self.late), lambda: GLib.idle_add(self.seen)):
             if kind == VIDEO and len(data) > 9:
                 self.video(data[0] & 1, struct.unpack_from('>Q', data, 1)[0], data[9:])
             else:
@@ -128,21 +128,6 @@ class Viewer:
             self.expected = content
             scale = self.window.get_scale_factor()
             self.link.send(RESIZE, struct.pack('>HH', *(min(65535, side * scale) for side in content)))
-        return False
-
-    def say(self, text, gone):
-        if self.clearing:
-            GLib.source_remove(self.clearing)
-            self.clearing = 0
-        self.note.set_label(text)
-        self.note.set_visible(bool(text))
-        if gone:
-            self.clearing = GLib.timeout_add_seconds(gone, self.clear)
-        return False
-
-    def clear(self):
-        self.clearing = 0
-        self.note.set_visible(False)
         return False
 
 

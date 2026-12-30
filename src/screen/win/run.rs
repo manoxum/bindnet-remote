@@ -46,7 +46,8 @@ pub async fn share_source(source: Source, request: ViewRequest, rate: u32, outpu
         let _ = output.send(Media::Problem(problem.to_string()));
         return;
     }
-    loop { // Largar este futuro fecha `room`, e o fio acaba.
+    loop {
+        // Largar este futuro fecha `room`, e o fio acaba.
         pace.room().await;
         if room.send(()).is_err() || done.recv().await.is_none() {
             return std::future::pending().await;

@@ -62,10 +62,11 @@ class Link:
             raise OSError('fim')
         return data
 
-    def messages(self):
+    def messages(self, late=lambda: None, seen=lambda: None):
         """Cada moldura do agente, até a ligação acabar. O servidor não as parte nem as mascara."""
         def silent():
             print('visor: nada de imagem em 5 s (janela parada ou captura sem imagens)', file=sys.stderr, flush=True)
+            late()
         since, waiting = time.monotonic(), threading.Timer(5, silent)
         waiting.daemon = True
         waiting.start()
@@ -88,6 +89,7 @@ class Link:
                         waiting.cancel()
                         waiting = None
                         print(f'visor: primeira imagem recebida ao fim de {time.monotonic() - since:.2f} s', file=sys.stderr, flush=True)
+                        seen()
                     yield data[0], data[1:]
         except OSError:
             return

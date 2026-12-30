@@ -36,7 +36,8 @@ const PAGE: &str = concat!(
     include_str!("../page/lock.html"),
     include_str!("../page/drop.html"),
     include_str!("../page/resize.html"),
-    include_str!("../page/state.html")
+    include_str!("../page/state.html"),
+    include_str!("../page/blank.html")
 );
 /// Molduras à espera da janela, uns dez segundos: com mais, ela deixou de responder.
 const WAITING: usize = 1500;
