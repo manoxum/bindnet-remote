@@ -1,5 +1,6 @@
 //! Do lado onde a aplicação corre: a janela solta (uma de cada vez) e para onde vai cada gesto.
 use super::keys::Keys;
+use crate::input::held::is_button;
 use crate::wire::frames::{BUTTON, ENTER, HELD, KEY, MOTION, POINTER, SCROLL, TEXT, read_code, read_codes, read_pointer, read_scroll};
 
 /// O que o acordo e o HELLO dizem do nó, perguntado de cada vez: revogado, acaba no gesto seguinte.
@@ -25,6 +26,8 @@ pub enum Gesture {
     Button(u16, bool),
     Scroll(i32, i32),
     Key(u16, bool),
+    /// Um HELD só de teclas: não precisa do ponteiro, só do teclado na janela.
+    Held,
 }
 
 #[derive(Debug, PartialEq)]
@@ -116,8 +119,10 @@ impl Origin {
             BUTTON => read_code(data).map(|(code, down)| Gesture::Button(code, down)),
             SCROLL => read_scroll(data).map(|(dx, dy)| Gesture::Scroll(dx, dy)),
             KEY => read_code(data).filter(|&(code, down)| share.keys.allows(code, down)).map(|(code, down)| Gesture::Key(code, down)),
-            // Um rolar de zero: o centro só aplica o HELD com o ponteiro sobre a janela.
-            HELD => codes.filter(|codes| share.keys.held(codes.clone())).map(|_| Gesture::Scroll(0, 0)),
+            // Com botões é um rolar de zero: só se aplica com o ponteiro sobre a janela.
+            HELD => codes
+                .filter(|codes| share.keys.held(codes.clone()))
+                .map(|codes| if codes.into_iter().any(is_button) { Gesture::Scroll(0, 0) } else { Gesture::Held }),
             // Texto ia para quem estivesse em primeiro plano, sem filtro.
             _ => None,
         };

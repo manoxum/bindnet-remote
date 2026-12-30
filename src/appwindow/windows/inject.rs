@@ -61,6 +61,8 @@ impl Target {
                 // As teclas que saem da janela já não chegam aqui (ver origin.rs).
                 (!down || belongs(unsafe { GetForegroundWindow() }, hwnd)).then_some(Act::Key(code, down))
             }
+            // Nada a fazer aqui: só se diz se o centro o pode aplicar.
+            Gesture::Held => belongs(unsafe { GetForegroundWindow() }, hwnd).then_some(Act::Scroll(0, 0)),
         }
     }
 

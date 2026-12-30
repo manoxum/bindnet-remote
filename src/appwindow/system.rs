@@ -138,6 +138,7 @@ mod other {
                 Gesture::Button(code, down) => Some(Act::Button(code, down)),
                 Gesture::Scroll(dx, dy) => Some(Act::Scroll(dx, dy)),
                 Gesture::Key(code, down) => Some(Act::Key(code, down)),
+                Gesture::Held => Some(Act::Scroll(0, 0)),
             }
         }
 

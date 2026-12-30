@@ -10,9 +10,13 @@ const FIRST_BUTTON: u16 = 0x100;
 #[derive(Default)]
 pub struct Held(BTreeSet<u16>);
 
+/// Do 0x160 em diante voltam a ser teclas.
+pub fn is_button(code: u16) -> bool {
+    (FIRST_BUTTON..0x160).contains(&code)
+}
+
 fn press(code: u16, down: bool) -> Act {
-    // Do 0x160 em diante voltam a ser teclas.
-    if (FIRST_BUTTON..0x160).contains(&code) { Act::Button(code, down) } else { Act::Key(code, down) }
+    if is_button(code) { Act::Button(code, down) } else { Act::Key(code, down) }
 }
 
 impl Held {

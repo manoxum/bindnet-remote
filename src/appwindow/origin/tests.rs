@@ -3,8 +3,8 @@ use crate::wire::frames::{Side, code, codes, enter};
 
 const GOOD: Gate = Gate { controls_me: true, screen: true, shows_windows: true };
 const HERE: [u8; 4] = [0, 0, 0xff, 0xff];
-/// O HELD que se pode aplicar: só com o ponteiro sobre a janela.
-const APPLY_OVER_WINDOW: Route = Route::Window(7, Gesture::Scroll(0, 0));
+/// O HELD só de teclas, que se pode aplicar.
+const APPLY_KEYS: Route = Route::Window(7, Gesture::Held);
 
 fn shared() -> Origin {
     let mut origin = Origin::default();
@@ -38,7 +38,7 @@ fn only_entering_or_moving_by_the_edge_goes_back_to_the_screen() {
     // Antes do primeiro apontar já é da janela: nada vai parar ao ecrã inteiro.
     assert_eq!(origin.route("a", KEY, &key, GOOD), Route::Window(7, Gesture::Key(30, true)));
     assert_eq!(origin.route("a", POINTER, &HERE, GOOD), Route::Window(7, Gesture::Point(0.0, 1.0)));
-    assert_eq!(origin.route("a", HELD, &codes([30]), GOOD), APPLY_OVER_WINDOW);
+    assert_eq!(origin.route("a", HELD, &codes([30]), GOOD), APPLY_KEYS);
     assert_eq!(origin.route("a", KEY, &key, GOOD), Route::Window(7, Gesture::Key(30, true)));
     assert_eq!(origin.route("b", POINTER, &HERE, GOOD), Route::Screen);
     assert_eq!(origin.route("a", ENTER, &enter(Side::Left, 0, None), GOOD), Route::Screen);
@@ -55,11 +55,13 @@ fn keys_that_leave_the_window_never_pass() {
     // A ordem do HELD não interessa: Tab com Alt é recusado.
     assert_eq!(origin.route("a", HELD, &codes([15, 56]), GOOD), Route::Drop);
     // O Alt que veio num HELD conta para a tecla seguinte.
-    assert_eq!(origin.route("a", HELD, &codes([56]), GOOD), APPLY_OVER_WINDOW);
+    assert_eq!(origin.route("a", HELD, &codes([56]), GOOD), APPLY_KEYS);
     assert_eq!(origin.route("a", KEY, &code(15, true), GOOD), Route::Drop);
     assert_eq!(origin.route("a", HELD, &codes([]), GOOD), Route::Screen);
     assert_eq!(origin.route("a", KEY, &code(15, true), GOOD), Route::Window(7, Gesture::Key(15, true)));
     assert_eq!(origin.route("a", TEXT, b"ola", GOOD), Route::Drop);
+    // Com um botão premido no meio, só com o ponteiro sobre a janela.
+    assert_eq!(origin.route("a", HELD, &codes([30, 272]), GOOD), Route::Window(7, Gesture::Scroll(0, 0)));
 }
 
 #[test]

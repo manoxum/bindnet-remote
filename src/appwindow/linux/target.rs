@@ -28,6 +28,8 @@ impl Target {
             }
             Gesture::Scroll(dx, dy) => view.top.then_some(Act::Scroll(dx, dy)),
             Gesture::Key(code, down) => (!down || view.focused).then_some(Act::Key(code, down)),
+            // Nada a fazer aqui: só se diz se o centro o pode aplicar.
+            Gesture::Held => view.focused.then_some(Act::Scroll(0, 0)),
         }
     }
 
