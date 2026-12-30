@@ -11,6 +11,11 @@ use crate::screen::viewer;
 pub enum Event {
     /// Os monitores deste computador, lidos de novo.
     Monitors(Vec<crate::wire::messages::Monitor>),
+    /// Acabou o prazo de uma janela à espera do nó.
+    GiveUp {
+        node: String,
+        since: tokio::time::Instant,
+    },
     Ask(Ask),
     Connected(Box<Connected>),
     /// O primeiro canal, ou o último, mudou alguma coisa.
@@ -188,6 +193,7 @@ impl Hub {
             }
             Event::Viewer(event) => self.window(event),
             Event::Shown { node, task } => self.view_ended(&node, task),
+            Event::GiveUp { node, since } => self.give_up(&node, since),
             Event::Outputs(found) => {
                 self.sound.found(found);
                 self.arrange();

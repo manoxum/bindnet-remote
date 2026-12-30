@@ -3,7 +3,11 @@ use crate::ipc::Ask;
 
 /// Corta a ligação no computador `a`, volta a ligar e diz (reabriu o monitor, espera pelo PIN).
 async fn comes_back(a: &Computer, b: &Computer) -> (bool, bool) {
-    let _ = a.events.send(Event::Look(Box::new(|hub| hub.lose(ID))));
+    // Uma falha longa: a última notícia da sessão aberta é antiga.
+    let _ = a.events.send(Event::Look(Box::new(|hub| {
+        hub.lose(ID);
+        hub.restore.note(ID, |open| open.seen = 0);
+    })));
     connect_by(a, b, "usb").await;
     state(a).await
 }
@@ -57,14 +61,24 @@ async fn an_approval_out_of_turn_opens_nothing_later() {
 #[tokio::test(start_paused = true)]
 async fn switched_off_or_revoked_there_is_nothing_to_ask() {
     let (mut a, b) = opened(false).await;
-    assert_eq!(comes_back(&a, &b).await, (true, false), "desligado volta sozinho, sem pedir nada");
-    a.change(|node| node.display.clear());
-    a.change(|node| node.display = "send".into());
-    assert_eq!(comes_back(&a, &b).await, (false, false), "acabada a sessão, não");
+    assert_eq!(comes_back(&a, &b).await, (false, false), "desligado e com falha longa não volta nem pede");
 
     // Acabada a sessão no painel, já não volta.
     let (mut a, b) = opened(true).await;
     a.change(|node| node.display.clear());
     a.change(|node| node.display = "send".into());
     assert_eq!(comes_back(&a, &b).await, (false, false));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_short_gap_comes_back_by_itself() {
+    let (mut a, b) = opened(false).await;
+    let _ = a.events.send(Event::Look(Box::new(|hub| hub.lose(ID))));
+    connect_by(&a, &b, "usb").await;
+    assert_eq!(state(&a).await, (true, false), "até cinco minutos, sem pedir nada");
+    a.change(|node| node.display.clear());
+    a.change(|node| node.display = "send".into());
+    let _ = a.events.send(Event::Look(Box::new(|hub| hub.lose(ID))));
+    connect_by(&a, &b, "usb").await;
+    assert_eq!(state(&a).await, (false, false), "acabada a sessão, não");
 }

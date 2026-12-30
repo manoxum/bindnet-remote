@@ -1,4 +1,4 @@
-//! Uma quebra deixa a janela à espera enquanto a sessão durar.
+//! Uma quebra curta deixa a janela à espera; uma longa ou o fim da sessão fecham-na.
 use super::*;
 use crate::screen::viewer::{self, Screen};
 
@@ -35,12 +35,19 @@ async fn a_short_drop_keeps_the_window() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_long_drop_waits_until_the_session_ends() {
+async fn a_long_drop_closes_it() {
+    let (a, _b) = pair(("send", "receive")).await;
+    let _shown = open(&a).await;
+    drop_link(&a);
+    sleep(Duration::from_secs(301)).await;
+    assert!(!has_window(&a).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_end_of_the_session_closes_a_waiting_one() {
     let (mut a, _b) = pair(("send", "receive")).await;
     let _shown = open(&a).await;
     drop_link(&a);
-    sleep(Duration::from_secs(600)).await;
-    assert!(has_window(&a).await);
     a.change(|node| node.mode.clear());
     settle().await;
     assert!(!has_window(&a).await);

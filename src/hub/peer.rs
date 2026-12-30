@@ -76,7 +76,7 @@ pub struct Peer {
     /// Ainda não voltou desde que se ligou o programa ou se perdeu a ligação.
     pub lost: bool,
     /// Desde quando a janela aberta espera que ele volte (ver `resume`).
-    pub dropped: bool,
+    pub dropped: Option<(Instant, std::time::SystemTime)>,
     /// Voltou e há o que repor: espera o PIN ou a senha dele, conferidos por ele.
     pub awaiting_pin: bool,
     pub unseated: Unseated,
@@ -148,7 +148,7 @@ impl Peer {
             sent_home: None,
             last_gesture: None,
             lost: true,
-            dropped: false,
+            dropped: None,
             awaiting_pin: false,
             unseated: Unseated::default(),
             offered: false,

@@ -229,6 +229,7 @@ impl Hub {
     pub fn tick(&mut self) {
         self.tend();
         self.session_tick();
+        self.beat();
         self.note_stuck();
         self.carry_tick();
         self.check_window();
