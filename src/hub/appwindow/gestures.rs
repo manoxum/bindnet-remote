@@ -2,9 +2,9 @@
 //! (`gesture`): o que muda é só que o sistema os prende à janela, ou se deitam fora.
 use tokio::time::Instant;
 
-use crate::appwindow::origin::{Route, is_release};
+use crate::appwindow::origin::{Gesture, Route, is_release};
 use crate::hub::Hub;
-use crate::wire::frames::{HELD, POINTER, read_codes};
+use crate::wire::frames::{HELD, POINTER, SCROLL, read_codes};
 
 impl Hub {
     /// O destino mudou o tamanho da janela dele: muda-se a de cá, se ainda a puder controlar.
@@ -46,6 +46,14 @@ impl Hub {
                 // Sem janela a que o prender, um largar segue como qualquer outro.
                 let Some(shared) = &mut self.window_share.shared else { return !is_release(kind, data) };
                 self.room.unplace(node);
+                // Quem está na origem pode ter mexido no rato depois do último apontar, e a roda
+                // vai para o que estiver debaixo do ponteiro: volta-se primeiro ao sítio do visor.
+                if kind == SCROLL
+                    && let Some((x, y)) = self.window_share.origin.pointed()
+                    && let Some(act) = shared.target.take(Gesture::Point(x, y))
+                {
+                    let _ = self.acts.send(act);
+                }
                 let act = shared.target.take(gesture);
                 if kind != POINTER {
                     // Largar segue sempre, também se a janela já não se souber onde está.

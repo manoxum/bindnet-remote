@@ -59,7 +59,7 @@ pub fn start() -> Option<tokio::sync::mpsc::UnboundedReceiver<Moved>> {
 }
 
 #[cfg(test)]
-pub use other::{LIFTED, RESIZED};
+pub use other::{LIFTED, POINTED, RESIZED};
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
 pub use other::{Mark, Target, fetch, lift_cancel, lifts, picture, skeleton, start, targets};
 
@@ -114,6 +114,9 @@ mod other {
     #[cfg(test)]
     thread_local!(pub static RESIZED: std::cell::RefCell<Vec<(u16, u16)>> = Default::default());
 
+    #[cfg(test)]
+    thread_local!(pub static POINTED: std::cell::RefCell<Vec<(f64, f64)>> = Default::default());
+
     pub struct Target;
 
     impl Target {
@@ -123,7 +126,13 @@ mod other {
 
         pub fn take(&mut self, gesture: Gesture) -> Option<Act> {
             match gesture {
-                Gesture::Point(..) => None,
+                Gesture::Point(x, y) => {
+                    #[cfg(test)]
+                    POINTED.with_borrow_mut(|points| points.push((x, y)));
+                    #[cfg(not(test))]
+                    let _ = (x, y);
+                    None
+                }
                 Gesture::Button(code, down) => Some(Act::Button(code, down)),
                 Gesture::Scroll(dx, dy) => Some(Act::Scroll(dx, dy)),
                 Gesture::Key(code, down) => Some(Act::Key(code, down)),

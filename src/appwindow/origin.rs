@@ -42,6 +42,8 @@ struct Share {
     /// Os gestos são do visor. Só quem entra ou anda pela borda (ENTER, MOTION) os leva ao ecrã.
     pointing: bool,
     keys: Keys,
+    /// O último sítio que o visor apontou na janela.
+    at: Option<(f64, f64)>,
 }
 
 #[derive(Default)]
@@ -52,9 +54,14 @@ impl Origin {
     pub fn start(&mut self, node: &str, window: isize, gate: Gate) -> bool {
         let free = self.0.as_ref().is_none_or(|share| share.window.is_none()) && window != 0 && gate.open();
         if free {
-            self.0 = Some(Share { node: node.into(), window: Some(window), pointing: true, keys: Keys::default() });
+            self.0 = Some(Share { node: node.into(), window: Some(window), pointing: true, keys: Keys::default(), at: None });
         }
         free
+    }
+
+    /// Onde o visor apontou pela última vez: a roda faz-se lá, mesmo que o ponteiro já tenha saído.
+    pub fn pointed(&self) -> Option<(f64, f64)> {
+        self.0.as_ref().and_then(|share| share.at)
     }
 
     /// `Some(None)`: a janela deste nó acabou; o visor dele não passa a ver o ecrã inteiro.
@@ -107,6 +114,9 @@ impl Origin {
             // Texto ia para quem estivesse em primeiro plano, sem filtro.
             _ => None,
         };
+        if let Some(Gesture::Point(x, y)) = gesture {
+            share.at = Some((x, y));
+        }
         gesture.map_or(Route::Drop, |gesture| Route::Window(window, gesture))
     }
 }

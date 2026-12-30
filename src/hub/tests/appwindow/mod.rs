@@ -9,6 +9,7 @@ use crate::wire::messages::{ViewRequest, encode};
 
 mod refusals;
 mod remote;
+mod scroll;
 mod skeleton;
 
 const WINDOW: isize = 7;
