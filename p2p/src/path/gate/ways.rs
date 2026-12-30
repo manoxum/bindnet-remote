@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use super::quiet::Quiet;
+
 /// Endereços que se aprendem além dos que vieram em ROUTES.
 const MAX_LEARNED: usize = 8;
 /// Perguntas de que ainda se aceita a resposta.
@@ -30,13 +32,14 @@ pub struct Ways {
     asked: VecDeque<(u16, Instant)>,
     going: Option<SocketAddr>,
     rival: Option<(SocketAddr, u8)>,
+    pub quiet: Quiet,
 }
 
 impl Ways {
     pub fn new(known: Vec<SocketAddr>) -> Ways {
         let room = known.len() + MAX_LEARNED;
         let all = known.into_iter().map(|address| Way { address, proved: false, last: None }).collect();
-        Ways { all, room, turn: 0, asked: VecDeque::new(), going: None, rival: None }
+        Ways { all, room, turn: 0, asked: VecDeque::new(), going: None, rival: None, quiet: Quiet::default() }
     }
 
     /// Começa uma volta: o número dela e a quem se pergunta. Depois do encontro, só a quem já respondeu.
@@ -97,6 +100,11 @@ impl Ways {
 
     pub fn going(&self) -> Option<SocketAddr> {
         self.going
+    }
+
+    /// Quanto demorou a última volta pelo caminho por onde se vai.
+    pub fn round(&self) -> Option<Duration> {
+        self.all.iter().find(|way| Some(way.address) == self.going)?.last.map(|(_, took)| took)
     }
 
     /// Há por onde escolher.

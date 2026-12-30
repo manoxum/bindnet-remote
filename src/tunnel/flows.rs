@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
 use super::segment::{Ack, OPEN, Segment};
 use super::state::State;
@@ -19,7 +20,7 @@ pub struct Tunnel {
     /// Há outro caminho para os serviços (o gateway): não vale a pena esperar muito por este.
     pub(super) elsewhere: bool,
     pub(super) state: Mutex<State>,
-    pub(super) wake: Notify,
+    pub(super) wake: Arc<Notify>,
 }
 
 impl Tunnel {
@@ -33,8 +34,9 @@ impl Tunnel {
     }
 
     fn with(issuer: bool, target: relay::Target, elsewhere: bool) -> Arc<Tunnel> {
-        let state = Mutex::new(State::new(issuer));
-        Arc::new(Tunnel { links: Set::new(issuer), control: Mutex::default(), issuer, target, elsewhere, state, wake: Notify::new() })
+        let state = State::new(issuer);
+        let (wake, state) = (state.memory.wake(), Mutex::new(state));
+        Arc::new(Tunnel { links: Set::new(issuer), control: Mutex::default(), issuer, target, elsewhere, state, wake })
     }
 
     pub fn receive(self: &Arc<Self>, from: &Link, kind: u8, data: Vec<u8>) {
@@ -74,9 +76,11 @@ impl Tunnel {
         if let Some(heavy) = state.relieve() {
             from.send_bulk(TUNNEL_RESET, heavy.to_be_bytes().to_vec());
         }
-        let window = state.window();
         let Some(flow) = state.flows.get_mut(&id) else { return };
         flow.by = Media::bit(from.medium.kind);
+        flow.moved = if segment.data.is_empty() { flow.moved } else { Some(Instant::now()) };
+        let window = state.window();
+        let Some(flow) = state.flows.get_mut(&id) else { return };
         let offset = segment.offset;
         let Some(ready) = flow.incoming.accept(segment) else { return };
         if let Some(deliver) = &flow.deliver {

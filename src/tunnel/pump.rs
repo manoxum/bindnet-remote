@@ -8,7 +8,7 @@ use super::flows::Tunnel;
 use super::state::State;
 use crate::bulk::Pace;
 use crate::link::{Link, Route};
-use crate::wire::frames::TUNNEL_DATA;
+use crate::wire::frames::{TUNNEL_DATA, TUNNEL_RESET};
 
 /// Com dados à espera de vez, de quanto em quanto se volta a olhar.
 const TICK: Duration = Duration::from_millis(2);
@@ -39,6 +39,12 @@ impl Tunnel {
             let (sent, pause) = {
                 let mut state = self.state.lock().unwrap();
                 state.recover(&routes);
+                // Outro túnel recebeu e não coube: é deste que se larga.
+                if let Some(heavy) = state.relieve()
+                    && let Some(route) = routes.first()
+                {
+                    route.link.send_bulk(TUNNEL_RESET, heavy.to_be_bytes().to_vec());
+                }
                 (state.send(&routes), state.pause())
             };
             if sent {

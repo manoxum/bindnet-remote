@@ -3,16 +3,17 @@ use std::sync::Arc;
 
 use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::time::Instant;
 
 use super::incoming::Incoming;
 use super::outgoing::Outgoing;
-use super::{BUFFER, CEILING, FLOOR, NARROW, TOTAL, WINDOW};
+use super::{BUFFER, BUSY, CEILING, FLOOR, NARROW, TOTAL, WINDOW};
 use crate::bulk::Pace;
 use crate::link::Link;
 
 pub(super) mod memory;
 
-use memory::Memory;
+use memory::{Load, Memory};
 
 /// Ligações acabadas de que ainda se lembra: um segmento repetido só se confirma.
 const REMEMBERED: usize = 512;
@@ -28,6 +29,8 @@ pub struct Flow {
     pub cut: Arc<Notify>,
     /// O meio por onde veio o último segmento (`Media::bit`).
     pub by: u8,
+    /// Quando chegaram dados pela última vez.
+    pub moved: Option<Instant>,
 }
 
 pub struct State {
@@ -51,7 +54,7 @@ impl State {
     pub fn add(&mut self, id: u32, opens: bool) -> UnboundedReceiver<Vec<u8>> {
         let (deliver, arriving) = unbounded_channel();
         let (out, incoming) = (Outgoing::new(opens), Incoming::default());
-        self.flows.insert(id, Flow { out, incoming, deliver: Some(deliver), room: Arc::default(), cut: Arc::default(), by: 0 });
+        self.flows.insert(id, Flow { out, incoming, deliver: Some(deliver), room: Arc::default(), cut: Arc::default(), by: 0, moved: None });
         arriving
     }
 
@@ -59,7 +62,7 @@ impl State {
     pub fn end(&mut self, id: u32) -> Option<Flow> {
         let flow = self.flows.remove(&id)?;
         // O que ela guardava deixa de contar para os outros nós.
-        self.holding();
+        self.load();
         self.memory.send(self.flows.values().map(|flow| flow.out.buffered()).sum());
         flow.room.notify_one();
         Some(flow)
@@ -72,19 +75,29 @@ impl State {
         }
     }
 
-    /// O que todas guardam à espera de a aplicação ler, contando as dos outros nós.
-    pub fn holding(&self) -> u64 {
-        self.memory.hold(self.flows.values().map(|flow| flow.incoming.holding()).sum())
+    /// O que todas guardam à espera de a aplicação ler e quantas são, contando as dos outros nós.
+    pub fn load(&self) -> Load {
+        let mut mine = Load { open: self.flows.len() as u64, ..Load::default() };
+        for flow in self.flows.values() {
+            let held = flow.incoming.holding();
+            mine.held += held;
+            mine.moving += u64::from(held > 0 || flow.moved.is_some_and(|at| at.elapsed() < BUSY));
+        }
+        self.memory.hold(mine)
     }
 
-    /// A janela a anunciar agora.
+    /// A janela a anunciar agora. Reparte-se o total pelas que trazem dados: prometer a cada uma a
+    /// janela inteira era prometer mais do que cabe, e acabava em ligações cortadas.
     pub fn window(&self) -> u64 {
-        if self.holding() > TOTAL { NARROW } else { WINDOW }
+        let load = self.load();
+        let least = (TOTAL / load.open.max(1)).clamp(FLOOR, NARROW);
+        if load.held > TOTAL { least } else { (TOTAL / load.moving.max(1)).clamp(least, WINDOW) }
     }
 
-    /// Guarda-se demais: acaba a ligação que mais tem, e devolve-a.
+    /// Guarda-se demais: acaba a ligação que mais tem, e devolve-a. Só no nó que mais guarda: os
+    /// outros não pagam por ele.
     pub fn relieve(&mut self) -> Option<u32> {
-        if self.holding() <= CEILING {
+        if self.load().held <= CEILING || !self.memory.heaviest() {
             return None;
         }
         let heavy = self.flows.iter().max_by_key(|(_, flow)| flow.incoming.holding()).map(|(id, _)| *id)?;
