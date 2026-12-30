@@ -96,7 +96,7 @@ pub enum Given {
 #[cfg(all(windows, test))]
 pub use other::hooked;
 #[cfg(test)]
-pub use other::{CANCELLED, CARRIED, DROPPED, GHOSTS, RELEASED, SHOWN, SPOT, TAKES, UNUSED};
+pub use other::{ASKED, CANCELLED, CARRIED, DROPPED, GHOSTS, RELEASED, SHOWN, SPOT, TAKES, UNUSED};
 /// Onde não há faixa (macOS) e nos ensaios, que não abrem janelas.
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
 pub use other::{aim, ask, can_carry, cancel_drag, carrying, dismiss, released, show};

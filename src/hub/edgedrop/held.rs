@@ -1,6 +1,8 @@
 //! Um botão premido junto à borda: decide se se abre a faixa, ou se se apanha o arrasto para o
 //! outro lado, e regista o que o impede.
 use super::note::note;
+
+pub(super) mod reach;
 use crate::appwindow::drag::Dragger;
 use crate::dropzone::{self, Given, Zone};
 use crate::hub::{Event, Hub};

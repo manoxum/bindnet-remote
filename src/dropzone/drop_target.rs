@@ -90,9 +90,9 @@ pub fn register(window: windows_sys::Win32::Foundation::HWND, zone: &Zone) -> Op
 
 impl Target_Impl {
     fn effect(&self) -> DROPEFFECT {
-        // A apanhar nunca se aceita: a origem não copia nem move nada.
+        // A apanhar também se mostra «copiar»: o proibido por cima da borda parecia uma recusa.
         let state = self.state.borrow();
-        if self.accepts && !state.take && !state.paths.is_empty() { DROPEFFECT_COPY } else { DROPEFFECT_NONE }
+        if self.accepts && !state.paths.is_empty() { DROPEFFECT_COPY } else { DROPEFFECT_NONE }
     }
 
     /// Responde ao sistema e, no extremo, dá o arrasto como levado.
@@ -136,8 +136,10 @@ impl IDropTarget_Impl for Target_Impl {
     }
 
     fn Drop(&self, _data: Ref<'_, IDataObject>, _keys: MODIFIERKEYS_FLAGS, _at: &POINTL, effect: Effect) -> windows::core::Result<()> {
+        // A apanhar nunca se aceita o largar: a origem não copia nem move nada.
+        let said = if self.state.borrow().take { DROPEFFECT_NONE } else { self.effect() };
         // SAFETY: como em `over`.
-        unsafe { *effect = self.effect() };
+        unsafe { *effect = said };
         let mut state = self.state.borrow_mut();
         let paths = std::mem::take(&mut state.paths);
         let paths = if state.take { vec![] } else { paths };

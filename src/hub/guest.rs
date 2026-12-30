@@ -31,6 +31,7 @@ impl Hub {
                 if !self.landing_takes(node, kind, &data) && !self.refuses_now(kind) && !self.window_gesture(node, kind, &data) {
                     self.gesture(node, kind, &data);
                 }
+                self.reach_follows(node, kind, &data);
                 if kind == ENTER {
                     self.entered_through(node, &data);
                     self.tell_blocked(node);

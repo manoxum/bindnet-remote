@@ -36,6 +36,8 @@ pub struct Carry {
     delivering: Option<String>,
     /// Quando fechou a última faixa em que nada entrou.
     unused: Option<Instant>,
+    /// Onde vai o ponteiro de quem entrou aqui, para se saber quando empurra a borda de volta.
+    reach: Option<(String, held::reach::Reach)>,
 }
 
 impl Peer {

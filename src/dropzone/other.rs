@@ -20,6 +20,8 @@ thread_local! {
     pub static GHOSTS: std::cell::RefCell<Vec<(String, bool)>> = Default::default();
     pub static LANDS: std::cell::RefCell<Option<tokio::sync::oneshot::Sender<Option<Spot>>>> = Default::default();
     pub static SPOT: std::cell::RefCell<Spot> = Default::default();
+    /// As bordas por onde se perguntou pelo botão.
+    pub static ASKED: std::cell::RefCell<Vec<Side>> = Default::default();
 }
 
 pub fn can_take() -> bool {
@@ -66,7 +68,10 @@ pub fn unghost() {
 
 pub fn aim(_sides: impl IntoIterator<Item = Side>) {}
 
-pub fn ask(_side: Side) {}
+pub fn ask(_side: Side) {
+    #[cfg(test)]
+    ASKED.with_borrow_mut(|all| all.push(_side));
+}
 
 pub fn dismiss() {}
 

@@ -6,7 +6,7 @@ use tokio::time::sleep;
 
 use super::*;
 use crate::dragout::DELIVERED;
-use crate::dropzone::{Aim, GHOSTS, SPOT, Spot, TAKES};
+use crate::dropzone::{ASKED, Aim, GHOSTS, SPOT, Spot, TAKES};
 
 /// `a` arrasta, o arrasto é apanhado e o rato passa para `b`, onde aparece a referência.
 pub(super) async fn crossed(dir: &Path) -> (Computer, Computer) {
@@ -92,4 +92,26 @@ async fn going_back_gives_up_without_sending() {
     sleep(Duration::from_millis(200)).await;
     assert!(!dir.join("apontada/nota.txt").exists() && !dir.join("apontada/pasta").exists());
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// `a` controla `b`, pega num ficheiro lá e empurra de volta: `b` apanha o arrasto sem ninguém lho dizer.
+#[tokio::test]
+async fn dragging_back_to_the_door_on_the_controlled_side_catches_the_drag() {
+    TAKES.set(true);
+    let dir = tree("remoto");
+    let (a, b) = ready(&dir, true).await;
+    a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+    a.input(Input::Button(272, true));
+    DROPPED.set(vec![dir.join("enviar/nota.txt")]);
+    a.input(Input::Motion(600.0, 0.0));
+    settle().await;
+    assert!(ASKED.with_borrow(|all| !all.contains(&Side::Left)), "longe da borda não se pergunta nada");
+    a.input(Input::Motion(-5000.0, 0.0));
+    settle().await;
+    assert_eq!(ASKED.with_borrow(|all| all.iter().filter(|side| **side == Side::Left).count()), 1);
+    // A resposta do sistema: o botão injetado está premido.
+    let _ = b.events.send(Event::Window(Moved::Held(Side::Left)));
+    settle().await;
+    let shown = SHOWN.with_borrow(Clone::clone);
+    assert!(shown.len() == 1 && shown[0].take, "{shown:?}");
 }
