@@ -147,6 +147,7 @@ impl Hub {
         // Largar a anterior primeiro: cada pedido começa por uma imagem inteira.
         peer.showing = None;
         (peer.monitor, peer.windowed) = (request.extend, false);
+        peer.expecting &= !request.extend;
         peer.hears = request.extend && request.audio;
         request.audio &= !request.extend;
         eprintln!("imagem pedida por um nó; monitor extra: {}", request.extend);

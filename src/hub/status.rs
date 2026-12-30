@@ -124,6 +124,8 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
         super::blocked::THERE
     } else if let Some(text) = super::phones::lacks_of(peer, served) {
         text
+    } else if peer.expecting && peer.offered {
+        "À espera do telefone: abra nele o Bindnet e o ecrã do monitor extra."
     } else if refused {
         "O outro computador ainda não deu a permissão do sistema para ser controlado."
     } else if !peer.connected() && peer.is_back_to_old() {

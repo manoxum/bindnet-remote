@@ -4,7 +4,7 @@ use tokio::time::Instant;
 
 use crate::appwindow::origin::{Route, is_release};
 use crate::hub::Hub;
-use crate::wire::frames::POINTER;
+use crate::wire::frames::{HELD, POINTER, read_codes};
 
 impl Hub {
     /// O destino mudou o tamanho da janela dele: muda-se a de cá, se ainda a puder controlar.
@@ -20,6 +20,14 @@ impl Hub {
         }
     }
 
+    /// Um HELD que não se aplica na janela não pode esconder o que entretanto se largou.
+    fn let_up(&mut self, node: &str, kind: u8, data: &[u8]) {
+        let Some(peer) = self.peers.get(node).filter(|_| kind == HELD) else { return };
+        for (kind, data) in peer.held.let_up(&read_codes(data)) {
+            self.gesture(node, kind, &data);
+        }
+    }
+
     /// Diz se o gesto já ficou tratado (feito na janela ou deitado fora).
     pub(in crate::hub) fn window_gesture(&mut self, node: &str, kind: u8, data: &[u8]) -> bool {
         if self.window_share.origin.window_of(node).is_none() {
@@ -30,15 +38,21 @@ impl Hub {
         gate.controls_me &= self.admits(node) && !self.room.crowded();
         match self.window_share.origin.route(node, kind, data, gate) {
             Route::Screen => false,
-            Route::Drop => true,
+            Route::Drop => {
+                self.let_up(node, kind, data);
+                true
+            }
             Route::Window(_, gesture) => {
-                let Some(shared) = &mut self.window_share.shared else { return true };
+                // Sem janela a que o prender, um largar segue como qualquer outro.
+                let Some(shared) = &mut self.window_share.shared else { return !is_release(kind, data) };
                 self.room.unplace(node);
                 let act = shared.target.take(gesture);
                 if kind != POINTER {
                     // Largar segue sempre, também se a janela já não se souber onde está.
                     if act.is_some() || is_release(kind, data) {
                         self.gesture(node, kind, data);
+                    } else {
+                        self.let_up(node, kind, data);
                     }
                     return true;
                 }

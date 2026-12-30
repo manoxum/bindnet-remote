@@ -36,6 +36,13 @@ impl Held {
         };
     }
 
+    /// Os largares que um HELD traz consigo (o que está premido e ele já não diz), para quando ele
+    /// próprio não se pode aplicar.
+    pub fn let_up(&self, wanted: &[u16]) -> Vec<(u8, Vec<u8>)> {
+        let gone = self.0.iter().filter(|code| !wanted.contains(code));
+        gone.map(|&code| (if matches!(press(code, false), Act::Button(..)) { BUTTON } else { KEY }, frames::code(code, false))).collect()
+    }
+
     pub fn read(&mut self, kind: u8, data: &[u8]) -> Vec<Act> {
         let one = match kind {
             ENTER => frames::read_enter(data).map(|(side, at, screen)| {
@@ -84,5 +91,13 @@ mod tests {
         assert_eq!(held.read(HELD, &frames::codes([42, 272])), [Act::Key(29, false), Act::Key(42, true)]);
         assert_eq!(held.read(LEAVE, &[]), [Act::Key(42, false), Act::Button(272, false)]);
         assert!(held.is_empty());
+    }
+
+    #[test]
+    fn a_refused_list_still_releases() {
+        let mut held = Held::default();
+        held.read(HELD, &frames::codes([30, 46, 272]));
+        assert_eq!(held.let_up(&[46]), [(KEY, frames::code(30, false)), (BUTTON, frames::code(272, false))]);
+        assert!(held.let_up(&[30, 46, 272, 1]).is_empty());
     }
 }

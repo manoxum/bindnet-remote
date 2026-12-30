@@ -32,6 +32,7 @@ impl Hub {
         (peer.offered, peer.awaiting_pin, peer.unseated.monitor) = (true, false, false);
         self.restore.note(node, |open| open.monitor = true);
         peer.unsent = !peer.connected() || peer.out_of_sight();
+        peer.expecting = peer.node.mobile && !peer.monitor;
         if !peer.unsent {
             peer.links.send(SHOW_MONITOR, vec![]);
         }

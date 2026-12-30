@@ -34,10 +34,18 @@ impl Arbiter {
     pub fn tick(&mut self, now: Instant) {
         for (node, guest) in &mut self.guests {
             while guest.waiting.front().is_some_and(|(since, _)| now >= *since + WAITS) {
-                let Some((_, Act::Key(code, true) | Act::Button(code, true))) = guest.waiting.pop_front() else { continue };
-                guest.skipped.insert(code);
-                let owner = self.turn.as_ref().map(|turn| turn.node.clone());
-                self.refused.push((node.clone(), owner.map_or(Refusal::Seated, Refusal::Pointer)));
+                match guest.waiting.pop_front() {
+                    Some((_, Act::Key(code, true) | Act::Button(code, true))) => {
+                        guest.skipped.insert(code);
+                        let owner = self.turn.as_ref().map(|turn| turn.node.clone());
+                        self.refused.push((node.clone(), owner.map_or(Refusal::Seated, Refusal::Pointer)));
+                    }
+                    // Largar não passa de prazo: o que já está premido no sistema tem de sair.
+                    Some((_, act @ (Act::Key(code, false) | Act::Button(code, false)))) if !guest.skipped.remove(&code) && guest.pressed.remove(&code) => {
+                        self.done.push(act);
+                    }
+                    _ => {}
+                }
             }
         }
         let first = self.guests.iter().filter_map(|(node, guest)| guest.waiting.front().map(|(since, _)| (*since, node.clone()))).min();

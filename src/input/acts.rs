@@ -26,9 +26,27 @@ pub async fn next_act(acts: &mut UnboundedReceiver<Act>, spare: &mut Option<Act>
     Some(act)
 }
 
+/// Largares que o sistema não aceitou: repetem-se assim que voltar a obedecer.
+#[derive(Default)]
+struct Owed(Vec<Act>);
+
+impl Owed {
+    /// Depois de cada gesto. Devolve os largares a repetir agora.
+    fn after(&mut self, act: Act, done: bool) -> Vec<Act> {
+        if let Act::Key(code, down) | Act::Button(code, down) = act {
+            // Premido de novo ou outra vez largado: a dívida antiga já não vale.
+            self.0.retain(|owed| !matches!(owed, Act::Key(old, _) | Act::Button(old, _) if *old == code));
+            if !done && !down {
+                self.0.push(act);
+            }
+        }
+        if done { std::mem::take(&mut self.0) } else { vec![] }
+    }
+}
+
 /// Injeta neste computador, por ordem. Um gesto falhado não para os seguintes.
 pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, presence: Arc<Presence>, problems: UnboundedSender<Input>) {
-    let (mut spare, mut failing) = (None, false);
+    let (mut spare, mut failing, mut owed) = (None, false, Owed::default());
     #[cfg(target_os = "macos")]
     let _watching = tokio::spawn(host.clone().watch(problems.clone()));
     #[cfg(not(target_os = "linux"))]
@@ -45,7 +63,12 @@ pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, presence:
         };
         let Some(act) = next else { return };
         presence.begin().await;
+        // Um gesto que não é de tecla nem de botão só serve para saber que o sistema voltou.
+        let key = matches!(act, Act::Key(..) | Act::Button(..)).then(|| act.clone());
         let result = host.act(act).await;
+        for again in owed.after(key.unwrap_or(Act::Motion(0.0, 0.0)), result.is_ok()) {
+            let _ = host.act(again).await;
+        }
         presence.end();
         if result.is_err() != failing {
             failing = !failing;
@@ -62,6 +85,17 @@ pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, presence:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_release_is_done_again() {
+        let mut owed = Owed::default();
+        assert!(owed.after(Act::Key(46, false), false).is_empty());
+        assert!(owed.after(Act::Key(30, false), false).is_empty());
+        assert!(owed.after(Act::Motion(1.0, 0.0), false).is_empty());
+        // O A voltou a ser premido: já não se larga por conta própria.
+        assert_eq!(owed.after(Act::Key(30, true), true), [Act::Key(46, false)]);
+        assert!(owed.after(Act::Motion(1.0, 0.0), true).is_empty());
+    }
 
     #[tokio::test]
     async fn late_motions_merge_but_clicks_stay_in_order() {

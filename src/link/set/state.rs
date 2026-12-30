@@ -8,6 +8,7 @@ use super::inlet::Inlet;
 use super::switch::Switch;
 use super::trial::Trials;
 use crate::link::{Link, Media, Progress, Rules};
+use crate::wire::frames::{BUTTON, KEY, LEAVE, read_code};
 
 /// Depois da última tecla ou movimento, o canal continua reservado este tempo.
 const BUSY: Duration = Duration::from_millis(1500);
@@ -97,6 +98,21 @@ impl State {
             let carries = [&self.control, &self.display].into_iter().flatten().any(|current| Arc::ptr_eq(current, link));
             link.park(spared && !carries);
         });
+    }
+
+    /// Sem canal a moldura não sai, mas o que se largou deixou de estar premido: senão o HELD do canal
+    /// seguinte voltava a carregá-lo e a tecla repetia-se sem parar. Diz sempre que não se enviou.
+    pub(super) fn unsent(&mut self, kind: u8, data: &[u8]) -> bool {
+        match kind {
+            KEY | BUTTON => {
+                if let Some((code, false)) = read_code(data) {
+                    self.held.remove(&code);
+                }
+            }
+            LEAVE => self.held.clear(),
+            _ => {}
+        }
+        false
     }
 
     pub fn busy(&self) -> bool {

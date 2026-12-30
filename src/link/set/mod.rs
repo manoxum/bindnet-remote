@@ -101,7 +101,7 @@ impl Set {
             None if kind == HELLO => state.alive().into_iter().next(),
             None => state.choose(Session::Control).or_else(|| state.choose(Session::Display)),
         };
-        let Some(link) = link else { return false };
+        let Some(link) = link else { return state.unsent(kind, &data) };
         match kind {
             KEY | BUTTON => {
                 match frames::read_code(&data) {

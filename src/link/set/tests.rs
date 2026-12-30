@@ -57,6 +57,22 @@ impl Scene {
     }
 }
 
+/// Largada enquanto não havia canal: o HELD do canal seguinte já não a pode voltar a carregar.
+#[tokio::test(start_paused = true)]
+async fn a_key_released_with_no_link_is_not_pressed_again() {
+    let scene = Scene::new();
+    let first = scene.open("a", true);
+    assert!(scene.sender.send(KEY, code(46, true)));
+    scene.land(&first, scene.fly(&first));
+    first.near.close();
+    assert!(!scene.sender.send(KEY, code(46, false)));
+    let second = scene.open("b", true);
+    assert!(scene.sender.send(MOTION, motion(1.0, 0.0)));
+    scene.land(&second, scene.fly(&second));
+    let held: Vec<_> = scene.done.lock().unwrap().iter().filter(|(kind, _)| *kind == HELD).map(|(_, data)| data.clone()).collect();
+    assert_eq!(held.last(), Some(&codes([])));
+}
+
 fn key(key: u16, down: bool) -> (u8, Vec<u8>) {
     (KEY, code(key, down))
 }
