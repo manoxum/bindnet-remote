@@ -53,6 +53,15 @@ pub fn targets(sides: impl IntoIterator<Item = Side>) {
     TARGETS.store(sides.into_iter().fold(0, |all, side| all | bit(side)), Ordering::Relaxed);
 }
 
+/// Para o registo: o que está a prender o rato nesta borda.
+pub fn why_kept(side: Side, x: f64, y: f64) -> &'static str {
+    match () {
+        _ if !super::portal::lets(side, x, y) => "borda empurrada a arrastar, fora da porta: o rato fica cá",
+        _ if MOVING.load(Ordering::Relaxed) != 0 => "borda empurrada a arrastar uma janela: o rato fica cá",
+        _ => "borda empurrada com a faixa de ficheiros aberta: o rato fica cá",
+    }
+}
+
 /// A arrastar uma janela, a borda deste lado não leva o rato: a janela é que vai, ao largar.
 /// Chamado pelo gancho do rato: sem arrasto custa uma leitura.
 pub fn keeps(side: Side, x: f64, y: f64) -> bool {

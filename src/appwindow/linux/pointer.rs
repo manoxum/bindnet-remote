@@ -25,11 +25,33 @@ fn order(worn: bool) -> &'static str {
     if worn { r#"{"c":"pointer","worn":true}"# } else { r#"{"c":"pointer","worn":false}"# }
 }
 
+/// A extensão desligou-se a meio: o arrasto não vai ter fim, e as barreiras têm de voltar.
+pub(super) fn drag_forgotten() {
+    let mut state = state();
+    state.moving = None;
+    state.dragging.send_replace(false);
+}
+
 /// Um botão injetado a pedido de outro nó: um arrasto assim não solta janelas.
 pub fn remote_button(code: u16, down: bool) {
     let remote = &mut state().remote;
     remote.retain(|held| *held != code);
     if down {
         remote.push(code);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wire::frames::Side;
+
+    #[test]
+    fn losing_the_extension_mid_drag_gives_the_borders_back() {
+        super::super::targets([Side::Left]);
+        state().moving = Some((7, false));
+        state().dragging.send_replace(true);
+        drag_forgotten();
+        assert!(state().moving.is_none() && !*state().dragging.borrow() && !super::super::keeps(Side::Left));
     }
 }

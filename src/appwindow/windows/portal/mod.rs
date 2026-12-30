@@ -91,8 +91,9 @@ pub fn arrive() {
 
 /// Com um arrasto (janela ou ficheiro), só a porta deixa passar; sem ele, a borda toda, como sempre.
 pub fn lets(side: Side, x: f64, y: f64) -> bool {
-    let dragging = MOVING.load(Ordering::Relaxed) != 0 || FILE.load(Ordering::Relaxed) && super::watch::button_down();
-    !dragging || super::window::screen_at((x, y)).is_none_or(|screen| door::within(screen, side, x, y))
+    let inside = super::window::screen_at((x, y)).is_none_or(|screen| door::within(screen, side, x, y));
+    let (window, files) = (MOVING.load(Ordering::Relaxed) != 0, FILE.load(Ordering::Relaxed));
+    !door::holds_back(super::watch::button_down(), window, files, inside)
 }
 
 fn run(ready: std::sync::mpsc::Sender<u32>) {

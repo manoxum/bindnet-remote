@@ -17,6 +17,19 @@ pub fn within(screen: Area, side: Side, x: f64, y: f64) -> bool {
     depth <= LONG / 2.0 && along.abs() <= LONG / 2.0
 }
 
+/// A borda não leva o rato? Só com o botão premido e um arrasto (janela ou ficheiros), fora da porta.
+/// Um arrasto cujo fim nunca chegou não pode deixar a borda presa depois de o botão subir.
+#[cfg(any(windows, test))]
+pub fn holds_back(button_down: bool, window: bool, files: bool, inside: bool) -> bool {
+    button_down && (window || files) && !inside
+}
+
+/// Uma faixa marcada como aberta só prende a borda enquanto o botão está premido.
+#[cfg(any(windows, test))]
+pub fn strip_holds(shown: u8, bit: u8, button_down: bool) -> Option<bool> {
+    (shown != 0 && button_down).then_some(shown & bit != 0)
+}
+
 /// Uma barreira de borda (x1, y1, x2, y2) encurtada ao vão da porta.
 #[cfg(any(target_os = "linux", test))]
 pub fn clip((x1, y1, x2, y2): (i32, i32, i32, i32), side: Side) -> (i32, i32, i32, i32) {
@@ -36,6 +49,16 @@ pub fn clip((x1, y1, x2, y2): (i32, i32, i32, i32), side: Side) -> (i32, i32, i3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_keeps_the_border_once_the_button_is_up() {
+        assert!(holds_back(true, true, false, false) && holds_back(true, false, true, false));
+        assert!(!holds_back(true, true, false, true), "na porta passa");
+        assert!(!holds_back(false, true, true, false), "um arrasto cujo fim nunca chegou");
+        assert!(!holds_back(true, false, false, false), "o botão premido sem arrasto visto");
+        assert_eq!(strip_holds(2, 2, true), Some(true));
+        assert_eq!(strip_holds(2, 2, false), None, "a faixa que ninguém fechou");
+    }
 
     #[test]
     fn only_the_middle_of_the_border_is_the_door() {

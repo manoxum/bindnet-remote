@@ -70,6 +70,7 @@ async fn talk(link: UnixStream) {
     }
     writing.abort();
     crate::appwindow::doors::gone();
+    super::pointer::drag_forgotten();
     // Extensão desligada (também com o ecrã bloqueado): a janela volta a ser só daqui.
     let shared = state().shared.as_ref().map(|shared| shared.view.id);
     if let Some(window) = shared {

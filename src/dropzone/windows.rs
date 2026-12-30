@@ -53,10 +53,10 @@ pub fn holds(side: Side) -> bool {
         return false;
     }
     let bit = 1 << side as u8;
-    let shown = SHOWN.load(Ordering::Relaxed);
-    if shown != 0 {
-        return shown & bit != 0;
+    if let Some(held) = crate::input::edge::door::strip_holds(SHOWN.load(Ordering::Relaxed), bit, button_down()) {
+        return held;
     }
+    SHOWN.store(0, Ordering::Relaxed);
     if AIMED.load(Ordering::Relaxed) & bit == 0 || !button_down() {
         return false;
     }

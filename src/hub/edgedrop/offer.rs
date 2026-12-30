@@ -69,7 +69,13 @@ impl Hub {
                 dropzone::released();
                 note("largado no outro lado: à espera do pedido dos ficheiros");
             }
-            Gesture::Released => self.give_up_offer("largado antes de a referência estar no outro lado"),
+            Gesture::Released => {
+                // Largado com o rato fora daqui: o sistema daqui não o viu e julgava-o premido.
+                if target.is_some() {
+                    dropzone::released();
+                }
+                self.give_up_offer("largado antes de a referência estar no outro lado");
+            }
             Gesture::Cancelled => self.give_up_offer("cancelado com Escape"),
             // O rato voltou atrás.
             Gesture::Other if offer.shown && !there => self.give_up_offer("o rato saiu do computador de destino"),

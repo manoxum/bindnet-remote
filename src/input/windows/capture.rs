@@ -127,7 +127,7 @@ fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
             return false;
         }
         if appwindow::keeps(side, x, y) {
-            edge::note(&state.inputs, "borda empurrada a arrastar: o rato fica cá");
+            edge::note(&state.inputs, appwindow::why_kept(side, x, y));
             return false;
         }
         state.active = true;

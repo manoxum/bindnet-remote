@@ -94,6 +94,24 @@ async fn going_back_gives_up_without_sending() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Largado já com o rato fora, mas antes de a referência lá estar: sem isto o sistema daqui ficava
+/// a julgar o botão premido, e a borda deixava de levar o rato.
+#[tokio::test]
+async fn released_before_the_reference_is_there_lets_go_of_the_button_here() {
+    TAKES.set(true);
+    let dir = tree("largou-cedo");
+    let (a, _b) = ready(&dir, true).await;
+    DROPPED.set(vec![dir.join("enviar/nota.txt")]);
+    held(&a);
+    settle().await;
+    a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+    a.input(Input::Button(272, false));
+    settle().await;
+    assert_eq!(crate::dropzone::RELEASED.get(), 1);
+    assert!(GHOSTS.with_borrow(Vec::is_empty));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// `a` controla `b`, pega num ficheiro lá e empurra de volta: `b` apanha o arrasto sem ninguém lho dizer.
 #[tokio::test]
 async fn dragging_back_to_the_door_on_the_controlled_side_catches_the_drag() {
