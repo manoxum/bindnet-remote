@@ -136,6 +136,13 @@ impl Viewer {
         self.open_as(node, name, "window")
     }
 
+    /// O ecrã inteiro do nó, fixado num monitor deste computador («Projetar neste monitor»): só
+    /// o visor nativo sabe escolher o monitor, por isso sem ele falha (ver `browser.rs`).
+    pub fn open_projected(&self, node: &str, name: &str, monitor: &str) -> Result<()> {
+        let escaped: String = monitor.bytes().map(|byte| format!("%{byte:02X}")).collect();
+        self.open_as(node, name, &format!("project/{escaped}"))
+    }
+
     fn open_as(&self, node: &str, name: &str, mode: &str) -> Result<()> {
         let secret = upload::secret()?;
         let title: String = format!("{}{name}", crate::appwindow::protocol::VIEWER_MARK).bytes().map(|byte| format!("%{byte:02X}")).collect();

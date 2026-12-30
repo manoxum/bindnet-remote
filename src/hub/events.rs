@@ -163,6 +163,8 @@ impl Hub {
             Event::Ask(Ask::Unlocked { node, result }) => self.proof_answered(&node, result),
             Event::Ask(Ask::Extend { node }) => self.offer_monitor(&node),
             Event::Ask(Ask::Unextend { node }) => self.stop_monitor(&node),
+            Event::Ask(Ask::Project { node, monitor }) => self.project_monitor(&node, &monitor),
+            Event::Ask(Ask::Unproject { monitor }) => self.unproject_monitor(&monitor),
             Event::Ask(Ask::WindowState { node, state }) => self.ask_window_state(&node, &state),
             Event::Connected(link) => self.connect(*link),
             Event::Closed(node) => self.closed(&node),

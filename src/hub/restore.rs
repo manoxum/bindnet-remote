@@ -19,18 +19,20 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Open {
     pub monitor: bool,
     pub view: bool,
+    /// O monitor daqui que mostra o ecrã deste nó («Projetar neste monitor»); vazio, nenhum.
+    pub project: String,
     /// A última vez (segundos desde 1970) em que isto esteve aberto com o outro ligado.
     pub seen: u64,
 }
 
 impl Open {
     fn any(&self) -> bool {
-        self.monitor || self.view
+        self.monitor || self.view || !self.project.is_empty()
     }
 }
 
@@ -48,17 +50,17 @@ impl Memory {
     }
 
     pub fn open(&self, node: &str) -> Open {
-        self.open.get(node).copied().unwrap_or_default()
+        self.open.get(node).cloned().unwrap_or_default()
     }
 
     pub fn note(&mut self, node: &str, change: impl FnOnce(&mut Open)) {
         let before = self.open(node);
-        let mut now = before;
+        let mut now = before.clone();
         change(&mut now);
         if now == before {
             return;
         }
-        if now.monitor && !before.monitor || now.view && !before.view {
+        if now.monitor && !before.monitor || now.view && !before.view || !now.project.is_empty() && now.project != before.project {
             now.seen = self::now();
         }
         if !now.any() {
@@ -77,9 +79,11 @@ impl Memory {
 
 /// Do que ficou anotado, o que o acordo ainda permite e não está já aberto.
 fn pending(peer: &Peer, open: Open) -> Open {
+    let controllable = peer.node.screen && peer.node.is_mine_to_control();
     Open {
         monitor: open.monitor && peer.node.shows_mine() && peer.showing.is_none(),
-        view: open.view && peer.node.screen && peer.node.is_mine_to_control() && peer.window.is_none(),
+        view: open.view && controllable && peer.window.is_none(),
+        project: if controllable && peer.window.is_none() { open.project } else { String::new() },
         seen: open.seen,
     }
 }
@@ -130,6 +134,11 @@ impl Hub {
         }
         if open.view {
             self.show(node);
+        }
+        // Só se o monitor continuar deste computador e livre: um nome que já não existe, ou já
+        // dado a outro nó entretanto, não se força.
+        if !open.project.is_empty() && self.monitors.iter().any(|found| found.name == open.project) && !self.projected.contains_key(&open.project) {
+            self.project_monitor(node, &open.project);
         }
     }
 }

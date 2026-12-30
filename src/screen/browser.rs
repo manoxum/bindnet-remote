@@ -23,8 +23,10 @@ const OPENER: &str = "xdg-open";
 
 /// A janela solta tem visor próprio no Linux; o resto, e onde ele não puder, é o navegador.
 pub fn open_window(address: &str) -> Result<()> {
+    // «Projetar neste monitor» pede sempre o visor nativo: é ele que sabe escolher o monitor e
+    // pôr-se em ecrã inteiro sem barra; sem ele (`instead`), abre-se o navegador na mesma, sem as duas coisas.
     #[cfg(target_os = "linux")]
-    if address.ends_with("/window") && super::native::open(address, |address| drop(browser(address))) {
+    if (address.ends_with("/window") || address.contains("/project/")) && super::native::open(address, |address| drop(browser(address))) {
         return Ok(());
     }
     browser(address)

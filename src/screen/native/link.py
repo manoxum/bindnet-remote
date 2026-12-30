@@ -19,8 +19,9 @@ VIEW, INFO, VIDEO, POINTER, LEAVE, BUTTON, SCROLL, KEY = 40, 42, 43, 45, 11, 13,
 CLIPBOARD, CLIPBOARD_REQUEST, RESIZE, LOCKED, DROP_KEY, DROP_SENT = 20, 21, 71, 125, 128, 129
 
 ADDRESS = urlsplit(os.environ.pop('BINDNET_VIEWER'))
-SECRET, TITLE = (ADDRESS.fragment.split('/') + [''])[:2]
-TITLE = unquote(TITLE) or 'Bindnet'
+# MODE 'project': «Projetar neste monitor» — ecrã inteiro, sem barra, fixo no MONITOR escolhido.
+SECRET, TITLE, MODE, MONITOR = (ADDRESS.fragment.split('/') + [''] * 4)[:4]
+TITLE, MONITOR = unquote(TITLE) or 'Bindnet', unquote(MONITOR)
 
 
 class Link:

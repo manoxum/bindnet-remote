@@ -56,6 +56,7 @@ impl Hub {
                 .join(" "),
             adb_devices: self.devices.clone(),
             screens: self.monitors.clone(),
+            projected: self.projected.clone(),
             nodes: self.peers.iter().map(node).collect(),
             services,
             cables: interfaces::cables(),

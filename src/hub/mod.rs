@@ -90,6 +90,8 @@ pub struct Hub {
     /// Monitores deste computador e a célula que cada um tem na grelha.
     monitors: Vec<Monitor>,
     cells: Cells,
+    /// Monitores daqui a mostrar o ecrã de um nó: nome do monitor → nó (`hub/screens/project.rs`).
+    projected: BTreeMap<String, String>,
     /// O sistema já deixa que controlem este computador.
     ready: bool,
     bluetooth: String,

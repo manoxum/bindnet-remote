@@ -1,0 +1,60 @@
+//! «Projetar neste monitor»: um monitor daqui mostra o ecrã de um nó já controlado, na sua
+//! própria célula da grelha (em vez do ladrilho «Este»), em ecrã inteiro. O rato, o teclado e o
+//! largar ficheiros no visor já funcionam como na janela solta; aqui só se liga o monitor ao nó.
+use super::super::Hub;
+use crate::wire::frames::VIEW_INFO;
+use crate::wire::messages::{ViewInfo, encode};
+
+impl Hub {
+    /// O clique em «Projetar neste monitor», com um nó já controlado.
+    pub(in crate::hub) fn project_monitor(&mut self, node: &str, monitor: &str) {
+        if !self.monitors.iter().any(|found| found.name == monitor) {
+            return;
+        }
+        // Nunca pode ficar sem nenhum monitor seu: só com mais do que um, e sobrando pelo menos um.
+        let taken = self.projected.keys().filter(|found| found.as_str() != monitor).count();
+        if self.monitors.len() <= 1 || taken + 1 >= self.monitors.len() {
+            self.problems.network = "Este computador tem de ficar com pelo menos um monitor seu.".into();
+            return;
+        }
+        let Some(peer) = self.peers.get(node).filter(|peer| peer.node.screen && peer.node.is_mine_to_control()) else { return };
+        match self.viewer.open_projected(node, &peer.node.name, monitor) {
+            Ok(()) => {
+                // A posição física do monitor não muda: só o que a grelha mostra lá.
+                self.projected.insert(monitor.to_string(), node.to_string());
+                // Uma falha curta (rede ou este Bindnet a reiniciar) repõe-se sozinha, como «Estender».
+                self.restore.note(node, |open| open.project = monitor.to_string());
+                self.tell(true);
+            }
+            Err(problem) => self.problems.network = format!("Não foi possível projetar o ecrã: {problem:#}"),
+        }
+    }
+
+    /// «Parar»: fecha o visor e devolve o monitor a este computador.
+    pub(in crate::hub) fn unproject_monitor(&mut self, monitor: &str) {
+        let Some(node) = self.projected.remove(monitor) else { return };
+        self.restore.note(&node, |open| open.project = String::new());
+        self.close_projected_window(&node, "O monitor voltou a ser deste computador.");
+        self.tell(true);
+    }
+
+    /// Perdida a ligação ou o acordo, o monitor não pode ficar à espera de um nó que já não há.
+    pub(in crate::hub) fn unproject_lost(&mut self, node: &str) {
+        let gone: Vec<String> = self.projected.iter().filter(|(_, owner)| owner.as_str() == node).map(|(monitor, _)| monitor.clone()).collect();
+        if gone.is_empty() {
+            return;
+        }
+        for monitor in gone {
+            self.projected.remove(&monitor);
+        }
+        self.restore.note(node, |open| open.project = String::new());
+        self.close_projected_window(node, "A ligação a esse nó acabou: o monitor voltou a ser deste computador.");
+        self.tell(true);
+    }
+
+    fn close_projected_window(&mut self, node: &str, why: &str) {
+        if let Some((_, window)) = self.peers.get_mut(node).and_then(|peer| peer.window.take()) {
+            window.send(VIEW_INFO, &encode(&ViewInfo { error: why.into(), close: true, ..ViewInfo::default() }));
+        }
+    }
+}

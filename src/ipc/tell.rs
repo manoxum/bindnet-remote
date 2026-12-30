@@ -64,6 +64,9 @@ pub struct Status {
     pub adb_devices: Vec<Device>,
     /// Monitores deste computador.
     pub screens: Vec<Monitor>,
+    /// Monitores daqui a mostrar o ecrã de um nó: nome do monitor → nó. A grelha usa isto para
+    /// pôr o nó na célula do monitor, em vez do ladrilho «Este».
+    pub projected: BTreeMap<String, String>,
     pub nodes: BTreeMap<String, NodeStatus>,
     /// Canais abertos para os serviços, por nó: não dependem de haver acordo de controle.
     pub services: BTreeMap<String, Vec<LinkStatus>>,

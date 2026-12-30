@@ -5,7 +5,8 @@ ASKS = 1.0  # s depois de mexer no tamanho em que o que o sistema fizer não con
 class Viewer(Notes):
     def __init__(self, app):
         self.link = Link()
-        self.window = Gtk.ApplicationWindow(application=app, title=TITLE)
+        self.projecting = MODE == 'project'
+        self.window = Gtk.ApplicationWindow(application=app, title=TITLE, decorated=not self.projecting)
         self.pipeline = Gst.parse_launch(
             'appsrc name=in is-live=true format=time do-timestamp=true caps=video/x-h264,stream-format=byte-stream,alignment=au '
             '! h264parse ! vah264dec compliance=flexible ! gtk4paintablesink name=out sync=false')
@@ -19,21 +20,30 @@ class Viewer(Notes):
         self.input = Input(self.link, self.window, self.picture, lambda text, gone=0: GLib.idle_add(self.say, text, gone))
         self.waiting, self.last, self.fps, self.asked = True, 0, 60, 0.0
         self.size, self.expected, self.settling, self.clearing = None, None, 0, 0
-        screen = Gdk.Display.get_default().get_monitors().get_item(0)
+        monitors = Gdk.Display.get_default().get_monitors()
+        screen = self.find_monitor(monitors) if self.projecting else monitors.get_item(0)
         box, scale = screen.get_geometry(), screen.get_scale_factor()
         self.wide = min(1920, box.width * scale)
         self.tall = round(self.wide * box.height / box.width)
         self.screen = box.width, box.height
-        for name in ('default-width', 'default-height', 'maximized', 'fullscreened'):
-            self.window.connect(f'notify::{name}', lambda *_: self.resized())
+        if not self.projecting:
+            for name in ('default-width', 'default-height', 'maximized', 'fullscreened'):
+                self.window.connect(f'notify::{name}', lambda *_: self.resized())
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect('message::error', lambda _bus, message: self.broke(message.parse_error()[0].message))
         self.pipeline.set_state(Gst.State.PLAYING)
-        self.window.set_default_size(960, 600)
+        if self.projecting:
+            self.window.fullscreen_on_monitor(screen)
+        else:
+            self.window.set_default_size(960, 600)
         self.window.present()
         self.link.view(self.wide, self.tall, self.fps)
         threading.Thread(target=self.receive, daemon=True).start()
+
+    def find_monitor(self, monitors):
+        """O monitor escolhido na grelha, pelo nome que o GNOME lhe dá; sem ele, o principal."""
+        return next((monitor for monitor in monitors if monitor.get_connector() == MONITOR), monitors.get_item(0))
 
     def receive(self):
         for kind, data in self.link.messages(lambda: GLib.idle_add(self.late), lambda: GLib.idle_add(self.seen)):
@@ -91,7 +101,7 @@ class Viewer(Notes):
 
     def follow(self, width, height):
         """A janela toma o tamanho da de origem, sem passar do ecrã daqui."""
-        if (width, height) == self.size or self.window.is_maximized() or self.window.is_fullscreen():
+        if self.projecting or (width, height) == self.size or self.window.is_maximized() or self.window.is_fullscreen():
             return
         self.size = width, height
         scale = self.window.get_scale_factor()

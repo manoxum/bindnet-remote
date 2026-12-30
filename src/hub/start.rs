@@ -84,6 +84,7 @@ impl Hub {
             size: (0, 0),
             monitors: vec![],
             cells: Default::default(),
+            projected: Default::default(),
             ready: false,
             bluetooth: String::new(),
             sound: Default::default(),

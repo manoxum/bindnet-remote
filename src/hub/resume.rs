@@ -73,6 +73,7 @@ impl Hub {
         if let Some((_, screen)) = peer.window.take() {
             tell(&screen, "A ligação caiu há mais de cinco minutos. Feche esta janela e volte a abrir.");
         }
+        self.unproject_lost(node);
     }
 
     /// O nó voltou a apresentar-se.
@@ -114,7 +115,11 @@ impl Hub {
             if peer.node.screen && peer.node.is_mine_to_control() {
                 continue;
             }
-            self.restore.note(id, |open| open.view = false);
+            self.restore.note(id, |open| {
+                open.view = false;
+                open.project = String::new();
+            });
+            self.projected.retain(|_, owner| owner != id);
             // A janela de um monitor deste computador vale pelo acordo do outro sentido.
             if !(peer.unseated.guest_window && peer.node.uses_mine()) && peer.dropped.take().is_some() {
                 peer.window = None;

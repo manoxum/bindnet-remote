@@ -43,6 +43,16 @@ pub enum Ask {
     Unextend {
         node: String,
     },
+    /// «Projetar neste monitor»: um monitor daqui passa a mostrar o ecrã de um nó já controlado,
+    /// na sua própria célula da grelha.
+    Project {
+        node: String,
+        monitor: String,
+    },
+    /// «Parar» no mesmo botão: o monitor volta a ser deste computador.
+    Unproject {
+        monitor: String,
+    },
     /// Estado da janela no nó que serve de monitor: `maximize`, `fullscreen` ou `restore`.
     #[serde(rename_all = "camelCase")]
     WindowState {
