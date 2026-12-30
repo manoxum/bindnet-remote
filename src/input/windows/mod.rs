@@ -35,6 +35,9 @@ pub struct Idle;
 
 impl Idle {
     pub async fn read(&mut self) -> Option<Duration> {
+        if let Some(quiet) = capture::hand::quiet() {
+            return Some(quiet);
+        }
         let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
         (unsafe { GetLastInputInfo(&mut last) } != 0).then(|| Duration::from_millis(unsafe { GetTickCount() }.wrapping_sub(last.dwTime).into()))
     }

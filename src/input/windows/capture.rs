@@ -9,6 +9,7 @@ use crate::appwindow::windows as appwindow;
 use crate::input::edge::borders::Borders;
 use crate::input::{Grab, Input};
 
+pub(super) mod hand;
 mod keyboard;
 
 use keyboard::on_key;
@@ -72,6 +73,7 @@ fn hook() {
             return;
         }
         if let Some(state) = NOW.lock().unwrap().as_ref() {
+            hand::watching();
             edge::note(&state.inputs, "ganchos do rato e do teclado postos");
         }
         let mut message = std::mem::zeroed();
@@ -87,8 +89,11 @@ unsafe extern "system" fn on_mouse(code: i32, message: WPARAM, data: LPARAM) -> 
     if code >= 0 {
         if event.flags & LLMHF_INJECTED != 0 {
             injected(message as u32, event);
-        } else if mouse(message as u32, event) {
-            return SWALLOW;
+        } else {
+            hand::touched();
+            if mouse(message as u32, event) {
+                return SWALLOW;
+            }
         }
     }
     unsafe { CallNextHookEx(std::ptr::null_mut(), code, message, data) }
