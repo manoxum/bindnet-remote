@@ -21,6 +21,15 @@ impl Peer {
     }
 }
 
+/// A sessão do sistema que o próprio agente fecha não traz problema nenhum: diz-se a razão.
+fn closed_because(wished: bool, agreed: bool) -> &'static str {
+    match (wished, agreed) {
+        (true, _) => "(à espera da sessão do sistema)",
+        (false, true) => "(ninguém ligado há 60 s: a sessão do sistema fecha e volta sozinha quando alguém ligar)",
+        (false, false) => "(nenhum acordo deixa controlar este computador)",
+    }
+}
+
 impl Hub {
     /// Chegou a entrada de um nó: aceite, ou o que a recusa.
     pub(super) fn note_enter(&self, node: &str) {
@@ -39,7 +48,9 @@ impl Hub {
     /// Muda o que o sistema deixa fazer aqui.
     pub(super) fn note_host(&self, ready: bool, problem: &str) {
         if (ready, problem) != (self.ready, self.problems.host.as_str()) {
-            eprintln!("este computador pode ser controlado: {} {problem}", if ready { "sim" } else { "não" });
+            let wanted = self.peers.values().any(|peer| peer.node.controls_me());
+            let why = if ready || !problem.is_empty() { problem } else { closed_because(self.wanted.borrow().is_some(), wanted) };
+            eprintln!("este computador pode ser controlado: {} {why}", if ready { "sim" } else { "não" });
         }
     }
 
@@ -56,5 +67,17 @@ impl Hub {
             _ => {}
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::closed_because;
+
+    #[test]
+    fn a_closed_session_always_says_why() {
+        assert!(closed_because(false, true).contains("60 s"));
+        assert!(closed_because(false, false).contains("nenhum acordo"));
+        assert!(closed_because(true, true).contains("à espera"));
     }
 }

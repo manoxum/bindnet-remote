@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use anyhow::Result;
 use tokio::net::TcpStream;
-use tokio::time::sleep;
 
 use super::listener::{Entry, carries_udp, tune_for};
+use super::rest::rest;
 use super::{Connected, claim, interfaces, path};
 use crate::link::Set;
 use crate::wire::conn::{self, NETWORK, Refused, Secret, USB};
@@ -69,7 +69,10 @@ pub async fn keep(secret: Secret, places: Arc<Mutex<Places>>, links: Arc<Set>, c
         }
         attempts.join_all().await;
         pause = if links.links().is_empty() || links.links().len() > before { FIRST_PAUSE } else { (pause * 2).min(MAX_PAUSE) };
-        sleep(pause).await;
+        // Mudou a rede ou caiu um canal: marca-se já pelos caminhos novos, outra vez com recuo curto.
+        if rest(pause, &links, interfaces::addresses).await {
+            pause = FIRST_PAUSE;
+        }
     }
 }
 

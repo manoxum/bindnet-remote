@@ -10,6 +10,7 @@ use tokio::time::{Instant, sleep, sleep_until, timeout};
 use super::attempt::{MEDIUM, Offers, attempt};
 use crate::hub::Task;
 use crate::link::{Link, Progress, Set};
+use crate::net::rest::rest;
 use crate::net::{Connected, interfaces};
 use crate::wire::conn::Secret;
 
@@ -104,16 +105,16 @@ async fn call(site: Arc<Site>, offers: Offers) {
     let (mut round, mut pause) = (0, FIRST_PAUSE);
     loop {
         if !site.agreed() || site.served() {
+            pause = FIRST_PAUSE;
             site.decline();
             sleep(LOOK).await;
             continue;
         }
         round += 1;
         pause = if site.run(round, None, offers.clone()).await { FIRST_PAUSE } else { (pause * 2).min(MAX_PAUSE) };
-        // Mudar de rede é razão para tentar já.
-        let (until, before) = (Instant::now() + pause, interfaces::addresses());
-        while Instant::now() < until && interfaces::addresses() == before {
-            sleep(LOOK).await;
+        // Mudar de rede ou perder um canal é razão para tentar já, sem o recuo que se acumulou.
+        if rest(pause, &site.links, interfaces::addresses).await {
+            pause = FIRST_PAUSE;
         }
     }
 }

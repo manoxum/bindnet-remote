@@ -4,6 +4,7 @@ pub mod bluetooth;
 mod claim;
 pub mod dialer;
 mod gateway;
+pub mod rest;
 pub mod interfaces;
 pub mod listener;
 mod origins;
