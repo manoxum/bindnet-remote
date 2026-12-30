@@ -35,6 +35,10 @@ pub enum Tell<'a> {
         error: String,
         /// Só quando chegou cá: a pasta onde ficou.
         path: String,
+        /// Para o histórico: o primeiro nome, quantos foram largados e os bytes; nunca o conteúdo.
+        name: String,
+        items: usize,
+        size: u64,
     },
     /// O outro computador recusou os ficheiros copiados aqui.
     Refused {

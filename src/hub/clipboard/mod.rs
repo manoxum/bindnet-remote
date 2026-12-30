@@ -13,7 +13,9 @@ use crate::ipc::Node;
 use crate::link::Set;
 use crate::wire::frames::{CLIPBOARD, CLIPBOARD_REQUEST, MAX_CLIPBOARD};
 
+use first::first_name;
 pub mod image;
+mod first;
 mod incoming;
 mod news;
 mod outgoing;

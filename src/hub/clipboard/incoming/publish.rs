@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::JoinHandle;
 
+use super::super::first_name;
 use crate::clipboard::files::manifest::Entry;
-use crate::clipboard::files::{self, Copied, downloads, store};
+use crate::clipboard::files::{self, Copied, downloads, room, store};
 use crate::dropzone::Spot;
 use crate::hub::Event;
 use crate::ipc::{Tell, tell};
@@ -51,10 +52,12 @@ async fn keep(whole: Whole, private: PathBuf, node: String, spot: Option<PathBuf
     };
     let Some(into) = spot else {
         store::remove(root);
-        tell(&Tell::Dropped { node: &node, sent: false, error: "não há pasta de Transferências".into(), path: String::new() });
+        let error = "não há pasta de Transferências".into();
+        tell(&Tell::Dropped { node: &node, sent: false, error, path: String::new(), name: String::new(), items: 0, size: 0 });
         return vec![];
     };
     let path = into.display().to_string();
+    let size = room::total(&entries);
     let mut kept = vec![];
     let error = match tokio::task::spawn_blocking(move || downloads::save(&root, &entries, &into)).await {
         Ok(Ok(saved)) => {
@@ -68,7 +71,8 @@ async fn keep(whole: Whole, private: PathBuf, node: String, spot: Option<PathBuf
         }
         Err(_) => return kept,
     };
-    tell(&Tell::Dropped { node: &node, sent: false, error, path });
+    let (name, items) = (first_name(&kept), kept.len());
+    tell(&Tell::Dropped { node: &node, sent: false, error, path, name, items, size });
     kept
 }
 

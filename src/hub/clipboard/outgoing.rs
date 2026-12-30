@@ -62,7 +62,7 @@ pub fn offer(peer: &mut Peer, dir: &Path, paths: Vec<PathBuf>, mark: u64) {
     let (warned, node) = (peer.clip.warned.clone(), peer.node.id.clone());
     peer.clip.sending = Some(Task::spawn(async move {
         match send(&sender, &links, paths, (false, None)).await {
-            Ok(count) => {
+            Ok((count, _)) => {
                 warned.store(false, Ordering::Relaxed);
                 eprintln!("área de transferência: {count} ficheiros e pastas enviados");
             }
@@ -83,20 +83,21 @@ pub fn throw(peer: &mut Peer, paths: Vec<PathBuf>, carried: Option<u32>, confirm
     let node = peer.node.id.clone();
     peer.clip.thrown.push(Task::spawn(async move {
         let _turn = turn.lock().await;
-        let told = |error: String| tell(&Tell::Dropped { node: &node, sent: true, error, path: String::new() });
+        let (name, items) = (super::first_name(&paths), paths.len());
+        let told = |error: String, size| tell(&Tell::Dropped { node: &node, sent: true, error, path: String::new(), name: name.clone(), items, size });
         match send(&sender, &links, paths, (true, carried)).await {
-            Ok(count) => {
+            Ok((count, size)) => {
                 eprintln!("largar na borda: {count} ficheiros e pastas enviados");
                 // Levado a atravessar, quem o mostra é o programa onde se largar.
                 if confirm {
-                    told(String::new());
+                    told(String::new(), size);
                 }
             }
             Err(problem) => {
                 if problem.to_string() == REFUSED {
                     tell(&Tell::Refused { node: &node });
                 } else {
-                    told(problem.to_string());
+                    told(problem.to_string(), 0);
                 }
                 eprintln!("largar na borda: os ficheiros não seguiram: {problem:#}");
             }
@@ -114,7 +115,7 @@ fn mark(paths: &[PathBuf]) -> u64 {
     hash.finish()
 }
 
-async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>, (dropped, carry): (bool, Option<u32>)) -> Result<usize> {
+async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>, (dropped, carry): (bool, Option<u32>)) -> Result<(usize, u64)> {
     let found = tokio::task::spawn_blocking(move || scan::scan(&paths)).await?.map_err(|problem| anyhow!(problem))?;
     ensure!(room::total(&found.entries) <= room::limit(links), "pelo canal que há agora os ficheiros passam do limite");
     let list = encode(&found.entries);
@@ -131,7 +132,7 @@ async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>, (dropped, carry
             sender.send_part(&mut file, Clip { batch, entry: at as u32 + 1, dropped, carried, image: false }, entry.size).await?;
         }
     }
-    Ok(found.entries.len())
+    Ok((found.entries.len(), room::total(&found.entries)))
 }
 
 #[cfg(test)]
