@@ -130,6 +130,9 @@ fn networks_to_try() -> Vec<(&'static str, Net)> {
         ("internet com 1 %: 40 Mbit/s, 160 ms", net(40.0, 80.0, 1.0, 1.0, 1.0)),
         ("internet com 3 %: 40 Mbit/s, 160 ms", net(40.0, 80.0, 3.0, 1.0, 1.0)),
         ("variação de 30 ms: 60 Mbit/s, 10 ms", net(60.0, 5.0, 0.0, 1.0, 30.0)),
+        ("má ligação 10 %: 20 Mbit/s, 140 ms", net(20.0, 70.0, 10.0, 1.0, 5.0)),
+        ("má ligação 20 %: 20 Mbit/s, 140 ms", net(20.0, 70.0, 20.0, 1.0, 5.0)),
+        ("má ligação 20 % em rajadas de 3: 20 Mbit/s, 140 ms", net(20.0, 70.0, 20.0, 3.0, 5.0)),
         ("estreita: 6 Mbit/s, 20 ms", net(6.0, 10.0, 0.0, 1.0, 1.0)),
         ("estreita: 2 Mbit/s, 40 ms, 1 %", net(2.0, 20.0, 1.0, 1.0, 1.0)),
     ];

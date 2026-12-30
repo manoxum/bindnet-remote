@@ -4,7 +4,7 @@
 //! O BBR da biblioteca, que aqui esteve, conta um pacote por cada confirmação e nunca esquece o
 //! máximo: duas confirmações coladas bastavam para encher o router até ao fim da ligação. Aqui
 //! mede-se a própria fila: quanto demora um pacote além do que demora com a rede vazia. As perdas
-//! só contam quando são muitas, senão no Wi-Fi encolhia sem razão.
+//! só contam acima de um terço, senão no Wi-Fi encolhia sem razão.
 use std::time::{Duration, Instant};
 
 use super::base::{Base, Round};
@@ -98,7 +98,8 @@ impl Light {
         } else if !std::mem::replace(&mut self.stalled, true) {
             return;
         }
-        if self.round.lost * 5 > self.round.acked + self.round.lost {
+        // Numa má ligação perde-se 20 % ao acaso: cortar aí deixava a imagem a 13 por segundo.
+        if self.round.lost * 3 > self.round.acked + self.round.lost {
             self.opening = false;
             self.resize(self.window * 3 / 4);
         } else if queue > target {

@@ -86,6 +86,8 @@ fn a_full_network_keeps_a_short_queue() {
 fn losses_and_jitter_do_not_choke_it() {
     let lossy = drive(Path { drops: Some(20), ..FREE });
     assert!(lossy.mbps > 25.0, "com 5 % de perdas: {}", lossy.mbps);
+    let bad = drive(Path { drops: Some(4), ..FREE });
+    assert!(bad.mbps > 25.0, "com 25 % de perdas: {}", bad.mbps);
     let shaky = drive(Path { jitter: Duration::from_millis(9), ..FREE });
     assert!(shaky.mbps > 20.0, "com variação: {}", shaky.mbps);
 }

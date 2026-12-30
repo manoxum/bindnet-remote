@@ -2,9 +2,9 @@ use std::collections::VecDeque;
 
 use super::Frame;
 
-/// Com perdas, cada pacote leva também os dois sons anteriores (10 ms): o que falta chega com o
+/// Com perdas, cada pacote leva também os três sons anteriores (15 ms): o que falta chega com o
 /// seguinte, sem repetir pedidos nem esperar por eles.
-const COPIES: usize = 2;
+const COPIES: usize = 3;
 
 #[derive(Default)]
 pub struct Speaking {
@@ -67,11 +67,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn two_lost_in_a_row_are_still_heard_in_order() {
+    fn three_lost_in_a_row_are_still_heard_in_order() {
         let (mut speaking, mut hearing, mut heard) = (Speaking::default(), Hearing::default(), vec![]);
         for n in 0..10u8 {
             let packet = speaking.compose(vec![n; 80], true, 1000);
-            if ![3, 4, 7].contains(&n) {
+            if ![3, 4, 5, 8].contains(&n) {
                 heard.extend(hearing.read(&packet).unwrap().into_iter().map(|data| data[0]));
             }
         }
