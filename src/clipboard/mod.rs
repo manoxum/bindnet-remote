@@ -1,5 +1,6 @@
-//! Área de transferência em texto.
+//! Área de transferência em texto; as imagens em `image` e os ficheiros em `files`.
 pub mod files;
+pub mod image;
 #[cfg(test)]
 pub use fake::{COPIED, PASTED, read, write};
 #[cfg(all(target_os = "linux", not(test)))]

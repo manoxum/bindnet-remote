@@ -124,11 +124,11 @@ async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>, (dropped, carry
         Some(batch) => (batch, true),
         None => (getrandom::u32().map_err(|problem| anyhow!("{problem}"))?, false),
     };
-    sender.send_part(&mut Cursor::new(list), Clip { batch, entry: 0, dropped, carried }, size).await?;
+    sender.send_part(&mut Cursor::new(list), Clip { batch, entry: 0, dropped, carried, image: false }, size).await?;
     for (at, (entry, source)) in found.entries.iter().zip(&found.sources).enumerate() {
         if entry.size > 0 {
             let mut file = scan::open(source, entry.size).await?;
-            sender.send_part(&mut file, Clip { batch, entry: at as u32 + 1, dropped, carried }, entry.size).await?;
+            sender.send_part(&mut file, Clip { batch, entry: at as u32 + 1, dropped, carried, image: false }, entry.size).await?;
         }
     }
     Ok(found.entries.len())

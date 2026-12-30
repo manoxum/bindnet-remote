@@ -10,37 +10,31 @@ use tokio::time::Instant;
 use super::super::Event;
 use super::News;
 use crate::bulk::Target;
-use crate::clipboard::files::manifest::{Entry, MAX_LIST};
+use crate::clipboard::files::manifest::MAX_LIST;
 use crate::clipboard::files::store;
 use crate::ipc::Node;
 use crate::link::Set;
 use crate::wire::messages::{Abilities, Clip, FileNotice};
 
+mod batch;
+mod picture;
 mod progress;
 mod publish;
 mod targets;
 
+use batch::Batch;
 pub use publish::{Whole, keep, publish};
 
 /// Quanto depois de pedir ainda se aceita a lista, que pode esperar por outro ficheiro em curso.
 const ASKED: Duration = Duration::from_secs(10);
 pub(super) const REFUSED: &str = "o outro computador não aceita estes ficheiros";
 
-struct Batch {
-    id: u32,
-    /// Largado na borda (ver `Clip::dropped`).
-    dropped: bool,
-    carried: bool,
-    root: PathBuf,
-    entries: Vec<Entry>,
-    /// Os ficheiros que faltam, pelo número na lista a começar em 1.
-    missing: HashSet<u32>,
-}
-
 #[derive(Default)]
 struct Inner {
     /// O interruptor «Copiar e colar ficheiros».
     allowed: bool,
+    /// «Copiar e colar juntos», que também leva a imagem copiada.
+    images: bool,
     /// Os gestos dele valem aqui: pode oferecer sem se lhe pedir.
     drives: bool,
     asked: Option<Instant>,
@@ -48,16 +42,6 @@ struct Inner {
     expected: Option<(u32, Instant, bool)>,
     /// Um de copiar e colar, um largado na borda e um que atravessou: nenhum deita fora o outro.
     batches: [Option<Batch>; 3],
-}
-
-impl Inner {
-    fn batch(&self, id: u32) -> Option<&Batch> {
-        self.batches.iter().flatten().find(|now| now.id == id)
-    }
-
-    fn slot(&mut self, id: u32) -> Option<&mut Option<Batch>> {
-        self.batches.iter_mut().find(|slot| slot.as_ref().is_some_and(|now| now.id == id))
-    }
 }
 
 pub struct Inbound {
@@ -80,6 +64,7 @@ impl Inbound {
         }
         let mut inner = self.inner.lock().unwrap();
         (inner.allowed, inner.drives) = (allowed, node.drives_me());
+        inner.images = node.clipboard && !node.mobile && Abilities::MINE.copies_images;
     }
 
     pub fn ask(&self) {
@@ -97,7 +82,7 @@ impl Inbound {
     /// Deita fora o lote a meio.
     pub fn revoke(&self) {
         let mut inner = self.inner.lock().unwrap();
-        (inner.allowed, inner.asked, inner.expected) = (false, None, None);
+        (inner.allowed, inner.images, inner.asked, inner.expected) = (false, false, None, None);
         for batch in std::mem::take(&mut inner.batches).into_iter().flatten() {
             store::remove(batch.root);
         }
@@ -105,7 +90,10 @@ impl Inbound {
 
     /// A recusa que o outro nó vê, ou onde guardar.
     pub fn open(self: &Arc<Self>, notice: &FileNotice) -> Result<Box<dyn Target>, String> {
-        let Some(Clip { batch, entry, dropped, carried }) = notice.clip else { return Err(REFUSED.into()) };
+        let Some(Clip { batch, entry, dropped, carried, image }) = notice.clip else { return Err(REFUSED.into()) };
+        if image {
+            return picture::open(self, notice.size);
+        }
         let mut inner = self.inner.lock().unwrap();
         if !inner.allowed {
             return Err(REFUSED.into());

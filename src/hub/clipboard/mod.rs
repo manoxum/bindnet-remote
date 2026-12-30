@@ -13,7 +13,9 @@ use crate::ipc::Node;
 use crate::link::Set;
 use crate::wire::frames::{CLIPBOARD, CLIPBOARD_REQUEST, MAX_CLIPBOARD};
 
+pub mod image;
 mod incoming;
+mod news;
 mod outgoing;
 mod thrown;
 
@@ -30,6 +32,7 @@ pub enum News {
     /// Começou a chegar um lote: guarda-se o que está copiado, para não passar por cima de outra coisa.
     Started(u32),
     Arrived(Whole),
+    Picture(image::Picture),
 }
 
 /// O que se sabe da área de transferência em relação a um nó.
@@ -40,6 +43,7 @@ pub struct State {
     /// Os ficheiros que se lhe estão a enviar ou enviaram: a mesma seleção não se repete.
     sending: Option<Task>,
     sent: outgoing::Sent,
+    pictures: image::Pictures,
     /// A pessoa já foi avisada de uma recusa; volta a sê-lo depois de um envio que corra bem.
     warned: outgoing::Warned,
     before: Option<(u32, JoinHandle<Option<files::Copied>>)>,
@@ -53,7 +57,8 @@ impl State {
     pub fn new(node: &Node, dir: &Path, links: Arc<Set>, events: &UnboundedSender<Event>) -> State {
         let inbound = Arc::new(Inbound::new(&node.id, dir, links, events.clone()));
         let (sent, warned, turn) = (Default::default(), Default::default(), Default::default());
-        let state = State { text: String::new(), asked: None, sending: None, sent, warned, before: None, inbound, thrown: vec![], turn };
+        let state =
+            State { text: String::new(), asked: None, sending: None, sent, warned, pictures: Default::default(), before: None, inbound, thrown: vec![], turn };
         state.inbound.agree(node);
         state
     }
@@ -61,6 +66,9 @@ impl State {
     /// O acordo mudou: o que deixou de cobrir acaba já.
     pub fn update(&mut self, node: &Node) {
         self.inbound.agree(node);
+        if !node.clipboard {
+            self.pictures = Default::default();
+        }
         if !node.clipboard_files {
             (self.sending, self.sent) = (None, Default::default());
             self.thrown.clear();
@@ -80,12 +88,19 @@ impl Hub {
         let Some(peer) = self.peers.get(node) else { return };
         let texts = peer.node.clipboard;
         let takes_files = peer.node.clipboard_files && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.copies_files);
+        let takes_images = image::takes(peer);
         let (node, events) = (node.to_string(), self.events.clone());
         tokio::spawn(async move {
             let copied = if takes_files { files::read_any().await } else { clipboard::read().await.map(files::Copied::Text) };
             let _ = events.send(match copied {
                 Some(files::Copied::Text(text)) if texts => Event::Copied { node, text },
                 Some(files::Copied::Files(paths)) if takes_files => Event::Clip { node, news: News::Local(paths) },
+                Some(files::Copied::Text(_) | files::Copied::Files(_)) => return,
+                // Nem texto nem ficheiros: pode ser uma imagem (Print Screen).
+                _ if takes_images => match image::local().await {
+                    Some(picture) => Event::Clip { node, news: News::Picture(picture) },
+                    None => return,
+                },
                 _ => return,
             });
         });
@@ -98,7 +113,7 @@ impl Hub {
         {
             peer.links.send(CLIPBOARD, text.clone().into_bytes());
             peer.clip.text = text;
-            (peer.clip.sending, peer.clip.sent) = (None, Default::default());
+            (peer.clip.sending, peer.clip.sent, peer.clip.pictures) = (None, Default::default(), Default::default());
         }
     }
 
@@ -108,6 +123,7 @@ impl Hub {
         let Ok(text) = String::from_utf8(data) else { return };
         if peer.node.clipboard && (peer.node.drives_me() || asked) && text.len() <= MAX_CLIPBOARD && text != peer.clip.text {
             peer.clip.text.clone_from(&text);
+            peer.clip.pictures = Default::default();
             tokio::spawn(async move { clipboard::write(&text).await });
         }
     }
@@ -120,27 +136,6 @@ impl Hub {
             peer.clip.asked = Some(Instant::now());
             peer.clip.inbound.ask();
             peer.links.send(CLIPBOARD_REQUEST, vec![]);
-        }
-    }
-
-    pub fn clip_news(&mut self, node: &str, news: News) {
-        let dir = self.dir.clone();
-        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.node.clipboard_files && !peer.node.mobile) else { return };
-        match news {
-            News::Local(paths) => outgoing::look(&self.events, node, paths),
-            News::Marked(paths, mark) => outgoing::offer(peer, &dir, paths, mark),
-            News::Started(batch) => peer.clip.before = Some((batch, tokio::spawn(files::read_any()))),
-            News::Arrived(whole) if whole.carried => match self.carry.expects(node, whole.batch) {
-                Some(spot) => drop(tokio::spawn(incoming::keep(whole, dir, node.to_string(), spot))),
-                None => self.landed(node, whole.batch, whole.tops()),
-            },
-            News::Arrived(whole) if whole.dropped => drop(tokio::spawn(incoming::keep(whole, dir, node.to_string(), None))),
-            News::Arrived(whole) => {
-                let Some((_, before)) = peer.clip.before.take().filter(|(batch, _)| *batch == whole.batch) else { return };
-                // O que veio dele passa a ser o copiado aqui: o texto igual ao de antes volta a valer.
-                peer.clip.text.clear();
-                tokio::spawn(incoming::publish(whole, before));
-            }
         }
     }
 }

@@ -9,6 +9,7 @@ use crate::clipboard::COPIED;
 use crate::clipboard::files::{COPIED_FILES, PASTED_FILES, store};
 use crate::wire::messages::{Clip, FileNotice};
 
+mod pictures;
 mod refusals;
 
 /// Uma pasta com um ficheiro de vários blocos, outro vazio e uma pasta vazia.

@@ -139,6 +139,9 @@ pub struct Clip {
     /// Vem de um arrasto que atravessou: espera em `remote-drops` para continuar lá o arrasto.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub carried: bool,
+    /// A imagem copiada, em PNG, inteira numa só parte. Só a quem disse `copies_images`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub image: bool,
 }
 
 pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {
