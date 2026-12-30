@@ -34,7 +34,7 @@ impl Hub {
             return note("a janela largada já não se pode apanhar");
         };
         self.window_share.notice = "";
-        self.window_share.shared = Some(Shared { window, target: Target::new(window), _mark: Mark::new(window), since: Instant::now(), asked: None });
+        self.window_share.shared = Some(Shared { window, target: Target::new(window), _mark: Mark::new(window, &self.peers[&node].node.name), since: Instant::now(), asked: None });
         let open = Open { width: seen.width, height: seen.height, title: seen.title };
         self.peers[&node].links.send(WINDOW_OPEN, open.encode());
         note("uma janela daqui passou para um nó");

@@ -1,22 +1,33 @@
-//! O sinal visível na origem: um contorno vermelho à volta da janela solta, por onde os cliques
-//! passam e que a captura da janela não apanha. O mesmo relógio vê se ela fechou ou mudou de tamanho.
+//! A cortina na origem: uma tampa opaca sobre a janela solta, a dizer para onde foi. Os cliques
+//! passam por ela e a captura da janela não a apanha. Vive num fio próprio, que também vê se a janela
+//! fechou ou mudou de tamanho; se o agente morrer, o sistema leva-a com ele.
+use std::cell::Cell;
+
 use windows_sys::Win32::Foundation::HWND;
-use windows_sys::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateSolidBrush, DeleteObject, RGN_DIFF, SetWindowRgn};
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
+use super::curtain::{self, BORDER};
 use super::{Moved, side, watch, window};
 
-const THICK: i32 = 4;
+thread_local! {
+    /// A janela tapada por este fio.
+    static COVERED: Cell<isize> = const { Cell::new(0) };
+}
 
-/// Enquanto existir, o contorno está à vista.
+/// Enquanto existir, a cortina está posta.
 pub struct Mark(u32);
 
 impl Mark {
-    pub fn new(handle: isize) -> Mark {
+    /// `name`: o nó para onde está espelhada.
+    pub fn new(handle: isize, name: &str) -> Mark {
+        let name = if name.is_empty() { "outro computador" } else { name };
+        let title: Vec<u16> = format!("Espelhada em {name}").encode_utf16().chain([0]).collect();
         let (ready, thread) = std::sync::mpsc::channel();
-        std::thread::spawn(move || draw(handle, &ready));
+        std::thread::spawn(move || draw(handle, &title, &ready));
         Mark(thread.recv().unwrap_or(0))
     }
 }
@@ -30,30 +41,45 @@ impl Drop for Mark {
     }
 }
 
-fn draw(handle: isize, ready: &std::sync::mpsc::Sender<u32>) {
-    // SAFETY: a classe e a janela são deste fio, que atende as mensagens até WM_QUIT.
+/// A janela mexeu-se ou outra veio à frente: acerta-se já, sem esperar pelo relógio.
+unsafe extern "system" fn changed(_: HWINEVENTHOOK, event: u32, hwnd: HWND, object: i32, _: i32, _: u32, _: u32) {
+    if event == EVENT_SYSTEM_FOREGROUND || object == OBJID_WINDOW && hwnd as isize == COVERED.get() {
+        // SAFETY: mensagem para este mesmo fio.
+        unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_TIMER, 0, 0) };
+    }
+}
+
+fn cloaked(hwnd: HWND) -> bool {
+    let mut value = 0u32;
+    // SAFETY: o que se escreve é nosso e do tamanho dito.
+    unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, (&raw mut value).cast(), size_of::<u32>() as u32) };
+    value != 0
+}
+
+/// Põe a cortina logo por cima de `hwnd`: o que estiver à frente dela continua à frente.
+unsafe fn cover(mark: HWND, hwnd: HWND) {
+    // SAFETY: só muda a ordem das janelas.
+    unsafe {
+        let above = GetWindow(hwnd, GW_HWNDPREV);
+        if above != mark {
+            let after = if above.is_null() { HWND_TOPMOST } else { above };
+            SetWindowPos(mark, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+}
+
+fn draw(handle: isize, title: &[u16], ready: &std::sync::mpsc::Sender<u32>) {
+    COVERED.set(handle);
+    // SAFETY: a classe, a janela e os ganchos são deste fio, que atende as mensagens até WM_QUIT.
     unsafe {
         let mut class: WNDCLASSW = std::mem::zeroed();
-        class.lpfnWndProc = Some(DefWindowProcW);
+        class.style = CS_HREDRAW | CS_VREDRAW;
+        class.lpfnWndProc = Some(curtain::proc);
         class.lpszClassName = w!("BindnetWindowMark");
-        class.hbrBackground = CreateSolidBrush(0x0000_00d0);
         RegisterClassW(&class);
         let style = WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        let (none, data) = (std::ptr::null_mut(), std::ptr::null());
-        let mark = CreateWindowExW(
-            style,
-            class.lpszClassName,
-            w!("Bindnet: janela partilhada"),
-            WS_POPUP,
-            0,
-            0,
-            0,
-            0,
-            none,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            data,
-        );
+        let (none, menu, data) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
+        let mark = CreateWindowExW(style, class.lpszClassName, title.as_ptr(), WS_POPUP, 0, 0, 0, 0, none, menu, none.cast(), data);
         SetLayeredWindowAttributes(mark, 0, 255, LWA_ALPHA);
         let strip = side::Side::new(handle as HWND);
         let mut message: MSG = std::mem::zeroed();
@@ -61,30 +87,38 @@ fn draw(handle: isize, ready: &std::sync::mpsc::Sender<u32>) {
         PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
         let _ = ready.send(GetCurrentThreadId());
         SetTimer(mark, 1, 100, None);
+        let (mut process, hwnd) = (0, handle as HWND);
+        let thread = GetWindowThreadProcessId(hwnd, &mut process);
+        let flags = WINEVENT_OUTOFCONTEXT;
+        let moves = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, none.cast(), Some(changed), process, thread, flags);
+        let fronts = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, none.cast(), Some(changed), 0, 0, flags);
         let (mut place, mut size) = (None, None);
         while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
             if message.message == WM_TIMER {
-                let hwnd = handle as HWND;
                 let Some(area) = window::bounds(hwnd).filter(|_| IsWindow(hwnd) != 0 && IsIconic(hwnd) == 0) else {
                     watch::tell(Moved::Lost(handle));
                     break;
                 };
+                // Noutra área de trabalho virtual a cortina não fica a pairar.
+                if cloaked(hwnd) {
+                    ShowWindow(mark, SW_HIDE);
+                    place = None;
+                    continue;
+                }
                 if place != Some(area) {
                     place = Some(area);
-                    let (x, y, width, height) = (area.x as i32 - THICK, area.y as i32 - THICK, area.width as i32 + 2 * THICK, area.height as i32 + 2 * THICK);
-                    let ring = CreateRectRgn(0, 0, width, height);
-                    let hole = CreateRectRgn(THICK, THICK, width - THICK, height - THICK);
-                    CombineRgn(ring, ring, hole, RGN_DIFF);
-                    DeleteObject(hole);
-                    // O sistema fica dono do anel.
-                    SetWindowRgn(mark, ring, 1);
-                    SetWindowPos(mark, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    let (x, y, width, height) = (area.x as i32 - BORDER, area.y as i32 - BORDER, area.width as i32 + 2 * BORDER, area.height as i32 + 2 * BORDER);
+                    SetWindowPos(mark, std::ptr::null_mut(), x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOZORDER);
                     if size.replace((width, height)).is_some_and(|before| before != (width, height)) {
                         watch::tell(Moved::Resized(handle));
                     }
                 }
+                cover(mark, hwnd);
             }
             DispatchMessageW(&message);
+        }
+        for hook in [moves, fronts] {
+            UnhookWinEvent(hook);
         }
         drop(strip);
         DestroyWindow(mark);

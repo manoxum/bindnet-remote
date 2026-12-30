@@ -143,7 +143,7 @@ mod other {
     pub struct Mark;
 
     impl Mark {
-        pub fn new(_window: isize) -> Mark {
+        pub fn new(_window: isize, _name: &str) -> Mark {
             Mark
         }
     }

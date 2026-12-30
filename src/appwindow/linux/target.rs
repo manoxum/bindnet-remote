@@ -42,15 +42,16 @@ impl Target {
     }
 }
 
-/// Enquanto existir, a extensão mantém o contorno e a janela à frente.
+/// Enquanto existir, a extensão mantém a cortina, o contorno e a janela à frente.
 pub struct Mark {
     window: u64,
 }
 
 impl Mark {
-    pub fn new(window: isize) -> Mark {
+    /// `name`: o nó para onde está espelhada, para a cortina o dizer.
+    pub fn new(window: isize, name: &str) -> Mark {
         let window = window as u64;
-        tell_shell(&format!(r#"{{"c":"watch","id":{window}}}"#));
+        tell_shell(&watch_order(window, name));
         Mark { window }
     }
 }
@@ -60,6 +61,10 @@ impl Drop for Mark {
         tell_shell(r#"{"c":"unwatch"}"#);
         release(self.window);
     }
+}
+
+fn watch_order(window: u64, name: &str) -> String {
+    serde_json::json!({"c": "watch", "id": window, "name": name}).to_string()
 }
 
 #[derive(serde::Deserialize)]
@@ -75,4 +80,15 @@ pub(super) fn asked(line: &str) -> bool {
         super::lost(id);
     }
     e == "unlink"
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_name_of_the_node_stays_inside_one_line_of_the_order() {
+        let order = super::watch_order(7, "A \"b\"\n}");
+        assert!(!order.contains('\n'));
+        let read: serde_json::Value = serde_json::from_str(&order).unwrap();
+        assert_eq!((read["c"].as_str(), read["id"].as_u64(), read["name"].as_str()), (Some("watch"), Some(7), Some("A \"b\"\n}")));
+    }
 }

@@ -23,7 +23,7 @@ async fn a_dragged_window_is_captured_and_clicked() {
     let Moved::Dropped { window, sides, .. } = next else { panic!("{next:?}") };
     assert_eq!(sides, [Side::Right]);
     let mut target = Target::new(window);
-    let mark = Mark::new(window);
+    let mark = Mark::new(window, "ensaio");
     tokio::time::sleep(Duration::from_secs(1)).await;
     let seen = picture(window).expect("sem imagem");
     println!("ISOLATED picture {}x{} {:?}", seen.width, seen.height, seen.title);
