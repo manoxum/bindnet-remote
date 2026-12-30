@@ -1,7 +1,8 @@
 //! Repor o que estava aberto com um nó quando ele volta: o monitor extra e a janela do ecrã dele.
-//! Cada computador guarda só o que ele próprio abriu; fechar à mão apaga. Nada reabre sozinho:
-//! pede-se o PIN ou a senha do outro computador, que é quem os confere e quem decide se está
-//! perto. Aqui só chega um carimbo novo quando ele aceitou. Só entre computadores.
+//! Cada computador guarda só o que ele próprio abriu; fechar à mão ou acabar a sessão apaga. Enquanto
+//! a sessão durar, volta sozinho; com o interruptor ligado pede-se primeiro o PIN ou a senha do outro
+//! computador, que é quem os confere. Aqui só chega um carimbo novo quando ele aceitou. Só entre
+//! computadores.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -71,14 +72,20 @@ impl Hub {
         self.peers.values_mut().for_each(|peer| peer.awaiting_pin &= on);
     }
 
-    /// O nó acabou de voltar: se há o que repor, pede-se o PIN. Não se abre nada.
+    /// O nó acabou de voltar e a sessão continua: o que este computador tinha aberto volta
+    /// sozinho. Com o interruptor ligado, só depois do PIN.
     pub fn reopen(&mut self, node: &str) {
         let open = self.restore.open(node);
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.lost && peer.connected()) else { return };
         peer.lost = false;
         // Um celular não é um computador de confiança com PIN daqui: abre-se à mão.
-        peer.awaiting_pin = self.restore.on && !peer.node.mobile && pending(peer, open) != Open::default();
+        let open = pending(peer, open);
+        let wanted = !peer.node.mobile && open != Open::default();
+        peer.awaiting_pin = wanted && self.restore.on;
         self.tell(false);
+        if wanted && !self.restore.on {
+            self.bring_back(node, open);
+        }
     }
 
     /// O outro computador conferiu o PIN: reabre-se, uma só vez.
@@ -89,6 +96,10 @@ impl Hub {
             return;
         }
         let open = pending(peer, open);
+        self.bring_back(node, open);
+    }
+
+    fn bring_back(&mut self, node: &str, open: Open) {
         if open.monitor {
             self.offer_monitor(node);
         }

@@ -177,6 +177,7 @@ impl Hub {
             }
         }
         self.shut(&shut);
+        self.end_views();
         to_debug.iter().for_each(|id| self.ask_debug(id));
         for id in to_quiet {
             self.let_go(&id);

@@ -15,11 +15,6 @@ pub enum Event {
     Connected(Box<Connected>),
     /// O primeiro canal, ou o último, mudou alguma coisa.
     Closed(String),
-    /// Acabou o prazo da janela que esperava o nó.
-    GiveUp {
-        node: String,
-        since: tokio::time::Instant,
-    },
     Frame {
         node: String,
         kind: u8,
@@ -166,7 +161,6 @@ impl Hub {
             Event::Ask(Ask::WindowState { node, state }) => self.ask_window_state(&node, &state),
             Event::Connected(link) => self.connect(*link),
             Event::Closed(node) => self.closed(&node),
-            Event::GiveUp { node, since } => self.give_up(&node, since),
             Event::Host { ready, problem } => {
                 self.note_host(ready, &problem);
                 (self.ready, self.problems.host) = (ready, problem);

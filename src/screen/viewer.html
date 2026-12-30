@@ -134,7 +134,8 @@ $('sound').onclick = () => {
 socket.onopen = () => { if ('VideoDecoder' in window) { if (mode === 'monitor') $('extend').onclick(); else ask(); send(20); } else note('Este navegador não consegue mostrar o ecrã. Use o Chrome, o Edge ou o Chromium.'); };
 // O erro que o agente manda antes de fechar fica à vista: é ele que diz porquê.
 let why = '';
-socket.onclose = () => note(why || 'A ligação terminou. Pode fechar esta janela.');
+// Sem erro a explicar, a janela sai sozinha: um programa reiniciado abre outra.
+socket.onclose = () => { note(why || 'A ligação terminou. Pode fechar esta janela.'); if (!why) setTimeout(close, 3000); };
 socket.onmessage = ({ data }) => {
   const view = new DataView(data), kind = view.getUint8(0);
   if (kind === VIDEO) video(view);

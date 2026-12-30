@@ -56,8 +56,11 @@ async fn an_approval_out_of_turn_opens_nothing_later() {
 
 #[tokio::test(start_paused = true)]
 async fn switched_off_or_revoked_there_is_nothing_to_ask() {
-    let (a, b) = opened(false).await;
-    assert_eq!(comes_back(&a, &b).await, (false, false), "desligado não pede nada");
+    let (mut a, b) = opened(false).await;
+    assert_eq!(comes_back(&a, &b).await, (true, false), "desligado volta sozinho, sem pedir nada");
+    a.change(|node| node.display.clear());
+    a.change(|node| node.display = "send".into());
+    assert_eq!(comes_back(&a, &b).await, (false, false), "acabada a sessão, não");
 
     // Acabada a sessão no painel, já não volta.
     let (mut a, b) = opened(true).await;
