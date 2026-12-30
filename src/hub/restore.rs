@@ -1,6 +1,6 @@
 //! Repor o que estava aberto com um nó quando ele volta: o monitor extra e a janela do ecrã dele.
 //! Cada computador guarda só o que ele próprio abriu; fechar à mão ou acabar a sessão apaga. Até
-//! cinco minutos de falha volta sozinho; depois, só com «Repor a sessão» ligado e perto (o backend
+//! cinco minutos de falha volta sozinho; depois, só com «Repor a sessão» ligado no acordo do nó e perto (o backend
 //! confirma-o e carimba a configuração). Só entre computadores.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -37,8 +37,6 @@ impl Open {
 #[derive(Default)]
 pub struct Memory {
     path: PathBuf,
-    /// Ligado no painel. Desligado continua a anotar, para valer logo que se ligue.
-    pub on: bool,
     open: BTreeMap<String, Open>,
 }
 
@@ -46,7 +44,7 @@ impl Memory {
     pub fn load(dir: &Path) -> Memory {
         let path = dir.join("restore.json");
         let open = std::fs::read(&path).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
-        Memory { path, on: false, open }
+        Memory { path, open }
     }
 
     pub fn open(&self, node: &str) -> Open {
@@ -87,12 +85,6 @@ fn pending(peer: &Peer, open: Open) -> Open {
 }
 
 impl Hub {
-    /// O interruptor do painel; desligado, nada fica à espera.
-    pub fn restore_switch(&mut self, on: bool) {
-        self.restore.on = on;
-        self.peers.values_mut().for_each(|peer| peer.awaiting_pin &= on);
-    }
-
     /// Anota que o que está aberto continua com o outro ligado: daqui conta-se a falha.
     pub fn beat(&mut self) {
         let live: Vec<String> = self.peers.iter().filter(|(_, peer)| peer.connected() && !peer.lost).map(|(id, _)| id.clone()).collect();
@@ -114,7 +106,7 @@ impl Hub {
         // Um celular não é um computador de confiança: abre-se à mão.
         let open = pending(peer, open);
         let wanted = !peer.node.mobile && open.any();
-        peer.awaiting_pin = wanted && !soon && self.restore.on;
+        peer.awaiting_pin = wanted && !soon && peer.node.restore;
         self.tell(false);
         if wanted && soon {
             self.bring_back(node, open);

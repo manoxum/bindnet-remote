@@ -28,8 +28,10 @@ async fn approve(a: &mut Computer, stamp: u64) {
 
 async fn opened(restore: bool) -> (Computer, Computer) {
     let (mut a, b) = pair(("send", "receive")).await;
-    a.restore = restore;
-    a.change(|node| node.display = "send".into());
+    a.change(|node| {
+        node.restore = restore;
+        node.display = "send".into();
+    });
     let _ = a.events.send(Event::Ask(Ask::Extend { node: ID.into() }));
     settle().await;
     (a, b)

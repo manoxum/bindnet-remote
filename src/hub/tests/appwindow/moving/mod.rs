@@ -36,7 +36,6 @@ fn configure(computer: &Computer, nodes: Vec<Node>) {
         sound: Default::default(),
         tunnels: vec![],
         max_guests: 0,
-        restore_with_pin: false,
     };
     let _ = computer.events.send(Event::Ask(Ask::Config(config)));
 }

@@ -128,7 +128,6 @@ impl Hub {
         self.sound.choose(config.sound);
         *self.stun.lock().unwrap() = config.stun;
         self.room.max = config.max_guests;
-        self.restore_switch(config.restore_with_pin);
         let kept = |id: &str, key: &str| config.nodes.iter().any(|node| node.id == id && node.key == key);
         let gone: Vec<String> = self.peers.iter().filter(|(id, peer)| !kept(id, &peer.node.key)).map(|(id, _)| id.clone()).collect();
         for id in gone {
@@ -167,6 +166,8 @@ impl Hub {
                     if debug::fresh(&peer.node, &node) {
                         to_debug.push(node.id.clone());
                     }
+                    // Desligado, nada fica à espera.
+                    peer.awaiting_pin &= node.restore;
                     peer.update(node);
                 }
                 None => {
