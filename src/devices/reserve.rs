@@ -101,6 +101,13 @@ mod tests {
             now += BLOCK_TIME;
         }
         drop(hear);
-        assert!(put(&mut say, &[1; BLOCK]).is_err());
+        // Outro ensaio a lançar um programa fica por instantes com uma cópia do lado que lê.
+        let refused = (0..200).any(|_| {
+            put(&mut say, &[1; BLOCK]).is_err() || {
+                std::thread::sleep(Duration::from_millis(5));
+                false
+            }
+        });
+        assert!(refused);
     }
 }
