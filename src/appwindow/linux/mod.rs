@@ -14,9 +14,9 @@ use view::View;
 
 mod events;
 mod folder;
-pub mod lift;
 #[cfg(test)]
 mod isolated;
+pub mod lift;
 mod link;
 mod pointer;
 pub mod strip;

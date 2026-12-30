@@ -18,6 +18,7 @@ const CROSSING: Duration = Duration::from_secs(5);
 /// Com a referência do outro lado, à espera de ser largada.
 const LONGEST: Duration = Duration::from_secs(90);
 
+mod resume;
 mod state;
 mod window;
 pub(in crate::hub::edgedrop) use state::Offer;
@@ -25,6 +26,8 @@ use window::Load;
 
 impl Hub {
     pub(in crate::hub) fn caught(&mut self, node: String, paths: Vec<PathBuf>) {
+        // Apanhado o arrasto que aqui se injetou: o botão dele solta-se já.
+        self.end_landing_caught();
         let Some(peer) = self.peers.get_mut(&node).filter(|peer| peer.takes_ghost() && peer.node.clipboard_files) else {
             return note("arrasto apanhado, mas o nó já não o aceita (ligação ou interruptor)");
         };

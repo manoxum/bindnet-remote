@@ -7,6 +7,13 @@ use serde::{Deserialize, Serialize};
 /// Para o visor daqui (VIEW_INFO): sem barra, só a imagem.
 pub const FRAMELESS: &[u8] = br#"{"frameless":true}"#;
 
+/// Começa o título de todos os visores, sem se ver: um visor nunca se espelha, só se muda.
+pub const VIEWER_MARK: char = '\u{2063}';
+
+pub fn is_viewer(title: &str) -> bool {
+    title.starts_with(VIEWER_MARK)
+}
+
 const MAX_BYTES: usize = 1024;
 const MAX_TITLE: usize = 80;
 const MAX_SIDE: u32 = 16384;
@@ -19,11 +26,14 @@ pub struct Open {
     pub width: u32,
     pub height: u32,
     pub title: String,
+    /// A pessoa na origem aceitou emprestar só esta janela a este nó, enquanto durar o espelho.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub granted: bool,
 }
 
 impl Open {
     pub fn encode(&self) -> Vec<u8> {
-        serde_json::to_vec(&Open { title: clean(&self.title), ..*self }).unwrap_or_default()
+        serde_json::to_vec(&Open { title: clean(&self.title), ..self.clone() }).unwrap_or_default()
     }
 
     pub fn decode(data: &[u8]) -> Option<Open> {
@@ -53,10 +63,11 @@ pub struct Arrivals(BTreeMap<String, Instant>);
 
 impl Arrivals {
     pub fn admit(&mut self, node: &str, data: &[u8], welcome: Welcome, now: Instant) -> Option<Open> {
-        if !welcome.mine_to_control || !welcome.screen || welcome.busy {
+        let open = Open::decode(data)?;
+        // Emprestada pela origem, o acordo não precisa de a cobrir: ele só mostra o que ela envia.
+        if !open.granted && (!welcome.mine_to_control || !welcome.screen) || welcome.busy {
             return None;
         }
-        let open = Open::decode(data)?;
         if self.0.get(node).is_some_and(|at| now.duration_since(*at) < PAUSE) {
             return None;
         }
@@ -73,7 +84,7 @@ mod tests {
 
     #[test]
     fn only_an_agreed_node_opens_one_window_at_a_time() {
-        let data = Open { width: 800, height: 600, title: "Notas\n\u{7}".into() }.encode();
+        let data = Open { width: 800, height: 600, title: "Notas\n\u{7}".into(), granted: false }.encode();
         let (mut arrivals, now) = (Arrivals::default(), Instant::now());
         for refused in [Welcome { mine_to_control: false, ..GOOD }, Welcome { screen: false, ..GOOD }, Welcome { busy: true, ..GOOD }] {
             assert_eq!(arrivals.admit("a", &data, refused, now), None);
@@ -81,6 +92,14 @@ mod tests {
         assert_eq!(arrivals.admit("a", &data, GOOD, now).unwrap().title, "Notas");
         assert_eq!(arrivals.admit("a", &data, GOOD, now), None);
         assert!(arrivals.admit("a", &data, GOOD, now + PAUSE).is_some());
+    }
+
+    #[test]
+    fn a_lent_window_opens_without_the_agreement_but_never_twice() {
+        let data = Open { width: 8, height: 6, title: "Notas".into(), granted: true }.encode();
+        let (mut arrivals, now) = (Arrivals::default(), Instant::now());
+        assert_eq!(arrivals.admit("a", &data, Welcome { busy: true, ..Welcome::default() }, now), None);
+        assert!(arrivals.admit("a", &data, Welcome::default(), now).is_some_and(|open| open.granted));
     }
 
     #[test]

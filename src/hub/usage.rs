@@ -116,7 +116,14 @@ pub(super) fn sessions(peer: &Peer, driving: bool) -> Vec<SessionUse> {
         ("display", "in", extended.is_some(), used([(false, ""), (true, "image"), (audio(extended), "sound"), (files, "files")]), display),
     ];
     let live = found.into_iter().filter(|(_, _, on, ..)| *on);
-    live.map(|(kind, direction, _, uses, medium)| SessionUse { kind, direction, uses, medium }).collect()
+    live.map(|(kind, direction, _, mut uses, medium)| {
+        // Fica no histórico que foi um empréstimo aceite na pergunta, e não o acordo.
+        if peer.lent && kind == "control" && direction == "in" {
+            uses.push("lent");
+        }
+        SessionUse { kind, direction, uses, medium }
+    })
+    .collect()
 }
 
 /// Sempre pela mesma ordem: a do atraso mudava a cada medida e a lista saltava.

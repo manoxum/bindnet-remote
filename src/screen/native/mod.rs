@@ -10,7 +10,7 @@ use tokio::time::Instant;
 #[cfg(test)]
 mod tests;
 
-const SCRIPT: &str = concat!(include_str!("link.py"), include_str!("input.py"), include_str!("window.py"));
+const SCRIPT: &str = concat!(include_str!("link.py"), include_str!("input.py"), include_str!("icon.py"), include_str!("window.py"));
 /// O Python da distribuição é o que tem as ligações ao GTK.
 const PYTHON: &str = "/usr/bin/python3";
 /// Falhar neste tempo é não ter chegado a abrir: o endereço ainda serve.

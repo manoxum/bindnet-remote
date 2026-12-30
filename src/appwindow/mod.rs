@@ -8,6 +8,7 @@
 // Onde ainda não há origem, o arrasto e as teclas ficam por usar (ver `system`).
 #![cfg_attr(not(windows), allow(dead_code))]
 
+pub mod consent;
 pub mod detect;
 #[cfg(not(target_os = "macos"))]
 pub mod doors;

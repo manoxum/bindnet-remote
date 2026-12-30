@@ -6,7 +6,7 @@ use tokio::time::Instant;
 use super::Hub;
 use crate::appwindow::drag::Dragger;
 use crate::appwindow::log::note;
-use crate::appwindow::origin::{Gate, Origin};
+use crate::appwindow::origin::Origin;
 use crate::appwindow::protocol::Arrivals;
 use crate::appwindow::system::{self, Mark, Target};
 use crate::wire::frames::{Side, VIEW_INFO, read_enter};
@@ -14,12 +14,18 @@ use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
 mod destination;
 mod drag;
+mod gate;
 mod gestures;
+mod icon;
 mod lift;
+mod mirror;
+mod moving;
 mod source;
 mod stream;
 #[cfg(test)]
 pub use drag::SEEN_THERE;
+#[cfg(test)]
+pub use moving::{NOT_LINKED, REFUSED};
 
 /// O outro abre o visor e pede a imagem bem antes disto; se não, recusou ou não conseguiu.
 const NEVER_ASKED: Duration = Duration::from_secs(20);
@@ -47,33 +53,14 @@ pub(super) struct State {
     notice: &'static str,
     /// A janela cujo esqueleto foi largado no nó: passa quando o sistema a tiver.
     lifted: Option<lift::Lifted>,
+    moves: moving::Moves,
 }
 
 impl Hub {
-    /// O que o acordo e o HELLO dizem deste nó, agora.
-    fn gate(&self, node: &str) -> Gate {
-        let Some(peer) = self.peers.get(node).filter(|peer| peer.connected()) else { return Gate::default() };
-        let shows_windows = peer.greeting.as_ref().is_some_and(|greeting| greeting.can.windows);
-        Gate { controls_me: peer.node.drives_me(), screen: peer.node.screen, shows_windows }
-    }
-
-    pub(in crate::hub) fn may_receive(&self, node: &str) -> bool {
-        let gate = self.gate(node);
-        gate.controls_me && gate.screen && gate.shows_windows
-    }
-
-    /// Que nó está para lá de cada borda: primeiro quem entrou por ela, depois a grelha.
-    pub(in crate::hub) fn window_sides(&self) -> Vec<(Side, String)> {
-        let entered = self.peers.values().filter_map(|peer| Some((peer.entered_by?, peer.node.id.clone())));
-        let mut sides: Vec<(Side, String)> = entered.chain(self.pilot.neighbours(&self.peers)).collect();
-        sides.retain(|(_, node)| self.may_receive(node));
-        sides
-    }
-
     /// Diz ao sistema em que bordas largar uma janela a entrega.
     pub(super) fn aim_windows(&mut self) {
         let mut sides: Vec<Side> = vec![];
-        for (side, _) in self.window_sides() {
+        for (side, _) in self.window_sides().into_iter().chain(self.mirror_sides()) {
             if !sides.contains(&side) {
                 sides.push(side);
             }
@@ -94,12 +81,14 @@ impl Hub {
 
     /// Ele fechou o visor, ou perdeu-se a ligação ou o acordo: não fica nada.
     pub(super) fn end_window(&mut self, node: &str) {
+        self.drop_move_of(node);
         if self.window_share.origin.window_of(node).is_none() {
             return;
         }
         self.release_window(node);
         self.window_share.origin.end(node);
         self.window_share.shared = None;
+        self.end_loan(node);
         if let Some(peer) = self.peers.get_mut(node)
             && std::mem::take(&mut peer.windowed)
         {
@@ -131,6 +120,7 @@ impl Hub {
                 self.window_lost(shared.window);
             }
         }
+        self.check_move();
         self.clear_notice();
         self.aim_windows();
         self.aim_drops();

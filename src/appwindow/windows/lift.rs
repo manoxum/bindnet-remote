@@ -23,6 +23,11 @@ pub(super) fn fresh() {
     TOLD.store(false, Ordering::Relaxed);
 }
 
+/// Este arrasto nunca avisa.
+pub(super) fn silence() {
+    TOLD.store(true, Ordering::Relaxed);
+}
+
 /// Chamado pelo gancho do rato: só leituras e um envio sem espera.
 pub(super) fn pushed(window: isize, side: Side, injected: bool) {
     if SIDES.load(Ordering::Relaxed) & bit(side) != 0 && !TOLD.swap(true, Ordering::Relaxed) && !window::out_of_reach(window as HWND) {

@@ -4,14 +4,13 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+pub mod badge;
 #[cfg(all(target_os = "linux", not(test)))]
 mod linux;
-#[cfg(any(target_os = "linux", test))]
 mod png;
 #[cfg(all(windows, not(test)))]
 mod windows;
 
-#[cfg(any(target_os = "linux", test))]
 pub use png::base64;
 
 /// O maior lado, em píxeis: 36 KB no pior caso.

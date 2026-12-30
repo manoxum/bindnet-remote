@@ -37,6 +37,9 @@ pub struct Abilities {
     /// Mostra o esqueleto de uma janela que atravessa e põe o visor onde for largado (CARRY 5 e 6).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_ghost: bool,
+    /// Recomeça um arrasto que ofereceu, quando o rato volta com ele (CARRY 1 com o lote da oferta).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub drag_resumes: bool,
     /// Sabe mostrar uma janela solta de outro nó (WINDOW_OPEN).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub windows: bool,
@@ -46,6 +49,15 @@ pub struct Abilities {
     /// Como origem, muda o tamanho da janela quando o destino o pede (WINDOW_RESIZE).
     #[serde(skip_serializing_if = "not_a_source")]
     pub window_resizes: bool,
+    /// Como origem, passa a janela solta a um terceiro computador (WINDOW_MOVE).
+    #[serde(skip_serializing_if = "not_a_source")]
+    pub window_moves: bool,
+    /// Mostra no visor de uma janela o ícone da aplicação de origem, que lhe chega num VIEW_INFO.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub window_icons: bool,
+    /// Como destino, abre uma janela emprestada pela origem (`Open::granted`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub window_borrows: bool,
     /// Como monitor extra, maximiza a janela, passa-a a ecrã inteiro e restaura-a a pedido.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_state: bool,
@@ -70,9 +82,13 @@ impl Abilities {
         ghost: cfg!(any(target_os = "linux", windows)),
         previews: cfg!(any(target_os = "linux", windows, test)),
         window_ghost: cfg!(any(target_os = "linux", windows, test)),
+        drag_resumes: cfg!(any(target_os = "linux", windows)),
         windows: true,
         window_source: crate::appwindow::system::SOURCE,
         window_resizes: crate::appwindow::system::SOURCE,
+        window_moves: crate::appwindow::system::SOURCE,
+        window_borrows: true,
+        window_icons: true,
         window_state: cfg!(any(windows, test)),
         hears_blocked: true,
         confirms_held: true,

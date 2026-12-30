@@ -13,7 +13,7 @@ async fn the_wheel_of_the_viewer_reaches_the_window() {
     from_viewer(&a, SCROLL, scroll(-6, -12));
     settle().await;
     assert_eq!(b.did(), [Act::Scroll(0, 120), Act::Scroll(-6, -12)]);
-    // Cada roda volta primeiro ao sítio apontado: o ponteiro da origem pode já ter saído dele.
+    // Só a roda leva o ponteiro ao sítio do visor; passar por cima não o mexe na origem.
     let at = (1.0 / 65535.0, 1.0 / 65535.0);
-    assert_eq!(crate::appwindow::system::POINTED.take(), [at, at, at]);
+    assert_eq!(crate::appwindow::system::POINTED.take(), [at, at]);
 }

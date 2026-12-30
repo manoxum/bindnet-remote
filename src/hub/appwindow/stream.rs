@@ -42,13 +42,17 @@ impl Hub {
         };
         peer.links.watch(true);
         (peer.windowed, peer.monitor, peer.hears) = (true, false, false);
-        peer.showing = None;
+        // Uma vez por visor: pedir outro tamanho não o volta a mandar.
+        let first = peer.showing.take().is_none();
         let work = show(seen.element, seen.width, seen.height, request, peer.links.clone());
         peer.showing = Some(follow(&self.events, node, work));
         if let Some(shared) = self.window_share.shared.as_mut().filter(|shared| shared.window == window) {
             shared.asked = Some(request);
         }
         self.arrange();
+        if first {
+            self.send_icon(node, window);
+        }
         true
     }
 }

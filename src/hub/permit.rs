@@ -16,11 +16,11 @@ impl Hub {
     /// Abre a sessão do sistema só quando há quem a possa usar; da primeira vez abre logo
     /// que há acordo, para a pergunta aparecer a quem acabou de aceitar.
     pub fn wish_host(&mut self) {
-        let mut guests = self.peers.values().filter(|peer| peer.node.controls_me()).peekable();
+        let mut guests = self.peers.values().filter(|peer| peer.node.controls_me() || peer.lent).peekable();
         let any = guests.peek().is_some();
         let (mut screen, mut connected) = (false, false);
         for peer in guests {
-            screen |= peer.node.screen;
+            screen |= peer.node.screen || peer.lent;
             connected |= peer.connected();
         }
         // Uma falha curta da rede não fecha a sessão: reabri-la leva segundos sem imagem nem rato.

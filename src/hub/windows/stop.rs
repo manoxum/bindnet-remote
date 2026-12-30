@@ -9,7 +9,7 @@ impl Peer {
     /// O que a janela aberta aqui com o ecrã dele pode mandar.
     pub(super) fn takes(&self, kind: u8) -> bool {
         // O pedido de imagem passa sempre: quem mostra é que decide.
-        kind == VIEW || self.node.is_mine_to_control() && !(self.stopped && matches!(kind, POINTER | BUTTON | KEY | SCROLL))
+        kind == VIEW || (self.node.is_mine_to_control() || self.borrowed) && !(self.stopped && matches!(kind, POINTER | BUTTON | KEY | SCROLL))
     }
 
     /// `steering`: se o controle estava ligado antes desta mudança.

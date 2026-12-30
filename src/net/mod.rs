@@ -4,10 +4,10 @@ pub mod bluetooth;
 mod claim;
 pub mod dialer;
 mod gateway;
-pub mod rest;
 pub mod interfaces;
 pub mod listener;
 mod origins;
+pub mod rest;
 
 use crate::link::Medium;
 use crate::wire::conn::{Reader, Writer};

@@ -14,8 +14,8 @@ use crate::link::Set;
 use crate::wire::frames::{CLIPBOARD, CLIPBOARD_REQUEST, MAX_CLIPBOARD};
 
 use first::first_name;
-pub mod image;
 mod first;
+pub mod image;
 mod incoming;
 mod news;
 mod outgoing;

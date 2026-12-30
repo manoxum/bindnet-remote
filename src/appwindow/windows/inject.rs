@@ -19,6 +19,8 @@ pub(super) fn shared() -> isize {
 pub struct Target {
     window: isize,
     was_topmost: bool,
+    /// Onde estava o ponteiro de quem usa este computador, enquanto está emprestado.
+    cursor: Option<POINT>,
 }
 
 impl Target {
@@ -31,7 +33,7 @@ impl Target {
         raise(hwnd, HWND_TOPMOST);
         unsafe { SetForegroundWindow(hwnd) };
         SHARED.store(handle, Ordering::Relaxed);
-        Target { window: handle, was_topmost }
+        Target { window: handle, was_topmost, cursor: None }
     }
 
     /// O que sobra para o sistema fazer, pelo caminho de sempre; o apontar faz-se aqui.
@@ -62,6 +64,24 @@ impl Target {
     /// Muda o tamanho da moldura que se vê, em píxeis, sem a levar para fora do monitor.
     pub fn resize(&mut self, width: u16, height: u16) {
         window::resize(self.window as HWND, width.into(), height.into());
+    }
+
+    pub fn borrow(&mut self) {
+        let mut at = POINT { x: 0, y: 0 };
+        // SAFETY: `at` é nosso.
+        if self.cursor.is_none() && unsafe { GetCursorPos(&mut at) } != 0 {
+            self.cursor = Some(at);
+        }
+    }
+
+    /// Um instante depois, para o clique já ter sido injetado no sítio certo.
+    pub fn give_back(&mut self) {
+        let Some(POINT { x, y }) = self.cursor.take() else { return };
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            // SAFETY: só move o cursor.
+            unsafe { SetCursorPos(x, y) };
+        });
     }
 
     /// O que estava premido larga-o o centro; aqui não fica nada guardado.

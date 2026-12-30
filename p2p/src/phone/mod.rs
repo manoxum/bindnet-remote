@@ -4,9 +4,9 @@
 //! dentro, pelo TLS com a CA do computador ou pelo código e o QR ao emparelhar.
 mod door;
 pub mod knock;
-mod tls;
 #[cfg(test)]
 mod tests;
+mod tls;
 
 use std::net::{IpAddr, SocketAddr, UdpSocket as StdSocket};
 use std::sync::Arc;

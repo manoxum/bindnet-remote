@@ -1,7 +1,7 @@
 # Visor nativo de uma janela solta: a mesma conversa que a página tem com o agente (WebSocket em
 # 127.0.0.1, com o segredo de uso único), sem navegador. Só usa a biblioteca padrão e o que o
 # sistema traz para o GTK e o GStreamer. O endereço vem no ambiente, para não ficar à vista no `ps`.
-import base64, json, os, socket, struct, sys, threading
+import base64, json, os, socket, struct, sys, threading, time
 from urllib.parse import unquote, urlsplit
 
 try:
@@ -64,6 +64,11 @@ class Link:
 
     def messages(self):
         """Cada moldura do agente, até a ligação acabar. O servidor não as parte nem as mascara."""
+        def silent():
+            print('visor: nada de imagem em 5 s (janela parada ou captura sem imagens)', file=sys.stderr, flush=True)
+        since, waiting = time.monotonic(), threading.Timer(5, silent)
+        waiting.daemon = True
+        waiting.start()
         try:
             while True:
                 first, size = self.exactly(2)
@@ -79,6 +84,10 @@ class Link:
                 if first & 15 == 9:
                     self.frame(10, data)
                 elif first & 15 == 2 and data:
+                    if waiting and data[0] == VIDEO:
+                        waiting.cancel()
+                        waiting = None
+                        print(f'visor: primeira imagem recebida ao fim de {time.monotonic() - since:.2f} s', file=sys.stderr, flush=True)
                     yield data[0], data[1:]
         except OSError:
             return

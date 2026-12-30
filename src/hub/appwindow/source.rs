@@ -14,6 +14,7 @@ impl Hub {
         match moved {
             Moved::Started { injected } => self.drag_started(injected),
             Moved::Dropped { window, sides, injected } => self.window_dropped(window, &sides, injected),
+            Moved::Mirror { title, sides, injected } => self.mirror_dropped(&title, &sides, injected),
             Moved::Lost(window) => self.window_lost(window),
             Moved::Resized(window) => self.window_resized(window),
             Moved::Held(side) => self.edge_held(side),
@@ -34,8 +35,9 @@ impl Hub {
             return note("a janela largada já não se pode apanhar");
         };
         self.window_share.notice = "";
-        self.window_share.shared = Some(Shared { window, target: Target::new(window), _mark: Mark::new(window, &self.peers[&node].node.name), since: Instant::now(), asked: None });
-        let open = Open { width: seen.width, height: seen.height, title: seen.title };
+        self.window_share.shared =
+            Some(Shared { window, target: Target::new(window), _mark: Mark::new(window, &self.peers[&node].node.name), since: Instant::now(), asked: None });
+        let open = Open { width: seen.width, height: seen.height, title: seen.title, granted: false };
         self.peers[&node].links.send(WINDOW_OPEN, open.encode());
         note("uma janela daqui passou para um nó");
     }
@@ -46,6 +48,8 @@ impl Hub {
         note("a janela solta voltou a ser só daqui");
         let asked = self.window_share.shared.take().is_some_and(|shared| shared.asked.is_some());
         self.let_go(&node);
+        self.end_loan(&node);
+        self.check_move();
         if let Some(peer) = self.peers.get_mut(&node) {
             if std::mem::take(&mut peer.windowed) {
                 peer.showing = None;

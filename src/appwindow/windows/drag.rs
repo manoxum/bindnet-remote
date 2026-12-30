@@ -34,6 +34,14 @@ fn refusal(hwnd: HWND, injected: bool) -> Option<&'static str> {
     (!is_move(cursor(), area)).then_some("a janela foi agarrada pela moldura (mudar o tamanho)")
 }
 
+/// O título, se a janela é um visor do Bindnet.
+fn viewer(hwnd: HWND) -> Option<String> {
+    let mut title = [0u16; 128];
+    // SAFETY: o sistema escreve no máximo o tamanho dado.
+    let length = unsafe { GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32) }.max(0) as usize;
+    Some(String::from_utf16_lossy(&title[..length])).filter(|title| crate::appwindow::protocol::is_viewer(title))
+}
+
 pub(super) unsafe extern "system" fn on_move(_: HWINEVENTHOOK, event: u32, hwnd: HWND, object: i32, _: i32, _: u32, _: u32) {
     if object != OBJID_WINDOW || hwnd.is_null() {
         return;
@@ -46,6 +54,10 @@ pub(super) unsafe extern "system" fn on_move(_: HWINEVENTHOOK, event: u32, hwnd:
             None => {
                 INJECTED.store(injected, Ordering::Relaxed);
                 lift::fresh();
+                // Um visor não atravessa como esqueleto: larga-se na porta e muda-se o espelho.
+                if viewer(hwnd).is_some() {
+                    lift::silence();
+                }
                 MOVING.store(handle, Ordering::Relaxed);
                 super::portal::window();
                 tell(Moved::Started { injected });
@@ -78,6 +90,8 @@ fn dropped(hwnd: HWND) {
         .collect();
     if sides.is_empty() {
         note(&format!("largada fora da porta, ou numa borda sem nó que possa mostrar a janela (largada em {reached:?}; {})", whereabouts(at, screen)));
+    } else if let Some(title) = viewer(hwnd) {
+        tell(Moved::Mirror { title, sides, injected });
     } else if window::out_of_reach(hwnd) {
         note("janela de administrador: não passa");
         window::warn_elevated();

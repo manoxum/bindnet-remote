@@ -9,5 +9,6 @@ mod mft;
 mod pointer;
 mod run;
 mod sample;
+pub mod veil;
 
 pub use run::{share, share_source};

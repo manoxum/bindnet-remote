@@ -13,6 +13,8 @@ pub fn place(_title: String, _state: &'static str) {}
 #[cfg(not(windows))]
 pub fn place_at(_title: String, _x: i32, _y: i32) {}
 
+#[cfg(all(windows, not(test)))]
+pub(super) use windows::find_window;
 #[cfg(windows)]
 pub use windows::{place, place_at};
 
@@ -38,7 +40,7 @@ mod windows {
             // A página leva um instante a mudar o título.
             for _ in 0..20 {
                 std::thread::sleep(Duration::from_millis(50));
-                if let Some(window) = find(&title) {
+                if let Some(window) = find_window(&title) {
                     return apply(window, state);
                 }
             }
@@ -50,7 +52,7 @@ mod windows {
         std::thread::spawn(move || {
             for _ in 0..20 {
                 std::thread::sleep(Duration::from_millis(50));
-                if let Some(window) = find(&title) {
+                if let Some(window) = find_window(&title) {
                     let flags = SWP_ASYNCWINDOWPOS | SWP_NOZORDER | SWP_NOSIZE;
                     // SAFETY: não espera pela janela; se já fechou, só dá erro.
                     unsafe { SetWindowPos(window, std::ptr::null_mut(), x, y, 0, 0, flags) };
@@ -80,7 +82,7 @@ mod windows {
         1
     }
 
-    fn find(title: &str) -> Option<HWND> {
+    pub fn find_window(title: &str) -> Option<HWND> {
         let mut search = Search { title: title.encode_utf16().collect(), found: std::ptr::null_mut() };
         // SAFETY: `look` só usa `search` durante a chamada.
         unsafe { EnumWindows(Some(look), &raw mut search as LPARAM) };

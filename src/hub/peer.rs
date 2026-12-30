@@ -113,6 +113,10 @@ pub struct Peer {
     pub stopped: bool,
     /// O que se lhe mostra é só uma janela daqui.
     pub windowed: bool,
+    /// A pessoa daqui emprestou-lhe a janela que mostra, só enquanto a mostrar.
+    pub lent: bool,
+    /// O visor aberto aqui é de uma janela que ele nos emprestou: os gestos seguem para ele.
+    pub borrowed: bool,
     pub greeted: Vec<u8>,
     places: Arc<Mutex<Places>>,
     _dialer: Task,
@@ -165,6 +169,8 @@ impl Peer {
             frameless: false,
             stopped: false,
             windowed: false,
+            lent: false,
+            borrowed: false,
             greeted: vec![],
             places,
             _dialer: dialer,

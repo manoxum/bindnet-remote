@@ -21,7 +21,7 @@ mod size;
 mod stream;
 pub mod viewer;
 #[cfg(windows)]
-mod win;
+pub(crate) mod win;
 
 pub use cast::Casts;
 #[cfg(target_os = "linux")]

@@ -21,6 +21,24 @@ impl Pilot {
         self.held.contains(&[keys::LEFT_BUTTON, keys::LEFT_BUTTON + 1])
     }
 
+    /// O botão premido em casa com que se voltou ao nó: passa a contar como premido lá.
+    pub fn adopt_button(&mut self) {
+        self.adopted = true;
+        self.held.set(keys::LEFT_BUTTON, true);
+    }
+
+    /// Com os botões trocados larga-se o direito, que também é o principal.
+    pub(super) fn press(&mut self, code: u16, down: bool) {
+        self.held.set(code, down);
+        if !down && (code == keys::LEFT_BUTTON || code == keys::LEFT_BUTTON + 1) && std::mem::take(&mut self.adopted) {
+            self.held.set(keys::LEFT_BUTTON, false);
+        }
+    }
+
+    pub fn carries_back(&self) -> bool {
+        self.adopted && self.away.is_some() && self.holds_primary()
+    }
+
     pub(super) fn note_shove(&mut self, home: bool) {
         if home {
             self.shoved = Some(Instant::now());

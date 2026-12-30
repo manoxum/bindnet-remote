@@ -98,7 +98,9 @@ fn end(id: u64, at: (f64, f64), screen: Area) {
     let targets = state().targets.clone();
     let beside = |side: &Side| targets.contains(side) && crate::appwindow::doors::shown(screen, *side, at);
     let sides: Vec<Side> = reached.iter().copied().filter(beside).collect();
-    if sides.is_empty() {
+    if let Some(title) = super::lift::viewer(id).filter(|_| !sides.is_empty()) {
+        tell(Moved::Mirror { title, sides, injected });
+    } else if sides.is_empty() {
         note(&format!(
             "largada fora da porta, ou numa borda sem nó que possa mostrar a janela (largada em {reached:?}; recebem {targets:?}; {})",
             whereabouts(at, screen)

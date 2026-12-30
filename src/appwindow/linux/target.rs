@@ -33,6 +33,15 @@ impl Target {
 
     pub fn release(&mut self) {}
 
+    /// A extensão guarda onde está o ponteiro de quem usa este computador, e devolve-o depois.
+    pub fn borrow(&mut self) {
+        tell_shell(r#"{"c":"hold"}"#);
+    }
+
+    pub fn give_back(&mut self) {
+        tell_shell(r#"{"c":"back"}"#);
+    }
+
     /// `width`, `height`: píxeis da janela no destino; a extensão limita ao que cabe aqui.
     pub fn resize(&mut self, width: u16, height: u16) {
         if let Some(view) = current(self.window) {

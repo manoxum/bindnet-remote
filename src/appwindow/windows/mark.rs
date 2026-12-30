@@ -12,6 +12,7 @@ use windows_sys::w;
 
 use super::curtain::{self, BORDER};
 use super::{Moved, side, watch, window};
+use crate::screen::win::veil;
 
 thread_local! {
     /// A janela tapada por este fio.
@@ -107,13 +108,16 @@ fn draw(handle: isize, title: &[u16], ready: &std::sync::mpsc::Sender<u32>) {
                 }
                 if place != Some(area) {
                     place = Some(area);
-                    let (x, y, width, height) = (area.x as i32 - BORDER, area.y as i32 - BORDER, area.width as i32 + 2 * BORDER, area.height as i32 + 2 * BORDER);
+                    let (x, y, width, height) =
+                        (area.x as i32 - BORDER, area.y as i32 - BORDER, area.width as i32 + 2 * BORDER, area.height as i32 + 2 * BORDER);
                     SetWindowPos(mark, std::ptr::null_mut(), x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOZORDER);
                     if size.replace((width, height)).is_some_and(|before| before != (width, height)) {
                         watch::tell(Moved::Resized(handle));
                     }
                 }
                 cover(mark, hwnd);
+                // Escondida de verdade, não há nada a tapar.
+                ShowWindow(mark, if veil::hides(hwnd) { SW_HIDE } else { SW_SHOWNA });
             }
             DispatchMessageW(&message);
         }

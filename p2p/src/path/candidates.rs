@@ -44,7 +44,9 @@ pub async fn seen_by(socket: &tokio::net::UdpSocket, stun: &str, patience: Durat
         let again = (Instant::now() + pause).min(end);
         pause *= 2;
         while let Ok(Ok((size, from))) = timeout_at(again, socket.recv_from(&mut buffer)).await {
-            if from == server && let Some(address) = query.read(&buffer[..size]) {
+            if from == server
+                && let Some(address) = query.read(&buffer[..size])
+            {
                 return Some(address);
             }
         }

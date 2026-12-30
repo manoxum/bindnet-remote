@@ -98,11 +98,16 @@ impl Hub {
                 peer.window = Some((window, screen));
                 peer.usage.opened();
                 peer.tell_window();
+                // Até chegar o da aplicação de origem, o visor leva o ícone do Bindnet.
+                if let Some((_, screen)) = peer.window.as_ref().filter(|_| peer.frameless) {
+                    let screen = screen.clone();
+                    self.viewer_icon(&node, &screen, None);
+                }
                 self.allow_drop(&node, window);
             }
             Event::Closed { node, window } => {
                 let Some(peer) = self.peers.get_mut(&node).filter(|peer| peer.window.as_ref().is_some_and(|(id, _)| *id == window)) else { return };
-                (peer.window, peer.recording, peer.frameless) = (None, None, false);
+                (peer.window, peer.recording, peer.frameless, peer.borrowed) = (None, None, false, false);
                 self.restore.note(&node, |open| open.view = false);
                 peer.links.watch(peer.showing.is_some());
                 peer.drive(LEAVE, vec![]);

@@ -33,6 +33,10 @@ pub(super) fn heard(line: &str) -> bool {
     if e != "push" {
         return false;
     }
+    // Um visor não atravessa como esqueleto: larga-se na porta e muda-se o espelho.
+    if viewer(id).is_some() {
+        return true;
+    }
     let sides = SIDES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     let screen = Area { x: left, y: top, width, height };
     let moving = state().moving.filter(|(moved, _)| *moved == id);
@@ -69,4 +73,9 @@ pub fn icon(window: isize) -> Option<String> {
 pub fn fetch(window: isize) -> Option<Moved> {
     tokio::spawn(super::events::capture(window as u64, vec![], false));
     None
+}
+
+/// O título, se a janela é um visor do Bindnet.
+pub(super) fn viewer(id: u64) -> Option<String> {
+    state().seen.get(&id).map(|view| view.title.clone()).filter(|title| crate::appwindow::protocol::is_viewer(title))
 }

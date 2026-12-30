@@ -59,6 +59,13 @@ impl Origin {
         free
     }
 
+    /// O espelho muda de quem o mostra; a janela continua a mesma.
+    pub fn switch(&mut self, from: &str, to: &str) {
+        if let Some(share) = self.0.as_mut().filter(|share| share.node == from && share.window.is_some()) {
+            (share.node, share.pointing, share.keys, share.at) = (to.into(), true, Keys::default(), None);
+        }
+    }
+
     /// Onde o visor apontou pela última vez: a roda faz-se lá, mesmo que o ponteiro já tenha saído.
     pub fn pointed(&self) -> Option<(f64, f64)> {
         self.0.as_ref().and_then(|share| share.at)

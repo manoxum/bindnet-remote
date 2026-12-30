@@ -13,7 +13,9 @@ impl Hub {
             return;
         }
         if self.pilot.target().is_some() {
-            self.hide_ghost(true);
+            if !self.resume_there() {
+                self.hide_ghost(true);
+            }
         } else if gesture == Gesture::Released {
             dropzone::land();
         }

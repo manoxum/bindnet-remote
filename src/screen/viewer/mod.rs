@@ -12,6 +12,8 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
 pub use super::browser::open_window;
+use crate::wire::frames::VIDEO;
+pub use icon::set_icon;
 pub use place::{STATES, WINDOW_STATE, place, place_at};
 #[cfg(test)]
 pub use upload::Staged;
@@ -19,8 +21,10 @@ pub use upload::{DROP_KEY, DROP_SENT, Dropped};
 
 #[cfg(test)]
 mod delay;
+mod icon;
 mod place;
 mod serve;
+mod sps;
 #[cfg(test)]
 mod tests;
 mod upload;
@@ -72,7 +76,16 @@ impl Screen {
     }
 
     pub fn send(&self, kind: u8, data: &[u8]) {
-        let message = Message::Binary([&[kind][..], data].concat().into());
+        let mut message = [&[kind][..], data].concat();
+        // Só as imagens completas levam SPS: bandeira, instante e a imagem.
+        if kind == VIDEO
+            && data.first() == Some(&1)
+            && let Some(unit) = data.get(9..).and_then(sps::without_reordering)
+        {
+            message.truncate(10);
+            message.extend(unit);
+        }
+        let message = Message::Binary(message.into());
         if let Err(TrySendError::Full(_)) = self.frames.try_send(message) {
             self.stuck.notify_one();
         }
@@ -124,7 +137,7 @@ impl Viewer {
 
     fn open_as(&self, node: &str, name: &str, mode: &str) -> Result<()> {
         let secret = upload::secret()?;
-        let title: String = name.bytes().map(|byte| format!("%{byte:02X}")).collect();
+        let title: String = format!("{}{name}", crate::appwindow::protocol::VIEWER_MARK).bytes().map(|byte| format!("%{byte:02X}")).collect();
         let now = Instant::now();
         {
             let mut tickets = self.tickets.lock().unwrap();

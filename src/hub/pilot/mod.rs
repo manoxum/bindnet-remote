@@ -35,6 +35,8 @@ pub struct Pilot {
     /// O que a captura sabe: com o rato fora, só se lhe diz à volta, para não o largar a meio.
     told: bool,
     held: Held,
+    /// O botão premido veio de casa (arrasto retomado no nó).
+    adopted: bool,
     /// Quando se empurrou, a arrastar, a borda do nó que dá para casa.
     shoved: Option<tokio::time::Instant>,
     away: Option<Away>,
@@ -65,6 +67,7 @@ impl Pilot {
             suspended: false,
             told: false,
             held: Held::default(),
+            adopted: false,
             shoved: None,
             away: None,
             why: String::new(),

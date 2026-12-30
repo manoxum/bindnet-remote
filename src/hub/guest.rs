@@ -1,11 +1,12 @@
 use super::Hub;
 use super::screens::{follow, wanted};
+use crate::appwindow::origin::is_release;
 use crate::link::record_picture;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
     AUDIO, BLOCKED, BUTTON, CARRY, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, DEBUG_ANSWER, ENTER, HELD, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL,
-    SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
+    SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_MOVE, WINDOW_OPEN, WINDOW_RESIZE,
 };
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
@@ -14,6 +15,10 @@ impl Hub {
     pub fn frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
         if kind == ENTER {
             self.note_enter(node);
+        }
+        // Com a pergunta do empréstimo à vista, só quem está sentado aqui lhe responde.
+        if self.asking_consent() && matches!(kind, MOTION | POINTER | BUTTON | SCROLL | KEY | TEXT) && !is_release(kind, &data) {
+            return;
         }
         let taken = self.session_takes(node, kind, &data);
         let Some(peer) = self.peers.get_mut(node).filter(|_| !taken) else { return };
@@ -27,6 +32,7 @@ impl Hub {
                     self.crossed(before, None);
                 }
             }
+            ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.lent && !peer.node.drives_me() => self.lent_gesture(node, kind, &data),
             ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.node.controls_me() => {
                 if matches!(kind, BUTTON | KEY | HELD) {
                     self.room.stuck.heard(node, tokio::time::Instant::now());
@@ -45,6 +51,7 @@ impl Hub {
             DEBUG_ANSWER => self.debug_answered(node, &data),
             WINDOW_OPEN => self.show_window(node, &data),
             WINDOW_RESIZE => self.resize_window(node, &data),
+            WINDOW_MOVE => self.window_move(node, &data),
             // Com a área de transferência desligada para este nó, ele também não a lê.
             CLIPBOARD_REQUEST if peer.node.drives_me() && peer.node.syncs() => self.copy_to(node),
             CLIPBOARD => self.paste(node, data),
@@ -72,6 +79,13 @@ impl Hub {
             VIEW_INFO | VIDEO if peer.recording.is_some() => {}
             // Um pedido sobre a janela é para o agente: nunca segue para a página.
             VIEW_INFO if let Some(state) = super::windows::window_asked(&data) => self.apply_window_state(node, &state),
+            // O ícone de origem: confere-se e junta-se o do Bindnet; nunca segue como veio.
+            VIEW_INFO if let Some(icon) = crate::preview::badge::read(&data) => {
+                if let Some((_, window)) = peer.window.as_ref().filter(|_| peer.frameless) {
+                    let window = window.clone();
+                    self.viewer_icon(node, &window, Some(icon));
+                }
+            }
             VIEW_INFO | VIDEO | AUDIO | CROWD | CURSORS | UNLOCKED => {
                 if let Some((_, window)) = &peer.window {
                     if kind == VIDEO {
@@ -108,6 +122,10 @@ impl Hub {
     }
 
     fn share_with(&mut self, node: &str, data: &[u8]) {
+        // O destino de um espelho que muda é este pedido que o confirma.
+        if self.move_view(node) {
+            return;
+        }
         let (Some(peer), Ok(request)) = (self.peers.get_mut(node), serde_json::from_slice(data)) else { return };
         let mut request: ViewRequest = request;
         // Sair do monitor não precisa de acordo nenhum, mesmo que o pedido seguinte seja recusado.
@@ -120,7 +138,7 @@ impl Hub {
         let Some(peer) = self.peers.get_mut(node) else { return };
         // Ver o ecrã principal exige o controle; o monitor extra vale pela sessão de ecrã
         // externo ou pelo clique daqui.
-        let agreed = peer.node.controls_me() && peer.node.screen;
+        let agreed = peer.node.controls_me() && peer.node.screen || peer.lent;
         if !(agreed || request.extend && (peer.offered || peer.node.shows_mine())) {
             let error = if request.extend {
                 "No computador, abra Ecrãs e escolha «Usar» em Monitor extra.".into()

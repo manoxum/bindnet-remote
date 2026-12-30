@@ -42,7 +42,7 @@ impl Pilot {
         match input {
             Input::Button(code, down) => {
                 self.shoved = self.shoved.filter(|_| !down);
-                self.held.set(code, down);
+                self.press(code, down);
                 peer.drive(BUTTON, frames::code(code, down));
             }
             Input::Scroll(dx, dy) => peer.drive(SCROLL, frames::scroll(dx, dy)),

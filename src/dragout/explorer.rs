@@ -26,7 +26,11 @@ unsafe extern "system" fn look(window: HWND, search: LPARAM) -> i32 {
             if folders {
                 search.before.push(window);
             }
-        } else if folders && !search.before.contains(&window) && IsWindowVisible(window) != 0 && String::from_utf16_lossy(&title[..title_length]).contains(&search.name) {
+        } else if folders
+            && !search.before.contains(&window)
+            && IsWindowVisible(window) != 0
+            && String::from_utf16_lossy(&title[..title_length]).contains(&search.name)
+        {
             search.found = window;
             return 0;
         }

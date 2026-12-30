@@ -8,7 +8,7 @@ class Viewer:
         self.window = Gtk.ApplicationWindow(application=app, title=TITLE)
         self.pipeline = Gst.parse_launch(
             'appsrc name=in is-live=true format=time do-timestamp=true caps=video/x-h264,stream-format=byte-stream,alignment=au '
-            '! h264parse ! vah264dec ! gtk4paintablesink name=out sync=false')
+            '! h264parse ! vah264dec compliance=flexible ! gtk4paintablesink name=out sync=false')
         self.source = self.pipeline.get_by_name('in')
         self.picture = Gtk.Picture(paintable=self.pipeline.get_by_name('out').get_property('paintable'), focusable=True)
         self.note = Gtk.Label(wrap=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=16, visible=False)
@@ -73,10 +73,12 @@ class Viewer:
             info = json.loads(data)
             if info.get('close'):
                 self.window.close()
+            elif info.get('icon'):
+                show_icon(self.window, info['icon'])
             elif info.get('cursor'):
                 self.picture.set_cursor(Gdk.Cursor.new_from_name(info['cursor'], None))
             elif info.get('error'):
-                self.say(info['error'], 0)
+                self.say(info['error'], info.get('gone', 0))
             elif info.get('width') and info.get('height'):
                 self.say('', 0)
                 self.follow(info['width'], info['height'])

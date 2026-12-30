@@ -4,7 +4,7 @@ use tokio::time::Instant;
 
 use crate::appwindow::origin::{Gesture, Route, is_release};
 use crate::hub::Hub;
-use crate::wire::frames::{HELD, POINTER, SCROLL, read_codes};
+use crate::wire::frames::{BUTTON, HELD, KEY, POINTER, SCROLL, read_codes};
 
 impl Hub {
     /// O destino mudou o tamanho da janela dele: muda-se a de cá, se ainda a puder controlar.
@@ -28,6 +28,17 @@ impl Hub {
         }
     }
 
+    /// De quem só tem a janela emprestada: nada chega ao ecrã, e largar passa sempre.
+    pub(in crate::hub) fn lent_gesture(&mut self, node: &str, kind: u8, data: &[u8]) {
+        if !matches!(kind, POINTER | BUTTON | SCROLL | KEY | HELD) || self.refuses_now(kind) || self.window_gesture(node, kind, data) {
+            return;
+        }
+        self.let_up(node, kind, data);
+        if is_release(kind, data) {
+            self.gesture(node, kind, data);
+        }
+    }
+
     /// Diz se o gesto já ficou tratado (feito na janela ou deitado fora).
     pub(in crate::hub) fn window_gesture(&mut self, node: &str, kind: u8, data: &[u8]) -> bool {
         if self.window_share.origin.window_of(node).is_none() {
@@ -46,21 +57,33 @@ impl Hub {
                 // Sem janela a que o prender, um largar segue como qualquer outro.
                 let Some(shared) = &mut self.window_share.shared else { return !is_release(kind, data) };
                 self.room.unplace(node);
-                // Quem está na origem pode ter mexido no rato depois do último apontar, e a roda
-                // vai para o que estiver debaixo do ponteiro: volta-se primeiro ao sítio do visor.
-                if kind == SCROLL
+                let pressed = self.peers.get(node).is_some_and(|peer| peer.held.buttons());
+                // Passar por cima sem premir não mexe o ponteiro de quem está aqui: só o arrasto.
+                let hover = kind == POINTER && !pressed;
+                // O clique e a roda precisam do ponteiro no sítio do visor: empresta-se e devolve-se.
+                if !pressed
+                    && matches!(gesture, Gesture::Button(_, true) | Gesture::Scroll(..))
                     && let Some((x, y)) = self.window_share.origin.pointed()
-                    && let Some(act) = shared.target.take(Gesture::Point(x, y))
                 {
-                    let _ = self.acts.send(act);
+                    shared.target.borrow();
+                    if let Some(act) = shared.target.take(Gesture::Point(x, y)) {
+                        let _ = self.acts.send(act);
+                    }
                 }
-                let act = shared.target.take(gesture);
+                let act = if hover { None } else { shared.target.take(gesture) };
                 if kind != POINTER {
                     // Largar segue sempre, também se a janela já não se souber onde está.
                     if act.is_some() || is_release(kind, data) {
                         self.gesture(node, kind, data);
                     } else {
                         self.let_up(node, kind, data);
+                    }
+                    let still = self.peers.get(node).is_some_and(|peer| peer.held.buttons());
+                    if matches!(kind, BUTTON | SCROLL | HELD)
+                        && !still
+                        && let Some(shared) = &mut self.window_share.shared
+                    {
+                        shared.target.give_back();
                     }
                     return true;
                 }

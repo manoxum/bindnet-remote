@@ -86,7 +86,7 @@ impl Hub {
     /// Uma porta por lado com quem receba ficheiros ou janelas.
     #[cfg(not(target_os = "macos"))]
     fn aim_doors(&self) {
-        let beside = self.drop_sides().into_iter().chain(self.window_sides());
+        let beside = self.drop_sides().into_iter().chain(self.window_sides()).chain(self.mirror_sides());
         crate::appwindow::doors::tell(beside.map(|(side, node)| (side, self.peers[&node].node.name.clone())).collect());
     }
 

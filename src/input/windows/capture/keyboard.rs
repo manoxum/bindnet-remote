@@ -11,9 +11,7 @@ pub(super) unsafe extern "system" fn on_key(code: i32, message: WPARAM, data: LP
     if typed {
         super::hand::touched();
     }
-    if typed
-        && let Some(state) = NOW.lock().unwrap().as_ref().filter(|state| state.active)
-    {
+    if typed && let Some(state) = NOW.lock().unwrap().as_ref().filter(|state| state.active) {
         if let Some(key) = keys::from_scan(event.scanCode as u16, event.flags & LLKHF_EXTENDED != 0) {
             let _ = state.inputs.send(Input::Key(key, event.flags & LLKHF_UP == 0));
         }

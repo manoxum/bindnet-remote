@@ -84,7 +84,7 @@ impl Hub {
     pub(super) fn gesture(&mut self, node: &str, kind: u8, data: &[u8]) {
         let (admitted, now) = (self.admits(node), Instant::now());
         let Some(peer) = self.peers.get_mut(node) else { return };
-        if !peer.node.drives_me() || !admitted {
+        if !(peer.node.drives_me() || peer.lent) || !admitted {
             let why = if peer.node.drives_me() { self.full() } else { "Este computador só o deixa ver.".into() };
             // Passar o rato por cima da imagem não é tentar mexer.
             if matches!(kind, BUTTON | KEY | SCROLL | TEXT) {

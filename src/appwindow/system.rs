@@ -30,6 +30,8 @@ pub enum Moved {
     Started { injected: bool },
     /// Uma janela foi largada com o cursor nestas bordas do ecrã.
     Dropped { window: isize, sides: Vec<Side>, injected: bool },
+    /// Um visor do Bindnet largado numa borda: não se apanha, muda-se o espelho.
+    Mirror { title: String, sides: Vec<Side>, injected: bool },
     /// A janela solta fechou, foi minimizada ou a pessoa puxou-a de volta.
     Lost(isize),
     /// O rato empurra uma borda com um botão premido: pode ser um arrasto de ficheiros.
@@ -140,6 +142,10 @@ mod other {
         }
 
         pub fn release(&mut self) {}
+
+        pub fn borrow(&mut self) {}
+
+        pub fn give_back(&mut self) {}
 
         pub fn resize(&mut self, width: u16, height: u16) {
             #[cfg(test)]

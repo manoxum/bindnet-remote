@@ -56,6 +56,9 @@ pub const BLOCKED: u8 = 72;
 /// Um arrasto de ficheiros atravessou com o botão premido (`1`) ou foi cancelado (`0`), seguido do
 /// número do lote (4 bytes). Só a quem disse `carries`.
 pub const CARRY: u8 = 73;
+/// Quem mostra uma janela solta → origem: «passa-a a outro computador» (JSON `to`: o `boot` dele).
+/// Só a quem disse `window_moves`; a imagem nunca passa por quem pede.
+pub const WINDOW_MOVE: u8 = 76;
 /// Ligar ou desligar a depuração de um celular que anunciou `adb` (JSON `id`, `on`), e a resposta
 /// dele (JSON `id`, `result`).
 pub const DEBUG_SET: u8 = 74;

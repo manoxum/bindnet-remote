@@ -55,6 +55,17 @@ pub enum Event {
     Look(Box<dyn FnOnce(&mut Hub) + Send>),
     /// O arrasto de uma janela daqui, ou o que lhe aconteceu depois de solta.
     Window(crate::appwindow::system::Moved),
+    /// O ícone da aplicação da janela que se mostra, já lido.
+    Iconed {
+        node: String,
+        window: isize,
+        preview: crate::preview::Preview,
+    },
+    /// A pessoa daqui respondeu (ou deixou passar o prazo) ao empréstimo de uma janela.
+    Consented {
+        id: u32,
+        yes: bool,
+    },
     /// Ficheiros copiados aqui, ou um lote deles a chegar de um nó.
     Clip {
         node: String,
@@ -197,6 +208,8 @@ impl Hub {
             Event::Copied { node, text } => self.offer_clipboard(&node, text),
             Event::Clip { node, news } => self.clip_news(&node, news),
             Event::Window(moved) => self.window_moved(moved),
+            Event::Iconed { node, window, preview } => self.iconed(&node, window, preview),
+            Event::Consented { id, yes } => self.consented(id, yes),
             Event::Thrown { node, paths } => self.throw_files(&node, paths),
             Event::StripUnused => self.strip_unused(),
             Event::Caught { node, paths } => self.caught(node, paths),

@@ -98,6 +98,10 @@ impl ViewRequest {
     }
 }
 
+fn is_zero(value: &u8) -> bool {
+    *value == 0
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ViewInfo {
@@ -105,6 +109,9 @@ pub struct ViewInfo {
     pub height: u32,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// Segundos ao fim dos quais o aviso sai sozinho; 0 = fica.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub gone: u8,
     /// A forma da seta de quem mostra, pelo nome que o CSS lhe dá; vem só se a imagem não a traz.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub cursor: String,

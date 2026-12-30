@@ -7,6 +7,8 @@ use crate::screen::viewer::{Event as Viewed, Screen};
 use crate::wire::frames::{BUTTON, KEY, POINTER, VIEW, VIEW_INFO, code};
 use crate::wire::messages::{ViewRequest, encode};
 
+mod icon;
+mod moving;
 mod refusals;
 mod remote;
 mod scroll;

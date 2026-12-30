@@ -1,4 +1,4 @@
-//! Um fio só para a placa gráfica: codifica uma imagem de cada vez, quando a rede tem espaço.
+//! Um fio só para a placa gráfica: uma imagem de cada vez, quando a rede tem espaço.
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::thread;
@@ -15,13 +15,15 @@ use super::encoder::Encoder;
 use super::meter::Meter;
 use super::mft::Shape;
 use super::pointer::Pointer;
+use super::veil::Veil;
 use crate::input::{Extension, Host, Source};
 use crate::screen::size::fit;
 use crate::wire::messages::ViewRequest;
 
-/// De quanto em quanto se vê se o ecrã já mudou.
+// De quanto em quanto se olha; parado, repete-se a imagem (há quem só a mostre com a seguinte).
 const LOOK: Duration = Duration::from_millis(2);
-
+const REPEAT: Duration = Duration::from_millis(100);
+const AGAIN: u8 = 3;
 /// Mostra este computador até o futuro ser largado, a `rate` kbit/s no máximo.
 pub async fn share(host: Arc<Host>, request: ViewRequest, rate: u32, output: Output, pace: Arc<Pace>, _: Option<&Arc<Extension>>) {
     match host.screen().await {
@@ -44,8 +46,7 @@ pub async fn share_source(source: Source, request: ViewRequest, rate: u32, outpu
         let _ = output.send(Media::Problem(problem.to_string()));
         return;
     }
-    // Largar este futuro fecha `room`, e o fio acaba.
-    loop {
+    loop { // Largar este futuro fecha `room`, e o fio acaba.
         pace.room().await;
         if room.send(()).is_err() || done.recv().await.is_none() {
             return std::future::pending().await;
@@ -66,10 +67,11 @@ fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pa
     output.send(Media::Info { width: size.0, height: size.1 })?;
     let by = if encoder.on_card() { "placa gráfica" } else { "processador" };
     eprintln!("ecra: {}x{} captado em {}x{}, {fps} img/s, até {} kbit/s, codificado: {by}", size.0, size.1, from.0, from.1, shape.rate);
-    let mut meter = Meter::new();
+    let (mut meter, mut veil) = (Meter::new(), Veil::new(what));
     let mut pointer = request.pointer.then(|| Pointer::new(output));
     let (start, gap) = (Instant::now(), Duration::from_secs(1) / fps);
     let mut last: Option<Instant> = None;
+    let (mut held, mut again, mut shown) = (None, 0, false);
     while rooms.recv().is_ok() {
         loop {
             thread::sleep(last.map_or(Duration::ZERO, |at| gap.saturating_sub(at.elapsed())));
@@ -77,6 +79,19 @@ fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pa
                 pointer.tell(output);
             }
             let Some((frame, picture)) = capture.newest()? else {
+                if again > 0
+                    && last.is_some_and(|at| at.elapsed() >= REPEAT)
+                    && let Some(ready) = &held
+                {
+                    (again, last) = (again - 1, Some(Instant::now()));
+                    let micros = start.elapsed().as_micros() as u64;
+                    let units = encoder.encode(ready, micros)?;
+                    if !units.is_empty() {
+                        deliver(&encoder, units, micros, output, pace)?;
+                        break;
+                    }
+                }
+                veil.silent();
                 if rooms.try_recv() == Err(TryRecvError::Disconnected) {
                     return Ok(());
                 }
@@ -90,6 +105,9 @@ fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pa
             let captured = frame.SystemRelativeTime()?.Duration;
             let before = Instant::now();
             let ready = converter.convert(&picture)?;
+            if shown {
+                veil.look(&card, &context, &picture);
+            }
             drop(frame);
             let converted = before.elapsed();
             last = Some(Instant::now());
@@ -97,16 +115,15 @@ fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pa
             let before = Instant::now();
             let units = encoder.encode(&ready, micros)?;
             let encoded = before.elapsed();
+            (held, again) = (Some(ready), AGAIN);
             if units.is_empty() {
                 continue;
             }
             meter.picture(captured, converted, encoded, units.iter().map(|(_, data)| data.len()).sum());
-            for (key, mut data) in units {
-                if key && !has_parameters(&data) {
-                    data.splice(0..0, encoder.header());
-                }
-                pace.handed();
-                output.send(Media::Video { key, micros, data: Arc::new(data) }).map_err(|_| anyhow!("já ninguém vê"))?;
+            deliver(&encoder, units, micros, output, pace)?;
+            if !shown {
+                shown = true;
+                eprintln!("ecra: primeira imagem enviada ao fim de {:.2} s", start.elapsed().as_secs_f32());
             }
             break;
         }
@@ -117,7 +134,17 @@ fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pa
     Ok(())
 }
 
-/// Se a imagem já traz o SPS (tipo 7) antes da primeira fatia.
+fn deliver(encoder: &Encoder, units: Vec<(bool, Vec<u8>)>, micros: u64, output: &Output, pace: &Pace) -> Result<()> {
+    for (key, mut data) in units {
+        if key && !has_parameters(&data) {
+            data.splice(0..0, encoder.header());
+        }
+        pace.handed();
+        output.send(Media::Video { key, micros, data: Arc::new(data) }).map_err(|_| anyhow!("já ninguém vê"))?;
+    }
+    Ok(())
+}
+
 fn has_parameters(data: &[u8]) -> bool {
     data.windows(4).take(64).any(|at| at[..3] == [0, 0, 1] && at[3] & 31 == 7)
 }

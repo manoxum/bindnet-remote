@@ -27,6 +27,7 @@ pub(super) static TARGETS: AtomicU8 = AtomicU8::new(0);
 pub fn start() -> UnboundedReceiver<Moved> {
     let (events, waiting) = unbounded_channel();
     if EVENTS.set(events).is_ok() {
+        crate::screen::win::veil::recover();
         std::thread::spawn(hook);
     }
     waiting
