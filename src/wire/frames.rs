@@ -63,6 +63,8 @@ pub const WINDOW_MOVE: u8 = 76;
 /// dele (JSON `id`, `result`).
 pub const DEBUG_SET: u8 = 74;
 pub const DEBUG_ANSWER: u8 = 75;
+/// «Vou fechar para atualizar»: quem o recebe diz isso em vez de «não está ligado». Só a quem disse `away`.
+pub const AWAY: u8 = 77;
 
 /// Quem está cá, em JSON, e onde está o cursor de cada um (ver crowd.rs). Só para quem os anuncia.
 pub const CROWD: u8 = 120;

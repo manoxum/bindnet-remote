@@ -67,6 +67,9 @@ pub struct Abilities {
     /// Enquanto tem teclas ou botões premidos num nó, confirma-os (HELD): sem confirmação, o nó larga-os.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub confirms_held: bool,
+    /// Entende o aviso de que o outro vai fechar para atualizar (AWAY).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub away: bool,
 }
 
 impl Abilities {
@@ -92,6 +95,7 @@ impl Abilities {
         window_state: cfg!(any(windows, test)),
         hears_blocked: true,
         confirms_held: true,
+        away: true,
     };
 
     /// Lidas de um HELLO.

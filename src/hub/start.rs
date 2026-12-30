@@ -62,6 +62,8 @@ impl Hub {
             events,
             name: first.name.clone(),
             dir: first.dir.clone(),
+            started: std::time::SystemTime::now(),
+            announced: None,
             peers: BTreeMap::new(),
             lanes: BTreeMap::new(),
             deck: Default::default(),

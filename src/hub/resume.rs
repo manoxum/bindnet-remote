@@ -1,15 +1,38 @@
 //! Uma quebra não mata logo a janela aberta aqui: ela espera cinco minutos e, voltando o nó, pede a
 //! imagem outra vez. Depois de este programa reiniciar, reabrir segue as regras de `restore`.
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use tokio::time::Instant;
 
 use super::restore::SOON;
-use super::{Hub, events::Event};
-use crate::wire::frames::VIEW_INFO;
+use super::{Hub, Peer, events::Event};
+use crate::wire::frames::{AWAY, VIEW_INFO};
 use crate::wire::messages::{ViewInfo, encode};
 
 pub(super) const GRACE: Duration = Duration::from_secs(SOON);
+/// Durante quanto tempo um aviso de atualização explica a falta do outro.
+const UPDATING: Duration = Duration::from_secs(600);
+
+/// Onde o instalador diz que vai atualizar, antes de fechar os programas (ver `installer/announce`).
+fn marker() -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(std::env::var_os("ProgramData").unwrap_or_default()).join("Bindnet").join("updating")
+    } else if cfg!(target_os = "macos") {
+        "/var/run/bindnet-updating".into()
+    } else {
+        "/run/bindnet-updating".into()
+    }
+}
+
+/// Porque é que não se chega ao outro, dito a quem tenta abrir o ecrã dele.
+pub(super) fn absent(peer: &Peer) -> &'static str {
+    if peer.away.is_some_and(|at| at.elapsed() < UPDATING) {
+        "O outro computador está a atualizar o Bindnet. Feche esta janela e volte a tentar dentro de instantes."
+    } else {
+        "Sem ligação ao outro computador: pode estar desligado, sem rede ou a atualizar o Bindnet. Feche esta janela e volte a tentar."
+    }
+}
 
 impl Hub {
     /// Caiu o último canal. Perder o acordo não passa por aqui: chama `lose` e não espera nada.
@@ -20,7 +43,14 @@ impl Hub {
         let kept = peer.window.take_if(|_| waits);
         self.lose(node);
         let (Some(window), Some(peer)) = (kept, self.peers.get_mut(node)) else { return };
-        tell(&window.1, "A ligação caiu; a voltar a ligar…");
+        tell(
+            &window.1,
+            if peer.away.is_some() {
+                "O outro computador está a atualizar o Bindnet; a janela volta sozinha."
+            } else {
+                "A ligação caiu; a voltar a ligar…"
+            },
+        );
         peer.window = Some(window);
         // Um segundo canal a cair não alarga o prazo.
         if since.is_some() {
@@ -61,6 +91,20 @@ impl Hub {
             peer.links.watch(true);
             eprintln!("ligação de volta; a janela pede a imagem outra vez");
             self.view_again(node);
+        }
+    }
+
+    /// Um instalador aqui anunciou-se depois de este agente arrancar: avisa os outros, uma vez.
+    pub(super) fn announce_update(&mut self) {
+        let written = std::fs::metadata(marker()).and_then(|file| file.modified()).ok();
+        if !written.is_some_and(|at| at > self.started && Some(at) != self.announced) {
+            return;
+        }
+        self.announced = written;
+        for peer in self.peers.values() {
+            if peer.greeting.as_ref().is_some_and(|greeting| greeting.can.away) {
+                peer.links.send(AWAY, vec![]);
+            }
         }
     }
 

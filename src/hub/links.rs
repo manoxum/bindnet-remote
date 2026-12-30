@@ -24,6 +24,8 @@ impl Hub {
         let link = Link::new(new.medium, new.path, new.remote, new.dialed);
         link.spoke_old(!new.reader.renews());
         let true = peer.links.add(link.clone()) else { return };
+        // Voltou: o aviso de atualização já não explica nada.
+        peer.away = None;
         link.through_hotspot(link.medium.kind == "network" && interfaces::hotspot(&link.path, &link.remote));
         let greeting = greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready, self.session.locks.code(&peer.node.id));
         link.send(HELLO, encode(&greeting));

@@ -59,6 +59,9 @@ pub struct Hub {
     pub events: UnboundedSender<Event>,
     name: String,
     dir: PathBuf,
+    /// Um anúncio de atualização só conta se for posterior a isto, e cada um só uma vez.
+    started: std::time::SystemTime,
+    announced: Option<std::time::SystemTime>,
     peers: BTreeMap<String, Peer>,
     lanes: BTreeMap<String, Lane>,
     deck: cards::Deck,
@@ -231,6 +234,7 @@ impl Hub {
         self.tend();
         self.session_tick();
         self.beat();
+        self.announce_update();
         self.note_stuck();
         self.carry_tick();
         self.check_window();
