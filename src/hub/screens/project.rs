@@ -38,6 +38,14 @@ impl Hub {
         self.tell(true);
     }
 
+    /// «Parar» pedido do painel (sem saber de que monitor): devolve todos os que esse nó usa.
+    pub(in crate::hub) fn unproject_node(&mut self, node: &str) {
+        let gone: Vec<String> = self.projected.iter().filter(|(_, owner)| owner.as_str() == node).map(|(monitor, _)| monitor.clone()).collect();
+        for monitor in gone {
+            self.unproject_monitor(&monitor);
+        }
+    }
+
     /// Perdida a ligação ou o acordo, o monitor não pode ficar à espera de um nó que já não há.
     pub(in crate::hub) fn unproject_lost(&mut self, node: &str) {
         let gone: Vec<String> = self.projected.iter().filter(|(_, owner)| owner.as_str() == node).map(|(monitor, _)| monitor.clone()).collect();

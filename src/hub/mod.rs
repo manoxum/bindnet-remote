@@ -144,6 +144,7 @@ impl Hub {
         self.deck.keep(&mut config.tunnels, &self.events);
         self.keep_lanes(config.tunnels);
         let (mut to_show, mut to_project, mut to_quiet) = (vec![], vec![], vec![]);
+        let mut to_pin: Vec<(String, String)> = vec![];
         let (mut to_move, mut to_unseat, mut to_restore, mut to_debug) = (vec![], vec![], vec![], vec![]);
         for node in config.nodes {
             // Sessão de ecrã externo acabada no painel: o monitor não volta.
@@ -161,6 +162,9 @@ impl Hub {
                     }
                     if node.project > peer.node.project {
                         to_project.push(node.id.clone());
+                    }
+                    if node.screen_project > peer.node.screen_project {
+                        to_pin.push((node.id.clone(), node.screen_project_monitor.clone()));
                     }
                     if peer.node.drives_me() && !node.drives_me() {
                         to_quiet.push(node.id.clone());
@@ -198,6 +202,13 @@ impl Hub {
         }
         for id in to_project {
             self.offer_monitor(&id);
+        }
+        for (id, monitor) in to_pin {
+            if monitor.is_empty() {
+                self.unproject_node(&id);
+            } else {
+                self.project_monitor(&id, &monitor);
+            }
         }
         if let Some(node) = self.pending_monitor.take() {
             self.offer_monitor(&node);

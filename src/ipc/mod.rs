@@ -146,6 +146,11 @@ pub struct Node {
     pub display: String,
     /// Cresce a cada «Projetar».
     pub project: i64,
+    /// Cresce a cada «Projetar neste monitor» no painel (BindScreen); nunca se confunde
+    /// com `project` acima (esse e' «Estender»: este computador como monitor do outro).
+    pub screen_project: i64,
+    /// Monitor escolhido para `screen_project`; vazio = devolver o monitor a este computador.
+    pub screen_project_monitor: String,
     /// Carimbo novo: o outro computador conferiu o PIN e pode repor-se.
     pub restore_approved: u64,
     /// «Repor a sessão» ligado no acordo deste nó.
