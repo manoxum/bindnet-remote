@@ -46,6 +46,8 @@ impl Grabber {
             if matches!(target, Target::Node { side, .. } if crate::appwindow::linux::keeps(side)) {
                 continue;
             }
+            // A arrastar um ficheiro, só a porta leva o rato; o resto da borda é do sistema.
+            let line = barriers::gated(target, line);
             // Entre dois ecrãs o sistema recusa; as outras ficam.
             if let Ok(id) = self.session.call::<_, _, u32>("AddBarrier", &(serial, line)).await {
                 self.armed.push((id, target));

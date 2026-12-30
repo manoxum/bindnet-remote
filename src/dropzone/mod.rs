@@ -20,6 +20,8 @@ mod screen;
 mod windows;
 
 #[cfg(all(windows, not(test)))]
+pub(crate) use ghost::card::light;
+#[cfg(all(windows, not(test)))]
 pub use ghost::{can_take, ghost, hooked, land, preview, skeleton::placed, unghost};
 #[cfg(all(target_os = "linux", not(test)))]
 pub use linux::{can_take, ghost, land, preview, unghost};

@@ -43,6 +43,7 @@ pub fn can_take() -> bool {
 pub fn ghost(label: String, local: bool, size: Option<(u16, u16)>) -> impl Future<Output = Option<Spot>> + Send + 'static {
     let mine = NOW.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
     let (done, spot) = oneshot::channel();
+    crate::appwindow::windows::portal::arrive();
     std::thread::spawn(move || {
         let _ = done.send(run(&label, local, size, mine));
     });

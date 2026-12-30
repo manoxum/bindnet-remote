@@ -55,7 +55,11 @@ pub fn targets(sides: impl IntoIterator<Item = Side>) {
 
 /// A arrastar uma janela, a borda deste lado não leva o rato: a janela é que vai, ao largar.
 /// Chamado pelo gancho do rato: sem arrasto custa uma leitura.
-pub fn keeps(side: Side) -> bool {
+pub fn keeps(side: Side, x: f64, y: f64) -> bool {
+    // Com um arrasto, só a porta passa; o resto da borda é do Windows.
+    if !super::portal::lets(side, x, y) {
+        return true;
+    }
     let moving = MOVING.load(Ordering::Relaxed);
     if moving == 0 {
         // Sem janela a mover-se, um botão premido pode ser um arrasto de ficheiros.
@@ -89,7 +93,7 @@ pub fn shoved(x: i32, y: i32) {
     unsafe { GetCursorPos(&mut at) };
     let Some(screen) = super::window::screen_at((at.x.into(), at.y.into())) else { return };
     for side in screen.beyond(x.into(), y.into()) {
-        keeps(side);
+        keeps(side, at.x.into(), at.y.into());
     }
 }
 

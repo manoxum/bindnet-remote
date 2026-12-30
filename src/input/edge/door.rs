@@ -1,0 +1,50 @@
+//! A porta de transferência: um meio círculo ao meio da borda do lado do vizinho. Com um arrasto
+//! (janela ou ficheiro), só o que entra nela passa; fora, a borda é a do sistema.
+use super::Area;
+use crate::wire::frames::Side;
+
+/// Comprimento ao longo da borda; para dentro é metade.
+pub const LONG: f64 = 240.0;
+
+/// O ponto está dentro da porta desse lado do ecrã (o extremo do ecrã conta).
+pub fn within(screen: Area, side: Side, x: f64, y: f64) -> bool {
+    let (depth, along) = match side {
+        Side::Left => (x - screen.x, y - screen.y - screen.height / 2.0),
+        Side::Right => (screen.x + screen.width - x, y - screen.y - screen.height / 2.0),
+        Side::Top => (y - screen.y, x - screen.x - screen.width / 2.0),
+        Side::Bottom => (screen.y + screen.height - y, x - screen.x - screen.width / 2.0),
+    };
+    depth <= LONG / 2.0 && along.abs() <= LONG / 2.0
+}
+
+/// Uma barreira de borda (x1, y1, x2, y2) encurtada ao vão da porta.
+#[cfg(any(target_os = "linux", test))]
+pub fn clip((x1, y1, x2, y2): (i32, i32, i32, i32), side: Side) -> (i32, i32, i32, i32) {
+    let cut = |from: i32, to: i32| {
+        let (middle, half) = ((from + to + 1) / 2, LONG as i32 / 2);
+        ((middle - half).max(from), (middle + half - 1).min(to))
+    };
+    if side.vertical() {
+        let (y1, y2) = cut(y1, y2);
+        (x1, y1, x2, y2)
+    } else {
+        let (x1, x2) = cut(x1, x2);
+        (x1, y1, x2, y2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_middle_of_the_border_is_the_door() {
+        let screen = Area { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 };
+        assert!(within(screen, Side::Right, 1919.0, 540.0) && within(screen, Side::Right, 1805.0, 425.0));
+        assert!(!within(screen, Side::Right, 1919.0, 80.0), "o canto é do sistema");
+        assert!(!within(screen, Side::Right, 1700.0, 540.0), "longe da borda");
+        assert!(within(screen, Side::Top, 960.0, 0.0) && !within(screen, Side::Top, 100.0, 0.0));
+        assert_eq!(clip((1920, 0, 1920, 1079), Side::Right), (1920, 420, 1920, 659));
+        assert_eq!(clip((0, 0, 99, 0), Side::Top), (0, 0, 99, 0), "um ecrã mais curto do que a porta");
+    }
+}

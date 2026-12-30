@@ -13,6 +13,7 @@ fn send(input: INPUT) {
 
 /// Um Escape: o programa que começou o arrasto cancela-o, ainda com o botão premido.
 pub fn cancel_drag() {
+    crate::appwindow::windows::portal::swallow();
     for flags in [0, KEYEVENTF_KEYUP] {
         let ki = KEYBDINPUT { wVk: VK_ESCAPE, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 };
         send(INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } });

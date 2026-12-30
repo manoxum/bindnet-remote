@@ -80,7 +80,18 @@ impl Hub {
     pub(super) fn aim_drops(&mut self) {
         self.recheck_carry();
         dropzone::aim(self.drop_sides().into_iter().map(|(side, _)| side));
+        self.aim_doors();
     }
+
+    /// Uma porta por lado com quem receba ficheiros ou janelas.
+    #[cfg(not(target_os = "macos"))]
+    fn aim_doors(&self) {
+        let beside = self.drop_sides().into_iter().chain(self.window_sides());
+        crate::appwindow::doors::tell(beside.map(|(side, node)| (side, self.peers[&node].node.name.clone())).collect());
+    }
+
+    #[cfg(target_os = "macos")]
+    fn aim_doors(&self) {}
 
     /// O rato saiu por uma borda: se lá há quem receba, pergunta-se se levava um botão premido.
     pub(super) fn probe_edge(&self, side: Side) {

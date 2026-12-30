@@ -101,6 +101,7 @@ unsafe extern "system" fn on_mouse(code: i32, message: WPARAM, data: LPARAM) -> 
 
 /// Um rato movido por outro programa não passa a borda; diz-se, porque parece avaria.
 fn injected(message: u32, event: &MSLLHOOKSTRUCT) {
+    appwindow::portal::hook(message, event.pt);
     let now = NOW.lock().unwrap();
     let Some(state) = now.as_ref().filter(|state| !state.active && message == WM_MOUSEMOVE) else { return };
     if edge::pushed(&state.edges, event.pt).is_some() {
@@ -114,6 +115,7 @@ fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
     let high = (event.mouseData >> 16) as i16;
     if !state.active {
         appwindow::pressed(message);
+        appwindow::portal::hook(message, event.pt);
         crate::dropzone::hooked(message);
         if message != WM_MOUSEMOVE {
             return false;
@@ -124,8 +126,8 @@ fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
             edge::note(&state.inputs, "borda empurrada, mas suspensa: o outro está a mexer aqui ou deixou uma tecla premida");
             return false;
         }
-        if appwindow::keeps(side) {
-            edge::note(&state.inputs, "borda empurrada a arrastar uma janela: o rato fica cá");
+        if appwindow::keeps(side, x, y) {
+            edge::note(&state.inputs, "borda empurrada a arrastar: o rato fica cá");
             return false;
         }
         state.active = true;

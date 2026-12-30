@@ -26,7 +26,7 @@ mod view;
 // Nos ensaios a faixa é a fingir e ninguém pergunta pela pasta.
 #[cfg_attr(test, allow(unused_imports))]
 pub use folder::folder;
-pub use pointer::pointer;
+pub use pointer::{pointer, remote_button};
 pub use target::{Mark, Target};
 
 struct Shared {
@@ -95,17 +95,13 @@ pub fn keeps(side: Side) -> bool {
     strip::holds(side) || *state.dragging.borrow() && state.targets.contains(&side)
 }
 
-pub fn dragging() -> watch::Receiver<bool> {
-    state().dragging.subscribe()
+/// Volta a pôr as barreiras (um arrasto de ficheiros começou ou acabou).
+pub(super) fn rearm() {
+    state().dragging.send_modify(|_| {});
 }
 
-/// Um botão injetado a pedido de outro nó: um arrasto assim não solta janelas.
-pub fn remote_button(code: u16, down: bool) {
-    let remote = &mut state().remote;
-    remote.retain(|held| *held != code);
-    if down {
-        remote.push(code);
-    }
+pub fn dragging() -> watch::Receiver<bool> {
+    state().dragging.subscribe()
 }
 
 pub struct Picture {
@@ -133,7 +129,7 @@ fn release(window: u64) {
     }
 }
 
-fn tell_shell(order: &str) {
+pub(super) fn tell_shell(order: &str) {
     if let Some(shell) = &state().shell {
         let _ = shell.send(order.into());
     }

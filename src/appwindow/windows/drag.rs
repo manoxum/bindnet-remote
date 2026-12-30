@@ -47,6 +47,7 @@ pub(super) unsafe extern "system" fn on_move(_: HWINEVENTHOOK, event: u32, hwnd:
                 INJECTED.store(injected, Ordering::Relaxed);
                 lift::fresh();
                 MOVING.store(handle, Ordering::Relaxed);
+                super::portal::window();
                 tell(Moved::Started { injected });
             }
         }
@@ -70,9 +71,13 @@ fn dropped(hwnd: HWND) {
     if reached.is_empty() {
         return note(&format!("janela largada longe das bordas do ecrã ({})", whereabouts(at, screen)));
     }
-    let sides: Vec<Side> = reached.iter().copied().filter(|side| TARGETS.load(Ordering::Relaxed) & bit(*side) != 0).collect();
+    let sides: Vec<Side> = reached
+        .iter()
+        .copied()
+        .filter(|side| TARGETS.load(Ordering::Relaxed) & bit(*side) != 0 && crate::input::edge::door::within(screen, *side, at.0, at.1))
+        .collect();
     if sides.is_empty() {
-        note(&format!("largada numa borda sem nó que possa mostrar a janela (largada em {reached:?}; {})", whereabouts(at, screen)));
+        note(&format!("largada fora da porta, ou numa borda sem nó que possa mostrar a janela (largada em {reached:?}; {})", whereabouts(at, screen)));
     } else if window::out_of_reach(hwnd) {
         note("janela de administrador: não passa");
         window::warn_elevated();

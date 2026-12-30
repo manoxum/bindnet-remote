@@ -50,6 +50,7 @@ async fn talk(link: UnixStream) {
     let (read, mut write) = link.into_split();
     let (send, mut orders) = unbounded_channel::<String>();
     super::pointer::greet(&send);
+    crate::appwindow::doors::greet(&send);
     state().shell = Some(send);
     let writing = tokio::spawn(async move {
         while let Some(order) = orders.recv().await {
@@ -68,6 +69,7 @@ async fn talk(link: UnixStream) {
         }
     }
     writing.abort();
+    crate::appwindow::doors::gone();
     // Extensão desligada (também com o ecrã bloqueado): a janela volta a ser só daqui.
     let shared = state().shared.as_ref().map(|shared| shared.view.id);
     if let Some(window) = shared {

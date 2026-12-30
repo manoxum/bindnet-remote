@@ -4,6 +4,7 @@ mod drag;
 mod inject;
 mod lift;
 mod mark;
+pub mod portal;
 mod side;
 mod watch;
 mod window;

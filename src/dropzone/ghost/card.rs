@@ -50,7 +50,7 @@ unsafe extern "system" fn proc(window: HWND, message: u32, first: WPARAM, second
     }
 }
 
-fn light() -> bool {
+pub(crate) fn light() -> bool {
     let (mut value, mut size) = (1u32, 4u32);
     let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
     // SAFETY: o que se escreve é nosso, com o tamanho dito.

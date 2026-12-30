@@ -36,7 +36,7 @@ pub(super) fn heard(line: &str) -> bool {
     let sides = SIDES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     let screen = Area { x: left, y: top, width, height };
     let moving = state().moving.filter(|(moved, _)| *moved == id);
-    let side = touching((x, y), screen).find(|side| sides.contains(side));
+    let side = touching((x, y), screen).find(|side| sides.contains(side) && crate::appwindow::doors::shown(screen, *side, (x, y)));
     let (Some((_, injected)), Some(side)) = (moving, side) else { return true };
     if !window_capture_allowed() {
         note("sem a autorização direta do GNOME não se capta a janela");

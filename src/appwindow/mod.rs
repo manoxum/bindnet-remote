@@ -9,6 +9,8 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 pub mod detect;
+#[cfg(not(target_os = "macos"))]
+pub mod doors;
 pub mod drag;
 pub mod keys;
 #[cfg(target_os = "linux")]

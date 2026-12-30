@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::tell_shell;
+use super::{state, tell_shell};
 
 static WORN: AtomicBool = AtomicBool::new(false);
 
@@ -23,4 +23,13 @@ pub(super) fn greet(shell: &UnboundedSender<String>) {
 
 fn order(worn: bool) -> &'static str {
     if worn { r#"{"c":"pointer","worn":true}"# } else { r#"{"c":"pointer","worn":false}"# }
+}
+
+/// Um botão injetado a pedido de outro nó: um arrasto assim não solta janelas.
+pub fn remote_button(code: u16, down: bool) {
+    let remote = &mut state().remote;
+    remote.retain(|held| *held != code);
+    if down {
+        remote.push(code);
+    }
 }

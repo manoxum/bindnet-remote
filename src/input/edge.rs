@@ -2,6 +2,7 @@
 use crate::wire::frames::Side;
 
 pub mod borders;
+pub mod door;
 
 /// Retângulo que envolve os ecrãs de um computador.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -40,6 +40,14 @@ fn line((x, y, w, h): Rect, side: Side) -> Line {
     }
 }
 
+/// A arrastar um ficheiro, a barreira de um nó fica do tamanho da porta.
+pub fn gated(target: Target, line: Line) -> Line {
+    match target {
+        Target::Node { side, .. } if crate::appwindow::doors::file_drag() => crate::input::edge::door::clip(line, side),
+        _ => line,
+    }
+}
+
 /// Os saltos primeiro; numa borda com salto vale o salto.
 pub fn barriers(zones: &[Rect], edges: &Borders, jumps: &[Jump]) -> Vec<(Target, Line)> {
     let mut found: Vec<_> = jumps.iter().enumerate().map(|(n, jump)| (Target::Jump(n), line(jump.from, jump.side))).collect();

@@ -63,7 +63,7 @@ impl Hub {
     }
 
     /// Que nó está para lá de cada borda: primeiro quem entrou por ela, depois a grelha.
-    fn window_sides(&self) -> Vec<(Side, String)> {
+    pub(in crate::hub) fn window_sides(&self) -> Vec<(Side, String)> {
         let entered = self.peers.values().filter_map(|peer| Some((peer.entered_by?, peer.node.id.clone())));
         let mut sides: Vec<(Side, String)> = entered.chain(self.pilot.neighbours(&self.peers)).collect();
         sides.retain(|(_, node)| self.may_receive(node));

@@ -27,6 +27,13 @@ impl Reach {
         Reach { door, visit: Visit::enter(door, width, height, at, 0.0), width, height, asked: None }
     }
 
+    #[cfg(any(target_os = "linux", test))]
+    fn in_door(&self) -> bool {
+        let screen = crate::input::edge::Area { x: 0.0, y: 0.0, width: self.width, height: self.height };
+        let (x, y) = self.visit.position();
+        crate::input::edge::door::within(screen, self.door, x, y)
+    }
+
     /// `true`: com o botão premido, acabou de empurrar para lá da borda de entrada.
     pub fn motion(&mut self, dx: f64, dy: f64, holding: bool) -> bool {
         let out = self.visit.step(dx, dy).is_some_and(|(side, _)| side == self.door);
@@ -72,6 +79,11 @@ impl Hub {
         let holding = self.peers.get(node).is_some_and(|peer| peer.node.drives_me() && peer.held.contains(&[keys::LEFT_BUTTON, keys::LEFT_BUTTON + 1]));
         if reach.motion(f64::from(dx), f64::from(dy), holding) {
             let side = reach.door;
+            #[cfg(target_os = "linux")]
+            if crate::appwindow::doors::file_drag() && !reach.in_door() {
+                reach.asked = None;
+                return;
+            }
             self.probe_edge(side);
         }
     }
