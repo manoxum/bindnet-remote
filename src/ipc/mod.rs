@@ -142,6 +142,8 @@ pub struct Node {
     pub project: i64,
     /// Carimbo novo: o outro computador conferiu o PIN e pode repor-se.
     pub restore_approved: u64,
+    /// Último pedido do painel para ligar ou desligar a depuração do celular.
+    pub debug_ask: Option<crate::hub::DebugAsk>,
     /// Quando tem de voltar a mostrar o PIN ou a senha daqui; ausente = nunca.
     pub session: Option<SessionRule>,
     /// Lado deste ecrã onde o monitor extra deve ficar.

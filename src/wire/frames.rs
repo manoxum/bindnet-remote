@@ -56,6 +56,10 @@ pub const BLOCKED: u8 = 72;
 /// Um arrasto de ficheiros atravessou com o botão premido (`1`) ou foi cancelado (`0`), seguido do
 /// número do lote (4 bytes). Só a quem disse `carries`.
 pub const CARRY: u8 = 73;
+/// Ligar ou desligar a depuração de um celular que anunciou `adb` (JSON `id`, `on`), e a resposta
+/// dele (JSON `id`, `result`).
+pub const DEBUG_SET: u8 = 74;
+pub const DEBUG_ANSWER: u8 = 75;
 
 /// Quem está cá, em JSON, e onde está o cursor de cada um (ver crowd.rs). Só para quem os anuncia.
 pub const CROWD: u8 = 120;

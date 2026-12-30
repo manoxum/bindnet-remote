@@ -121,6 +121,9 @@ pub struct NodeStatus {
     /// Como está a internet direta; nada enquanto não se tentou.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub p2p: Option<DirectStatus>,
+    /// A depuração do celular, se ele a deixa pedir.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub debug: Option<crate::hub::DebugStatus>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]

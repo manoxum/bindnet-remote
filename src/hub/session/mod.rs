@@ -50,7 +50,7 @@ fn uses_mine(kind: u8) -> bool {
 }
 
 /// Um endereço da casa; na dúvida, não.
-fn local(remote: &str) -> bool {
+pub(super) fn local(remote: &str) -> bool {
     let address = remote.parse::<SocketAddr>().map(|socket| socket.ip()).or_else(|_| remote.parse::<IpAddr>());
     match address.map(|ip| ip.to_canonical()) {
         Ok(IpAddr::V4(ip)) => ip.is_private() || ip.is_link_local(),

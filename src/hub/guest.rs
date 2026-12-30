@@ -4,8 +4,8 @@ use crate::link::record_picture;
 use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
-    AUDIO, BLOCKED, BUTTON, CARRY, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL, SENT_HOME,
-    SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
+    AUDIO, BLOCKED, BUTTON, CARRY, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, DEBUG_ANSWER, ENTER, HELD, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL,
+    SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_OPEN, WINDOW_RESIZE,
 };
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
@@ -38,6 +38,7 @@ impl Hub {
             }
             BLOCKED => self.node_blocked(node, &data),
             CARRY => self.carry_frame(node, &data),
+            DEBUG_ANSWER => self.debug_answered(node, &data),
             WINDOW_OPEN => self.show_window(node, &data),
             WINDOW_RESIZE => self.resize_window(node, &data),
             // Com a área de transferência desligada para este nó, ele também não a lê.

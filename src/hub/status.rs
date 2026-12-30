@@ -154,6 +154,7 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
         speaking,
         hearing: peer.usage.hearing(),
         p2p: direct,
+        debug: super::debug::status(peer),
         viewing: peer.is_watching_me(),
         acting: room.acting(&peer.node.id),
         color: room.color(&peer.node.id),

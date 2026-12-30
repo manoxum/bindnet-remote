@@ -101,6 +101,8 @@ pub struct Peer {
     pub player: Player,
     pub usage: Usage,
     pub clip: clipboard::State,
+    /// O último pedido de depuração a este celular.
+    pub debug: Option<super::debug::Asked>,
     /// A borda daqui por onde ele entrou, enquanto cá está: do outro lado dela está ele.
     pub entered_by: Option<Side>,
     /// O visor aberto (ou a abrir) para ele é uma janela solta: sem barra.
@@ -155,6 +157,7 @@ impl Peer {
             player: Player::default(),
             usage: Usage::default(),
             clip,
+            debug: None,
             entered_by: None,
             frameless: false,
             stopped: false,

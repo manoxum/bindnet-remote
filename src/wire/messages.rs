@@ -54,6 +54,9 @@ pub struct Greeting {
     /// Bindnet antigo não o diz.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub takes_files: Option<bool>,
+    /// Um celular cuja depuração se pode pedir daqui: «on» ou «off».
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub adb: String,
     #[serde(flatten)]
     pub can: Abilities,
 }

@@ -31,6 +31,7 @@ mod chain;
 mod clipboard;
 mod control;
 mod crowd;
+mod debug;
 mod delay;
 mod direct;
 mod drop;

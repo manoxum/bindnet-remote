@@ -4,6 +4,8 @@ mod blocked;
 mod cards;
 mod clipboard;
 mod crowd;
+mod debug;
+pub use debug::{DebugAsk, DebugStatus};
 mod diagnosis;
 mod edgedrop;
 mod events;
@@ -138,7 +140,7 @@ impl Hub {
         self.deck.keep(&mut config.tunnels, &self.events);
         self.keep_lanes(config.tunnels);
         let (mut to_show, mut to_project, mut to_quiet) = (vec![], vec![], vec![]);
-        let (mut to_move, mut to_unseat, mut to_restore) = (vec![], vec![], vec![]);
+        let (mut to_move, mut to_unseat, mut to_restore, mut to_debug) = (vec![], vec![], vec![], vec![]);
         for node in config.nodes {
             // Sessão de ecrã externo acabada no painel: o monitor não volta.
             if self.peers.get(&node.id).is_some_and(|peer| peer.node.shows_mine() && !node.shows_mine()) {
@@ -162,6 +164,9 @@ impl Hub {
                     if screens::moved(&peer.node, &node) {
                         to_move.push(node.id.clone());
                     }
+                    if debug::fresh(&peer.node, &node) {
+                        to_debug.push(node.id.clone());
+                    }
                     peer.update(node);
                 }
                 None => {
@@ -172,6 +177,7 @@ impl Hub {
             }
         }
         self.shut(&shut);
+        to_debug.iter().for_each(|id| self.ask_debug(id));
         for id in to_quiet {
             self.let_go(&id);
         }
