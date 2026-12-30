@@ -32,6 +32,7 @@ impl Hub {
         }
         self.carry.land.ghost = Some(Ghost { node: node.into(), batch, local, since: Instant::now(), window: true });
         self.await_spot(node, batch, dropzone::ghost(label, local, Some(size)));
+        self.show_preview();
     }
 
     pub(super) fn await_spot(&mut self, node: &str, batch: u32, spot: impl Future<Output = Option<Spot>> + Send + 'static) {

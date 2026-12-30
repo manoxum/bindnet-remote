@@ -20,6 +20,7 @@ thread_local! {
     pub static GHOSTS: std::cell::RefCell<Vec<(String, bool)>> = Default::default();
     pub static LANDS: std::cell::RefCell<Option<tokio::sync::oneshot::Sender<Option<Spot>>>> = Default::default();
     pub static SPOT: std::cell::RefCell<Spot> = Default::default();
+    pub static PREVIEWS: std::cell::Cell<u32> = Default::default();
     /// As bordas por onde se perguntou pelo botão.
     pub static ASKED: std::cell::RefCell<Vec<Side>> = Default::default();
 }
@@ -44,6 +45,11 @@ pub fn ghost(label: String, local: bool, _size: Option<(u16, u16)>) -> impl Futu
         let _ = (label, local, done);
     }
     async move { spot.await.ok().flatten() }
+}
+
+pub fn preview(_picture: crate::preview::Preview) {
+    #[cfg(test)]
+    PREVIEWS.set(PREVIEWS.get() + 1);
 }
 
 pub fn land() {

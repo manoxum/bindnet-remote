@@ -1,5 +1,5 @@
 //! O ícone do tipo do que se arrasta, o mesmo que o Explorador mostraria: pede-se ao sistema só
-//! pela extensão, sem o ficheiro, por isso nada do conteúdo sai do outro lado antes de se largar.
+//! pela extensão, sem o ficheiro. A miniatura, se houver, chega à parte (`crate::preview`).
 use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
 use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows_sys::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW};

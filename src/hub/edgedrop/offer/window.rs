@@ -7,9 +7,10 @@ use super::Offer;
 use crate::dropzone;
 use crate::hub::Hub;
 use crate::hub::edgedrop::frame::{GHOST, message, window_message};
+use crate::preview::Source;
 use crate::wire::frames::CARRY;
 
-pub(super) enum Load {
+pub(in crate::hub::edgedrop) enum Load {
     Files(Vec<PathBuf>),
     /// A janela e o tamanho dela em milésimos do ecrã.
     Window(isize, (u16, u16)),
@@ -48,7 +49,9 @@ impl Hub {
         // Mesmo levada pelo rato do outro: a empurrar a borda já não se abre uma faixa de ficheiros.
         dropzone::carrying(true);
         let load = Load::Window(window, size);
-        self.carry.offer = Some(Offer { node, batch, load, label: title, shown: theirs, carried: !theirs, released: false, since: Instant::now() });
+        self.make_preview(&node, batch, Some(Source::Window(window)));
+        self.carry.offer =
+            Some(Offer { node, batch, load, label: title, shown: theirs, carried: !theirs, released: false, since: Instant::now(), preview: None });
         true
     }
 }

@@ -12,6 +12,11 @@ pub const HOME: u16 = 102;
 pub const ESCAPE: u16 = 1;
 pub const LEFT_BUTTON: u16 = 272;
 
+/// Ctrl, Shift, Alt, Command/Windows, as teclas que prendem e os botões não se repetem.
+pub fn repeats(code: u16) -> bool {
+    !(272..0x160).contains(&code) && ![LEFT_CTRL, RIGHT_CTRL, LEFT_ALT, RIGHT_ALT, 42, 54, 58, 69, 70, 125, 126].contains(&code)
+}
+
 /// HID (página 7) dos códigos evdev 0 a 127; 0 = sem tecla.
 #[rustfmt::skip]
 const HID: [u8; 128] = [

@@ -6,7 +6,7 @@ use tokio::time::sleep;
 
 use super::*;
 use crate::dragout::DELIVERED;
-use crate::dropzone::{ASKED, Aim, GHOSTS, SPOT, Spot, TAKES};
+use crate::dropzone::{ASKED, Aim, GHOSTS, PREVIEWS, SPOT, Spot, TAKES};
 
 /// `a` arrasta, o arrasto é apanhado e o rato passa para `b`, onde aparece a referência.
 pub(super) async fn crossed(dir: &Path) -> (Computer, Computer) {
@@ -114,4 +114,22 @@ async fn dragging_back_to_the_door_on_the_controlled_side_catches_the_drag() {
     settle().await;
     let shown = SHOWN.with_borrow(Clone::clone);
     assert!(shown.len() == 1 && shown[0].take, "{shown:?}");
+}
+
+/// A miniatura só sai daqui depois de a referência estar do outro lado, e uma vez.
+#[tokio::test]
+async fn the_thumbnail_follows_the_reference_once() {
+    let dir = tree("miniatura");
+    TAKES.set(true);
+    let (a, b) = ready(&dir, true).await;
+    DROPPED.set(vec![dir.join("enviar/nota.txt")]);
+    held(&a);
+    settle().await;
+    sleep(Duration::from_millis(100)).await;
+    assert_eq!(PREVIEWS.get(), 0, "antes de atravessar nada sai");
+    a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+    held(&a);
+    sleep(Duration::from_millis(400)).await;
+    assert_eq!(PREVIEWS.get(), 1);
+    drop(b);
 }

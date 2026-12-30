@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::frame::{BACK, CANCEL, GHOST, SEND, WINDOW, WINDOW_BACK, message};
+use super::frame::{BACK, CANCEL, GHOST, PREVIEW, SEND, WINDOW, WINDOW_BACK, message};
 use super::note::note;
 use crate::dropzone::{self, Spot};
 use crate::hub::Hub;
@@ -17,36 +17,18 @@ const LIST: Duration = Duration::from_secs(30);
 const SHOWN_FOR: Duration = Duration::from_secs(90);
 
 mod skeleton;
+mod state;
 
-pub(super) struct Ghost {
-    pub(super) node: String,
-    batch: u32,
-    /// O botão é o daqui (o arrasto veio do computador que este controla).
-    pub(super) local: bool,
-    since: Instant,
-    /// É o esqueleto de uma janela: ao largar não há ficheiros, há uma janela por vir.
-    window: bool,
-}
-
-#[derive(Default)]
-pub(super) struct Land {
-    pub(super) ghost: Option<Ghost>,
-    /// Pedido já feito: o lote e a pasta.
-    waiting: Option<(String, u32, Spot, Instant)>,
-}
-
-impl super::Carry {
-    /// O lote que se pediu ao largar, e para que pasta vai.
-    pub(in crate::hub) fn expects(&mut self, node: &str, batch: u32) -> Option<Spot> {
-        self.land.waiting.take_if(|waiting| waiting.0 == node && waiting.1 == batch).map(|waiting| waiting.2)
-    }
-}
+pub(in crate::hub::edgedrop) use state::{Ghost, Land};
 
 impl Hub {
     pub(in crate::hub) fn carry_frame(&mut self, node: &str, data: &[u8]) {
         let Some((&kind, rest)) = data.split_first() else { return };
         let Some((batch, label)) = rest.split_at_checked(4) else { return };
         let batch = u32::from_be_bytes(batch.try_into().unwrap_or_default());
+        if kind == PREVIEW {
+            return self.preview_arrived(node, batch, label);
+        }
         if let WINDOW | WINDOW_BACK = kind {
             return self.skeleton_asked(node, batch, label, kind == WINDOW_BACK);
         }
@@ -91,6 +73,7 @@ impl Hub {
         let label = self.peers.get(node).map_or_else(|| label.clone(), |peer| format!("{label} · {}", peer.node.name));
         self.carry.land.ghost = Some(Ghost { node: node.into(), batch, local, since: Instant::now(), window: false });
         self.await_spot(node, batch, dropzone::ghost(label, local, None));
+        self.show_preview();
     }
 
     pub(in crate::hub) fn ghost_landed(&mut self, node: &str, batch: u32, spot: Option<Spot>) {

@@ -66,8 +66,13 @@ pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, presence:
         // Um gesto que não é de tecla nem de botão só serve para saber que o sistema voltou.
         let key = matches!(act, Act::Key(..) | Act::Button(..)).then(|| act.clone());
         let result = host.act(act).await;
+        if let Some(key) = key.as_ref().filter(|_| result.is_ok()) {
+            presence.note(key);
+        }
         for again in owed.after(key.unwrap_or(Act::Motion(0.0, 0.0)), result.is_ok()) {
-            let _ = host.act(again).await;
+            if host.act(again.clone()).await.is_ok() {
+                presence.note(&again);
+            }
         }
         presence.end();
         if result.is_err() != failing {

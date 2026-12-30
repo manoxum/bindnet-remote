@@ -4,9 +4,13 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::hub::Hub;
+use crate::hub::{Hub, Peer};
 
 const LONG: Duration = Duration::from_secs(10);
+/// De quanto em quanto tempo quem controla confirma o que tem premido.
+pub const CONFIRM_EVERY: Duration = Duration::from_millis(400);
+/// Sem confirmação durante este tempo a origem já não o está a mandar: três seguidas perdidas.
+const LAPSE: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 pub struct Stuck {
@@ -14,6 +18,8 @@ pub struct Stuck {
     since: BTreeMap<(String, u16), Option<Instant>>,
     /// Quem, com coisas premidas, já na volta anterior não respondia por canal nenhum.
     deaf: BTreeSet<String>,
+    /// Quando cada nó disse pela última vez que continua a premir.
+    heard: BTreeMap<String, Instant>,
 }
 
 impl Stuck {
@@ -29,6 +35,16 @@ impl Stuck {
             }
         }
         late
+    }
+
+    pub(in crate::hub) fn heard(&mut self, node: &str, now: Instant) {
+        self.heard.insert(node.into(), now);
+    }
+
+    /// `holding`: quem confirma e tem algo premido. Devolve quem deixou de o confirmar.
+    fn lapsed(&mut self, holding: BTreeSet<String>, now: Instant) -> Vec<String> {
+        self.heard.retain(|node, _| holding.contains(node));
+        holding.into_iter().filter(|node| now >= *self.heard.entry(node.clone()).or_insert(now) + LAPSE).collect()
     }
 
     /// `silent`: quem agora não responde. Devolve quem já não respondia na volta anterior.
@@ -53,21 +69,43 @@ impl Hub {
 }
 
 impl Hub {
+    /// Várias vezes por segundo: confirma o que daqui está premido nos outros e larga o que deixou
+    /// de ser confirmado cá. Largar não devolve o ponteiro nem tira ninguém de cá.
+    pub(in crate::hub) fn holds_tick(&mut self) {
+        self.peers.values().for_each(|peer| peer.links.confirm_held());
+        let holding = self.peers.iter().filter(|(_, peer)| confirms(peer) && !peer.held.is_empty()).map(|(id, _)| id.clone()).collect();
+        for node in self.room.stuck.lapsed(holding, Instant::now()) {
+            self.let_up_all(&node, "deixou de confirmar as teclas ou os botões premidos");
+        }
+    }
+
+    /// Só solta o que está premido, como se o próprio o largasse.
+    fn let_up_all(&mut self, node: &str, why: &str) {
+        let Some(peer) = self.peers.get_mut(node) else { return };
+        eprintln!("gestos: {} {why}; largados", peer.node.name);
+        let (draws, now) = (peer.draws_cursors(), Instant::now());
+        for act in peer.held.release() {
+            self.room.arbiter.act(node, draws, act, now);
+        }
+        self.settle_room();
+    }
+
     /// Uma ligação calada demora a ser dada como caída e, até lá, o que ficou premido repetia-se:
     /// larga-se. Se afinal continuava premido, o HELD do canal seguinte volta a dizê-lo.
     fn release_deaf(&mut self, mut holding: BTreeSet<String>) {
         holding.retain(|node| {
-            let links = self.peers.get(node).map(|peer| peer.links.links()).unwrap_or_default();
+            // Quem confirma tem a sua própria regra (`holds_tick`).
+            let links = self.peers.get(node).filter(|peer| !confirms(peer)).map(|peer| peer.links.links()).unwrap_or_default();
             !links.is_empty() && links.iter().all(|link| link.stale())
         });
         for node in self.room.stuck.still_deaf(holding) {
-            let Some(peer) = self.peers.get_mut(&node) else { continue };
-            eprintln!("gestos: {} deixou de responder com teclas ou botões premidos; largados", peer.node.name);
-            peer.held.release();
-            self.room.arbiter.leave(&node);
-            self.settle_room();
+            self.let_up_all(&node, "deixou de responder com teclas ou botões premidos");
         }
     }
+}
+
+fn confirms(peer: &Peer) -> bool {
+    peer.greeting.as_ref().is_some_and(|greeting| greeting.can.confirms_held)
 }
 
 #[cfg(test)]
@@ -85,6 +123,20 @@ mod tests {
         assert!(stuck.look(held(), at(30)).is_empty());
         assert!(stuck.look(BTreeSet::new(), at(31)).is_empty());
         assert!(stuck.look(held(), at(32)).is_empty());
+    }
+
+    #[test]
+    fn only_what_stops_being_confirmed_lapses() {
+        let (mut stuck, start, a) = (Stuck::default(), Instant::now(), || BTreeSet::from(["a".to_string()]));
+        let at = |millis| start + Duration::from_millis(millis);
+        assert!(stuck.lapsed(a(), at(0)).is_empty());
+        for beat in 1..100 {
+            stuck.heard("a", at(beat * 400));
+            assert!(stuck.lapsed(a(), at(beat * 400 + 100)).is_empty(), "confirmada, por muito que dure");
+        }
+        assert_eq!(stuck.lapsed(a(), at(99 * 400 + 1500)), ["a"]);
+        assert!(stuck.lapsed(BTreeSet::new(), at(60_000)).is_empty());
+        assert!(stuck.lapsed(a(), at(60_001)).is_empty(), "uma tecla nova começa do zero");
     }
 
     #[test]

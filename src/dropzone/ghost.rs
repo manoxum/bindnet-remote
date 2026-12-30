@@ -2,25 +2,31 @@
 //! do sistema; ao largar vê-se que pasta está por baixo.
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStrExt;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
 use windows_sys::Win32::Foundation::POINT;
+use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
 use super::Spot;
+use crate::preview::Preview;
 
 pub mod card;
 mod folder;
 mod icon;
+pub mod paint;
 pub mod skeleton;
 mod under;
 
 /// A referência viva e a que se mandou largar; um número novo acaba com a anterior.
 static NOW: AtomicU32 = AtomicU32::new(0);
+/// A miniatura à espera de ser posta, com o número da referência a que pertence.
+static PICTURE: Mutex<Option<(u32, Preview)>> = Mutex::new(None);
 static LAND: AtomicU32 = AtomicU32::new(0);
 /// O largar físico daqui, visto pelo gancho: só conta para a referência que o rato daqui leva.
 static UP: AtomicU32 = AtomicU32::new(0);
@@ -41,6 +47,10 @@ pub fn ghost(label: String, local: bool, size: Option<(u16, u16)>) -> impl Futur
         let _ = done.send(run(&label, local, size, mine));
     });
     async move { spot.await.ok().flatten() }
+}
+
+pub fn preview(picture: Preview) {
+    *PICTURE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((NOW.load(Ordering::Relaxed), picture));
 }
 
 pub fn land() {
@@ -68,7 +78,7 @@ fn run(label: &str, local: bool, size: Option<(u16, u16)>, mine: u32) -> Option<
     // SAFETY: a janela é deste fio, que atende as mensagens até a fechar; o texto acaba em zero.
     unsafe {
         let (none, menu, shape) = (std::ptr::null_mut(), std::ptr::null_mut(), WS_POPUP | WS_VISIBLE | WS_BORDER | CENTRED);
-        let (wide, high) = size.map_or((300, 76), skeleton::extent);
+        let (wide, high) = size.map_or((340, 92), skeleton::extent);
         // O cartão vai ao lado do ponteiro; o esqueleto fica agarrado pela barra de título.
         let (dx, dy) = size.map_or((16, 16), |_| (-wide / 2, -16));
         let window = CreateWindowExW(style, w!("STATIC"), text.as_ptr(), shape, -9000, -9000, wide, high, none, menu, none, std::ptr::null());
@@ -79,8 +89,12 @@ fn run(label: &str, local: bool, size: Option<(u16, u16)>, mine: u32) -> Option<
         if let Some(icon) = icon {
             SetPropW(window, card::ICON, icon);
         }
+        paint::keep(window, None);
+        if size.is_some() {
+            SetPropW(window, card::SKELETON, std::ptr::without_provenance_mut(1));
+        }
         card::dress(window);
-        SetLayeredWindowAttributes(window, 0, if size.is_some() { 150 } else { 235 }, LWA_ALPHA);
+        SetLayeredWindowAttributes(window, 0, if size.is_some() { 238 } else { 248 }, LWA_ALPHA);
         let started = Instant::now();
         let mut message: MSG = std::mem::zeroed();
         let mut below = under::Under::new();
@@ -99,12 +113,19 @@ fn run(label: &str, local: bool, size: Option<(u16, u16)>, mine: u32) -> Option<
             let mut at = POINT { x: 0, y: 0 };
             GetCursorPos(&mut at);
             SetWindowPos(window, HWND_TOPMOST, at.x + dx, at.y + dy, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+            let ready = PICTURE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take_if(|(of, _)| *of == mine);
+            if let Some((_, picture)) = ready {
+                paint::keep(window, Some(picture));
+                InvalidateRect(window, std::ptr::null(), 1);
+            }
             if size.is_none() {
                 below.look(window, label, at);
             }
             std::thread::sleep(STEP);
         };
         RemovePropW(window, card::ICON);
+        RemovePropW(window, card::SKELETON);
+        paint::keep(window, None);
         DestroyWindow(window);
         if let Some(icon) = icon {
             DestroyIcon(icon);

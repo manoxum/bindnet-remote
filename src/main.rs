@@ -16,6 +16,7 @@ mod ipc;
 mod link;
 mod net;
 mod phone;
+mod preview;
 mod screen;
 mod sound;
 mod tunnel;

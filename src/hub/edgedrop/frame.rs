@@ -10,6 +10,8 @@ pub const BACK: u8 = 4;
 /// o título. Só a quem disse `window_ghost`.
 pub const WINDOW: u8 = 5;
 pub const WINDOW_BACK: u8 = 6;
+/// A miniatura do que atravessa: largura, altura (u16) e os píxeis RGBA. Só a quem disse `previews`.
+pub const PREVIEW: u8 = 7;
 
 pub fn message(kind: u8, batch: u32, label: &str) -> Vec<u8> {
     [&[kind][..], &batch.to_be_bytes(), label.as_bytes()].concat()

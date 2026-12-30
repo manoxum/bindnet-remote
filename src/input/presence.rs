@@ -1,12 +1,13 @@
 //! A pessoa sentada a este computador. O sistema diz há quanto tempo houve atividade, mas conta
 //! também a que nós injetamos: comparam-se as duas horas.
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::sync::{mpsc::UnboundedSender, watch};
 use tokio::time::{Instant, sleep, sleep_until};
 
-use super::Idle;
+use super::{Act, Idle, keys};
 
 /// Só com vários a controlar. Com um, o rato é dos dois, como sempre foi, e nada se pergunta.
 const EVERY: Duration = Duration::from_millis(100);
@@ -25,6 +26,8 @@ struct Times {
     acting: bool,
     acted: Option<Instant>,
     paused: Option<Instant>,
+    /// Teclas nossas premidas que o sistema repete sozinho: para ele, a repetição é atividade.
+    repeating: BTreeSet<u16>,
 }
 
 impl Presence {
@@ -41,6 +44,19 @@ impl Presence {
         (times.acting, times.acted, times.paused) = (false, Some(Instant::now()), None);
     }
 
+    /// O que se injetou. Só o Linux repete sozinho o que é injetado; nos outros repetimos nós, gesto a gesto.
+    pub(super) fn note(&self, act: &Act) {
+        let Act::Key(code, down) = *act else { return };
+        if cfg!(target_os = "linux") && keys::repeats(code) {
+            let mut times = self.0.lock().unwrap();
+            if down {
+                times.repeating.insert(code)
+            } else {
+                times.repeating.remove(&code)
+            };
+        }
+    }
+
     fn pause(&self, until: Instant) {
         self.0.lock().unwrap().paused = Some(until);
     }
@@ -48,6 +64,10 @@ impl Presence {
     /// Quanto depois do nosso último gesto houve atividade; `None` se não foi depois.
     fn after_ours(&self, active: Instant) -> Option<Duration> {
         let times = self.0.lock().unwrap();
+        // Com uma tecla nossa a repetir não se distingue a pessoa da repetição.
+        if !times.repeating.is_empty() {
+            return None;
+        }
         match (times.acting, times.acted) {
             (true, _) => None,
             (false, Some(acted)) => active.checked_duration_since(acted),
@@ -105,26 +125,4 @@ async fn activity(presence: &Presence, idle: &mut Idle) -> Option<(Instant, Dura
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test(start_paused = true)]
-    async fn our_own_gestures_are_not_the_person() {
-        let presence = Presence::default();
-        let start = Instant::now();
-        presence.begin().await;
-        assert_eq!(presence.after_ours(start), None, "a meio de um gesto não se sabe");
-        presence.end();
-        sleep(Duration::from_millis(50)).await;
-        assert_eq!(presence.after_ours(start - SLACK), None);
-        assert!(presence.after_ours(Instant::now()).is_some_and(|after| after > SURE));
-        // Na dúvida, o gesto seguinte espera e a pausa não se repete.
-        presence.pause(Instant::now() + PAUSE);
-        let asked = Instant::now();
-        presence.begin().await;
-        assert_eq!(asked.elapsed(), PAUSE);
-        presence.end();
-        presence.begin().await;
-        assert_eq!(asked.elapsed(), PAUSE);
-    }
-}
+mod tests;

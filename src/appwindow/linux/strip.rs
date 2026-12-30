@@ -51,6 +51,11 @@ pub fn ghost(label: &str, local: bool, size: Option<(u16, u16)>) -> oneshot::Rec
     spot
 }
 
+/// A miniatura (PNG em base64) da referência à vista.
+pub fn preview(data: &str) {
+    tell_shell(&format!(r#"{{"c":"preview","data":"{data}"}}"#));
+}
+
 pub fn land() {
     tell_shell(r#"{"c":"land"}"#);
 }

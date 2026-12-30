@@ -61,6 +61,10 @@ pub fn skeleton(window: isize) -> Option<Skeleton> {
     Some(Skeleton { size, title: view.title.clone() })
 }
 
+pub fn icon(window: isize) -> Option<String> {
+    state().seen.get(&(window as u64)).map(|view| view.icon.clone()).filter(|icon| !icon.is_empty())
+}
+
 /// Largado o esqueleto: pede-se a imagem da janela, e o resto é o de uma largada na borda.
 pub fn fetch(window: isize) -> Option<Moved> {
     tokio::spawn(super::events::capture(window as u64, vec![], false));

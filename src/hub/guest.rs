@@ -28,6 +28,9 @@ impl Hub {
                 }
             }
             ENTER | MOTION | POINTER | BUTTON | KEY | SCROLL | TEXT | HELD if peer.node.controls_me() => {
+                if matches!(kind, BUTTON | KEY | HELD) {
+                    self.room.stuck.heard(node, tokio::time::Instant::now());
+                }
                 if !self.landing_takes(node, kind, &data) && !self.refuses_now(kind) && !self.window_gesture(node, kind, &data) {
                     self.gesture(node, kind, &data);
                 }

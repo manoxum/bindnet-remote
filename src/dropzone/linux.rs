@@ -73,6 +73,10 @@ pub fn ghost(label: String, local: bool, size: Option<(u16, u16)>) -> impl Futur
     }
 }
 
+pub fn preview(picture: crate::preview::Preview) {
+    strip::preview(&crate::preview::base64(&picture.png()));
+}
+
 pub fn land() {
     strip::land();
 }

@@ -68,9 +68,22 @@ pub enum Event {
     /// A faixa fechou sem que nenhum arrasto lá entrasse.
     StripUnused,
     /// Apanhou-se o arrasto de cá, já cancelado.
-    Caught { node: String, paths: Vec<std::path::PathBuf> },
+    Caught {
+        node: String,
+        paths: Vec<std::path::PathBuf>,
+    },
+    /// A miniatura do que se oferece ficou pronta.
+    Previewed {
+        node: String,
+        batch: u32,
+        preview: crate::preview::Preview,
+    },
     /// A referência de um nó foi largada (`None`: desistiu-se).
-    Landed { node: String, batch: u32, spot: Option<crate::dropzone::Spot> },
+    Landed {
+        node: String,
+        batch: u32,
+        spot: Option<crate::dropzone::Spot>,
+    },
     /// Ficheiros já guardados a arrastar para a aplicação onde se largaram; `None`: acabou.
     Deliver(Option<(String, crate::dropzone::Aim, Vec<std::path::PathBuf>)>),
     /// Um arrasto de ficheiros daqui levado até à borda: vai continuar no nó desse lado.
@@ -108,6 +121,7 @@ impl Hub {
     /// Corre até o programa que o lançou fechar.
     pub async fn run(mut self, mut events: UnboundedReceiver<Event>) {
         let mut ticks = interval(Duration::from_secs(1));
+        let mut holds = interval(crate::hub::crowd::CONFIRM_EVERY);
         loop {
             let due = self.room.due();
             tokio::select! {
@@ -122,6 +136,7 @@ impl Hub {
                 },
                 _ = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => self.settle_room(),
                 _ = ticks.tick() => self.tick(),
+                _ = holds.tick() => self.holds_tick(),
             }
         }
     }
@@ -185,6 +200,7 @@ impl Hub {
             Event::Thrown { node, paths } => self.throw_files(&node, paths),
             Event::StripUnused => self.strip_unused(),
             Event::Caught { node, paths } => self.caught(node, paths),
+            Event::Previewed { node, batch, preview } => self.previewed(&node, batch, preview),
             Event::Landed { node, batch, spot } => self.ghost_landed(&node, batch, spot),
             Event::Deliver(found) => self.deliver(found),
             Event::Carried { node, paths } => self.carry_out(node, paths),

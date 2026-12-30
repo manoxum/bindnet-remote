@@ -31,6 +31,9 @@ pub struct Abilities {
     pub carries: bool,
     /// Atravessa ficheiros por referência: um ícone segue o ponteiro e só se envia ao largar.
     pub ghost: bool,
+    /// Mostra a miniatura do que atravessa (CARRY 7).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub previews: bool,
     /// Mostra o esqueleto de uma janela que atravessa e põe o visor onde for largado (CARRY 5 e 6).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_ghost: bool,
@@ -49,6 +52,9 @@ pub struct Abilities {
     /// Mostra o aviso de janela de administrador do outro (BLOCKED).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hears_blocked: bool,
+    /// Enquanto tem teclas ou botões premidos num nó, confirma-os (HELD): sem confirmação, o nó larga-os.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub confirms_held: bool,
 }
 
 impl Abilities {
@@ -62,12 +68,14 @@ impl Abilities {
         drops: cfg!(any(target_os = "linux", windows)),
         carries: cfg!(any(target_os = "linux", windows)),
         ghost: cfg!(any(target_os = "linux", windows)),
+        previews: cfg!(any(target_os = "linux", windows, test)),
         window_ghost: cfg!(any(target_os = "linux", windows, test)),
         windows: true,
         window_source: crate::appwindow::system::SOURCE,
         window_resizes: crate::appwindow::system::SOURCE,
         window_state: cfg!(any(windows, test)),
         hears_blocked: true,
+        confirms_held: true,
     };
 
     /// Lidas de um HELLO.

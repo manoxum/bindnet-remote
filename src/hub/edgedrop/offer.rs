@@ -10,6 +10,7 @@ use super::note::note;
 use super::out::Gesture;
 use crate::dropzone;
 use crate::hub::Hub;
+use crate::preview::Source;
 use crate::wire::frames::CARRY;
 
 /// Entre cancelar e atravessar; depois já não é o mesmo gesto.
@@ -17,22 +18,10 @@ const CROSSING: Duration = Duration::from_secs(5);
 /// Com a referência do outro lado, à espera de ser largada.
 const LONGEST: Duration = Duration::from_secs(90);
 
+mod state;
 mod window;
+pub(in crate::hub::edgedrop) use state::Offer;
 use window::Load;
-
-pub(super) struct Offer {
-    node: String,
-    batch: u32,
-    load: Load,
-    /// O que se lê na referência; lê-se o disco uma só vez, ao apanhar.
-    label: String,
-    /// A referência já está do outro lado; e se foi este rato que a levou.
-    shown: bool,
-    carried: bool,
-    /// Largada: espera-se o pedido do envio.
-    released: bool,
-    since: Instant,
-}
 
 impl Hub {
     pub(in crate::hub) fn caught(&mut self, node: String, paths: Vec<PathBuf>) {
@@ -48,8 +37,9 @@ impl Hub {
             peer.links.send(CARRY, message(BACK, batch, &label));
         }
         dropzone::carrying(!theirs);
+        self.make_preview(&node, batch, paths.first().map(|path| Source::File(path.clone())));
         let load = Load::Files(paths);
-        self.carry.offer = Some(Offer { node, batch, load, label, shown: theirs, carried: !theirs, released: false, since: Instant::now() });
+        self.carry.offer = Some(Offer { node, batch, load, label, shown: theirs, carried: !theirs, released: false, since: Instant::now(), preview: None });
     }
 
     /// O botão continua premido e o rato já está no nó: mostra-se lá a referência.
@@ -61,6 +51,7 @@ impl Hub {
         if let Some(peer) = self.peers.get_mut(&offer.node) {
             peer.drive(CARRY, offer.crossing());
         }
+        self.send_preview();
     }
 
     pub(super) fn offer_follows(&mut self, gesture: Gesture) {

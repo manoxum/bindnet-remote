@@ -7,6 +7,7 @@ mod bench;
 mod colors;
 mod owner;
 mod stuck;
+pub(super) use stuck::CONFIRM_EVERY;
 mod tell;
 #[cfg(test)]
 mod tests;
@@ -46,7 +47,7 @@ pub(super) struct Room {
     cursors: Vec<u8>,
     cursors_at: Instant,
     pub moved: bool,
-    stuck: stuck::Stuck,
+    pub(super) stuck: stuck::Stuck,
 }
 
 impl Room {

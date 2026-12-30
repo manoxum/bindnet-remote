@@ -12,17 +12,12 @@ const EACH: Duration = Duration::from_millis(33);
 #[derive(Default)]
 pub struct Repeat(Option<(u16, Instant)>);
 
-/// Ctrl, Shift, Alt, Command/Windows e as teclas que prendem não se repetem.
-fn repeats(code: u16) -> bool {
-    ![keys::LEFT_CTRL, keys::RIGHT_CTRL, keys::LEFT_ALT, keys::RIGHT_ALT, 42, 54, 58, 69, 70, 125, 126].contains(&code)
-}
-
 impl Repeat {
     /// Vê passar o que se injeta. Se quem controla já repete a tecla, cada repetição dele
     /// adia a nossa, que nunca chega a sair.
     pub fn see(&mut self, act: &Act) {
         match *act {
-            Act::Key(code, true) => self.0 = repeats(code).then(|| (code, Instant::now() + DELAY)),
+            Act::Key(code, true) => self.0 = keys::repeats(code).then(|| (code, Instant::now() + DELAY)),
             Act::Key(code, false) if self.0.is_some_and(|(held, _)| held == code) => self.0 = None,
             _ => {}
         }

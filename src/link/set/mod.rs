@@ -8,6 +8,7 @@ use super::media::{Rules, Session};
 use crate::wire::frames::{self, BUTTON, ENTER, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL, TEXT};
 
 mod choice;
+mod confirm;
 mod heavy;
 mod inlet;
 mod state;

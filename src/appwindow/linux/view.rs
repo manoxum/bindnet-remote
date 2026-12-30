@@ -10,6 +10,9 @@ const ONLY_THIS_NODE: &str = "stream-properties=props,node.dont-fallback=(string
 pub struct View {
     pub id: u64,
     pub title: String,
+    /// O ícone da aplicação (`Gio.Icon` em texto); uma extensão antiga não o diz.
+    #[serde(default)]
+    pub icon: String,
     pub frame: [i32; 4],
     /// A moldura com as sombras: é o canto dela que fica no canto da captura.
     pub buffer: [i32; 4],
