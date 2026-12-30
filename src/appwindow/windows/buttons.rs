@@ -40,6 +40,11 @@ pub fn any_down() -> bool {
     down(VK_LBUTTON, LEFT) || down(VK_RBUTTON, RIGHT)
 }
 
+/// O «premido» vem de um botão que o gancho viu descer.
+pub fn witnessed() -> bool {
+    SEEN.witnessed()
+}
+
 /// O principal: o esquerdo ou, com os botões trocados, o direito do aparelho.
 pub fn primary_down() -> bool {
     // SAFETY: só uma pergunta.

@@ -12,7 +12,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
 use super::ghost::card;
-use super::screen::{button_down, place, primary_down, report, unused};
+use super::screen::{button_down, empty_strip, place, primary_down, report, unused};
 use super::{Given, QUIET, Zone, drop_target};
 use crate::appwindow::system::Moved;
 use crate::wire::frames::Side;
@@ -100,7 +100,7 @@ fn run(zone: &Zone) -> Given {
         }
         SetTimer(strip, 1, 50, None);
         let target = drop_target::register(strip, zone);
-        let (mut released, mut away, mut given, mut cancelled) = (0, 0, Given::Nothing, false);
+        let (mut released, mut away, mut age, mut given, mut cancelled) = (0, 0, 0, Given::Nothing, false);
         let mut message: MSG = std::mem::zeroed();
         while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
             if message.message == WM_TIMER {
@@ -115,7 +115,7 @@ fn run(zone: &Zone) -> Given {
                 }
                 released = if button_down() { 0 } else { released + 1 };
                 away = if inside { 0 } else { away + 1 };
-                if released >= RELEASED || away >= AWAY {
+                if target.as_ref().is_some_and(|target| empty_strip(zone.take, target.entered(), &mut age)) || released >= RELEASED || away >= AWAY {
                     break;
                 }
             }

@@ -97,6 +97,16 @@ pub fn report(entered: bool, cancelled: bool, released: bool, away: bool) {
     crate::appwindow::log::note_as("atravessar ficheiros", why);
 }
 
+/// A faixa que cobre a borda ficou sem arrasto nenhum lá dentro: fecha-se, e diz-se porquê.
+pub fn empty_strip(take: bool, entered: bool, ticks: &mut u32) -> bool {
+    *ticks += 1;
+    let empty = crate::input::edge::door::abandoned(take, entered, *ticks);
+    if empty {
+        crate::appwindow::log::note_as("borda", "faixa fechada sem arrasto lá dentro (botão dado como premido?): o rato volta a passar");
+    }
+    empty
+}
+
 /// Os ficheiros que o arrasto traz.
 pub fn paths(data: &IDataObject) -> Vec<PathBuf> {
     let format = FORMATETC { cfFormat: CF_HDROP.0, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };

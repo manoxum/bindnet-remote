@@ -57,7 +57,8 @@ pub fn why_kept(side: Side, x: f64, y: f64) -> &'static str {
     match () {
         _ if !super::portal::lets(side, x, y) => "borda empurrada a arrastar, fora da porta: o rato fica cá",
         _ if MOVING.load(Ordering::Relaxed) != 0 => "borda empurrada a arrastar uma janela: o rato fica cá",
-        _ => "borda empurrada com a faixa de ficheiros aberta: o rato fica cá",
+        _ if super::buttons::witnessed() => "borda empurrada com a faixa de ficheiros aberta: o rato fica cá",
+        _ => "faixa de ficheiros na borda, mas o gancho não viu nenhum botão descer: o rato fica cá até ela fechar",
     }
 }
 

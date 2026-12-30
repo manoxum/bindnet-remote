@@ -9,25 +9,34 @@ pub struct Buttons {
     lifted: AtomicU8,
     /// Vistos a descer pelo sistema, que ainda não os viu subir.
     system: AtomicU8,
+    /// Vistos a descer, sem subir depois: a prova de que o «premido» é verdadeiro.
+    held: AtomicU8,
 }
 
 impl Buttons {
     pub const fn new() -> Buttons {
-        Buttons { lifted: AtomicU8::new(0), system: AtomicU8::new(0) }
+        Buttons { lifted: AtomicU8::new(0), system: AtomicU8::new(0), held: AtomicU8::new(0) }
     }
 
     /// Um botão (um bit cada) visto pelo gancho; `swallowed`: não chega ao sistema.
     /// `true`: o sistema ficou a julgá-lo premido, e há que lhe entregar o largar.
     pub fn seen(&self, bit: u8, down: bool, swallowed: bool) -> bool {
         if down {
+            self.held.fetch_or(bit, Ordering::Relaxed);
             self.lifted.fetch_and(!bit, Ordering::Relaxed);
             if !swallowed {
                 self.system.fetch_or(bit, Ordering::Relaxed);
             }
             return false;
         }
+        self.held.fetch_and(!bit, Ordering::Relaxed);
         self.lifted.fetch_or(bit, Ordering::Relaxed);
         self.system.fetch_and(!bit, Ordering::Relaxed) & bit != 0 && swallowed
+    }
+
+    /// O gancho viu um botão a descer que ainda não subiu. Só para o registo.
+    pub fn witnessed(&self) -> bool {
+        self.held.load(Ordering::Relaxed) != 0
     }
 
     /// Está mesmo premido? `system`: o que o sistema diz.
@@ -58,6 +67,7 @@ mod tests {
         let buttons = Buttons::new();
         assert!(!buttons.seen(2, true, true));
         assert!(!buttons.seen(2, false, true));
+        assert!(!buttons.witnessed(), "sem botão descido, um «premido» do sistema é suspeito");
         assert!(buttons.down(1, true), "o outro botão não muda");
     }
 }

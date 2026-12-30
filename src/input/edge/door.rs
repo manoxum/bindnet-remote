@@ -30,6 +30,17 @@ pub fn strip_holds(shown: u8, bit: u8, button_down: bool) -> Option<bool> {
     (shown != 0 && button_down).then_some(shown & bit != 0)
 }
 
+/// Passos (50 ms) que uma faixa de apanhar espera que um arrasto entre nela.
+#[cfg(any(windows, test))]
+pub const PATIENCE: u32 = 30;
+
+/// A faixa que cobre a borda está debaixo do ponteiro: um arrasto de verdade entra logo. Sem entrar
+/// nenhum, o «premido» era falso (rato vazio) ou não são ficheiros, e a faixa não pode prender o rato.
+#[cfg(any(windows, test))]
+pub fn abandoned(take: bool, entered: bool, ticks: u32) -> bool {
+    take && !entered && ticks >= PATIENCE
+}
+
 /// Uma barreira de borda (x1, y1, x2, y2) encurtada ao vão da porta.
 #[cfg(any(target_os = "linux", test))]
 pub fn clip((x1, y1, x2, y2): (i32, i32, i32, i32), side: Side) -> (i32, i32, i32, i32) {
@@ -58,6 +69,14 @@ mod tests {
         assert!(!holds_back(true, false, false, false), "o botão premido sem arrasto visto");
         assert_eq!(strip_holds(2, 2, true), Some(true));
         assert_eq!(strip_holds(2, 2, false), None, "a faixa que ninguém fechou");
+    }
+
+    #[test]
+    fn a_strip_nobody_dragged_into_lets_the_rat_go() {
+        assert!(!abandoned(true, false, PATIENCE - 1), "um arrasto ainda pode estar a chegar");
+        assert!(abandoned(true, false, PATIENCE), "rato vazio com um botão dado como premido");
+        assert!(!abandoned(true, true, PATIENCE * 100), "com o arrasto lá dentro espera-se por ele");
+        assert!(!abandoned(false, false, PATIENCE * 100), "o cartão tem o seu próprio prazo");
     }
 
     #[test]
