@@ -1,5 +1,5 @@
 //! Esconder de verdade a janela espelhada: fica onde está, com alfa 1 em 255 (com 0 deixava de
-//! receber cliques). A captura é vigiada: se escurecer, a janela volta e fica a cortina.
+//! receber cliques), e deixa passar o rato a quem está sentado (`touchable`). A captura é vigiada: se escurecer, a janela volta e fica a cortina.
 //! A marca vai na própria janela, para um agente que morra a meio a repor no arranque seguinte.
 use std::time::{Duration, Instant};
 
@@ -82,15 +82,29 @@ pub fn hides(window: HWND) -> bool {
     !unsafe { GetPropW(window, PROP) }.is_null()
 }
 
+/// Escondida, não apanha o rato; só enquanto o outro computador lá clica. À vista, nada muda.
+pub fn touchable(window: HWND, on: bool) {
+    // SAFETY: só perguntas e um estilo. Mudar o estilo espera pelo programa: primeiro vê-se,
+    // com prazo, se responde, para um programa parado não prender quem chama.
+    unsafe {
+        if !hides(window) || SendMessageTimeoutW(window, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 100, std::ptr::null_mut()) == 0 {
+            return;
+        }
+        let style = GetWindowLongW(window, GWL_EXSTYLE) as u32;
+        let style = if on { style & !WS_EX_TRANSPARENT } else { style | WS_EX_TRANSPARENT };
+        SetWindowLongW(window, GWL_EXSTYLE, style as i32);
+    }
+}
+
 /// Uma janela que já era translúcida à sua maneira não se mexe: não se saberia repor.
 fn hide(window: HWND) -> bool {
     // SAFETY: muda o estilo e a opacidade de uma janela; se não se puder, falha sem mais.
     unsafe {
         let style = GetWindowLongW(window, GWL_EXSTYLE);
-        if style as u32 & WS_EX_LAYERED != 0 || SetPropW(window, PROP, std::ptr::without_provenance_mut(1)) == 0 {
+        if style as u32 & (WS_EX_LAYERED | WS_EX_TRANSPARENT) != 0 || SetPropW(window, PROP, std::ptr::without_provenance_mut(1)) == 0 {
             return false;
         }
-        SetWindowLongW(window, GWL_EXSTYLE, style | WS_EX_LAYERED as i32);
+        SetWindowLongW(window, GWL_EXSTYLE, style | (WS_EX_LAYERED | WS_EX_TRANSPARENT) as i32);
         if SetLayeredWindowAttributes(window, 0, 1, LWA_ALPHA) == 0 {
             show(window);
             return false;
@@ -105,7 +119,7 @@ fn show(window: HWND) {
     // SAFETY: desfaz só o que `hide` fez.
     unsafe {
         SetLayeredWindowAttributes(window, 0, 255, LWA_ALPHA);
-        SetWindowLongW(window, GWL_EXSTYLE, GetWindowLongW(window, GWL_EXSTYLE) & !(WS_EX_LAYERED as i32));
+        SetWindowLongW(window, GWL_EXSTYLE, GetWindowLongW(window, GWL_EXSTYLE) & !((WS_EX_LAYERED | WS_EX_TRANSPARENT) as i32));
         RemovePropW(window, PROP);
         RedrawWindow(window, std::ptr::null(), std::ptr::null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN);
     }

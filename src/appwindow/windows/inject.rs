@@ -1,6 +1,6 @@
 //! Os gestos do visor, presos à janela solta: o rato só anda dentro dela, um clique só conta se o
 //! que está por baixo é dela, e uma tecla só vai se ela estiver em primeiro plano.
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -8,8 +8,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use super::window;
 use crate::appwindow::origin::Gesture;
 use crate::input::Act;
+use crate::screen::win::veil;
 
 static SHARED: AtomicIsize = AtomicIsize::new(0);
+/// Um empréstimo novo anula o fecho que o anterior deixou marcado.
+static LOANS: AtomicU32 = AtomicU32::new(0);
 
 pub(super) fn shared() -> isize {
     SHARED.load(Ordering::Relaxed)
@@ -67,6 +70,9 @@ impl Target {
     }
 
     pub fn borrow(&mut self) {
+        LOANS.fetch_add(1, Ordering::Relaxed);
+        // Antes de apontar e de clicar: escondida, o clique passava por ela.
+        veil::touchable(self.window as HWND, true);
         let mut at = POINT { x: 0, y: 0 };
         // SAFETY: `at` é nosso.
         if self.cursor.is_none() && unsafe { GetCursorPos(&mut at) } != 0 {
@@ -77,10 +83,14 @@ impl Target {
     /// Um instante depois, para o clique já ter sido injetado no sítio certo.
     pub fn give_back(&mut self) {
         let Some(POINT { x, y }) = self.cursor.take() else { return };
+        let (window, loan) = (self.window, LOANS.load(Ordering::Relaxed));
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(60));
             // SAFETY: só move o cursor.
             unsafe { SetCursorPos(x, y) };
+            if LOANS.load(Ordering::Relaxed) == loan {
+                veil::touchable(window as HWND, false);
+            }
         });
     }
 
