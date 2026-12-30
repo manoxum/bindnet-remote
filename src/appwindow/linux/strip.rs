@@ -1,7 +1,7 @@
 //! A faixa de largar ficheiros vista pela extensão: perguntar pelo botão, pô-la no lugar e, enquanto
 //! existe, tirar a barreira desse lado (senão o rato saía por cima dela).
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use std::time::Duration;
 
 use tokio::sync::oneshot;
@@ -75,6 +75,17 @@ pub async fn over(pid: u32) -> bool {
     let (answer, told) = oneshot::channel();
     *OVER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((pid, answer));
     tell_shell(&format!(r#"{{"c":"over","pid":{pid}}}"#));
+    tokio::time::timeout(Duration::from_millis(500), told).await.is_ok_and(|told| told == Ok(true))
+}
+
+/// O sítio onde se largou a referência continua o mesmo e livre? `held`: o nosso botão já está
+/// premido. A resposta vem como a de `over`, com o número do pedido no lugar do processo.
+pub async fn aim(window: u64, held: bool) -> bool {
+    static ASKED: AtomicU32 = AtomicU32::new(1 << 31);
+    let number = ASKED.fetch_add(1, Ordering::Relaxed);
+    let (answer, told) = oneshot::channel();
+    *OVER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((number, answer));
+    tell_shell(&format!(r#"{{"c":"aim","number":{number},"id":{window},"held":{held}}}"#));
     tokio::time::timeout(Duration::from_millis(500), told).await.is_ok_and(|told| told == Ok(true))
 }
 

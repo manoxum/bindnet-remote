@@ -49,6 +49,7 @@ fn is_shell(link: &UnixStream) -> bool {
 async fn talk(link: UnixStream) {
     let (read, mut write) = link.into_split();
     let (send, mut orders) = unbounded_channel::<String>();
+    super::pointer::greet(&send);
     state().shell = Some(send);
     let writing = tokio::spawn(async move {
         while let Some(order) = orders.recv().await {

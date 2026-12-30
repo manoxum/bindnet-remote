@@ -63,7 +63,13 @@ impl Host {
         Ok(())
     }
 
+    /// Ninguém está cá dentro: a seta volta a ser a da pessoa.
+    pub fn left(&self) {
+        crate::appwindow::linux::pointer(false);
+    }
+
     pub fn close(&self) {
+        self.left();
         self.ended.send_replace(None);
         if let Some((_, desktop)) = self.now.send_replace(None) {
             tokio::spawn(async move { tokio::time::timeout(CLOSING, desktop.close()).await.is_ok() });

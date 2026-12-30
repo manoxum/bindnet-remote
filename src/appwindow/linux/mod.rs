@@ -17,6 +17,7 @@ mod folder;
 #[cfg(test)]
 mod isolated;
 mod link;
+mod pointer;
 pub mod strip;
 mod target;
 mod view;
@@ -24,6 +25,7 @@ mod view;
 // Nos ensaios a faixa é a fingir e ninguém pergunta pela pasta.
 #[cfg_attr(test, allow(unused_imports))]
 pub use folder::folder;
+pub use pointer::pointer;
 pub use target::{Mark, Target};
 
 struct Shared {

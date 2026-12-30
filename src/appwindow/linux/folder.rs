@@ -9,7 +9,7 @@ use zbus::zvariant::OwnedValue;
 /// O que a extensão viu onde se largou.
 #[derive(Deserialize, Default)]
 pub struct Spot {
-    /// `desktop`, `window` ou `none`.
+    /// `desktop`, `window` (uma pasta), `app` (outra aplicação) ou `none`.
     #[serde(default)]
     pub at: String,
     /// O caminho D-Bus da janela GTK e o título dela.
@@ -19,6 +19,9 @@ pub struct Spot {
     pub title: String,
     #[serde(default)]
     pub cancelled: bool,
+    /// A janela, para se lá poder arrastar depois.
+    #[serde(default)]
+    pub id: u64,
 }
 
 pub async fn folder(spot: Spot) -> Option<PathBuf> {

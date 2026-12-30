@@ -12,7 +12,7 @@ impl Hub {
         self.room.arbiter.leave(node);
         self.cancel_landing(node, false);
         self.settle_room();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if !self.peers.values().any(|peer| self.is_inside(peer)) {
             self.host.left();
         }

@@ -16,6 +16,9 @@ const HORIZONTAL: i32 = 1;
 impl Host {
     pub async fn act(&self, act: Act) -> Result<()> {
         let desktop = self.desktop()?;
+        if let Act::Motion(..) | Act::Point(..) | Act::Enter(..) | Act::EnterScreen(..) = act {
+            crate::appwindow::linux::pointer(true);
+        }
         match act {
             Act::Motion(dx, dy) => desktop.send(Gesture::Motion(dx.into(), dy.into())).await?,
             Act::Button(code, down) => {
