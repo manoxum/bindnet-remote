@@ -6,7 +6,7 @@ use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
-use super::{Moved, watch, window};
+use super::{Moved, side, watch, window};
 
 const THICK: i32 = 4;
 
@@ -55,6 +55,7 @@ fn draw(handle: isize, ready: &std::sync::mpsc::Sender<u32>) {
             data,
         );
         SetLayeredWindowAttributes(mark, 0, 255, LWA_ALPHA);
+        let strip = side::Side::new(handle as HWND);
         let mut message: MSG = std::mem::zeroed();
         // A fila de mensagens existe antes de alguém poder pedir o fim.
         PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
@@ -85,6 +86,7 @@ fn draw(handle: isize, ready: &std::sync::mpsc::Sender<u32>) {
             }
             DispatchMessageW(&message);
         }
+        drop(strip);
         DestroyWindow(mark);
     }
 }

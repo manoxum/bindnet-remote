@@ -56,7 +56,7 @@ pub fn heard(line: &str) {
         }
         Ok(Heard::Over { pid, over }) => super::strip::answered(pid, over),
         Ok(Heard::Spot(spot)) => super::strip::landed(spot),
-        Err(_) if super::lift::heard(line) => {}
+        Err(_) if super::lift::heard(line) || super::target::asked(line) => {}
         Err(_) => note("a extensão disse algo que não se percebe (versões diferentes?)"),
     }
 }

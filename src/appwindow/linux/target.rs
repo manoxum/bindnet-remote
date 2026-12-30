@@ -61,3 +61,18 @@ impl Drop for Mark {
         release(self.window);
     }
 }
+
+#[derive(serde::Deserialize)]
+struct Asked {
+    e: String,
+    id: u64,
+}
+
+/// «Desvincular» na faixa lateral: a janela volta a ser só daqui. `true`: era este aviso.
+pub(super) fn asked(line: &str) -> bool {
+    let Ok(Asked { e, id }) = serde_json::from_str::<Asked>(line) else { return false };
+    if e == "unlink" {
+        super::lost(id);
+    }
+    e == "unlink"
+}

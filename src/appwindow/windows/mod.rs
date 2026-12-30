@@ -3,6 +3,7 @@ mod drag;
 mod inject;
 mod lift;
 mod mark;
+mod side;
 mod watch;
 mod window;
 
