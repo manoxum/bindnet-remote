@@ -1,5 +1,7 @@
 //! O som deste computador nos outros nós e o deles aqui.
 mod aside;
+#[cfg(all(test, not(target_os = "macos")))]
+mod bench;
 mod card;
 #[cfg(not(target_os = "macos"))]
 mod encode;

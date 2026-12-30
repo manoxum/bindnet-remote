@@ -14,7 +14,8 @@ const SINK: &str = "wasapi2sink low-latency=true sync=false";
 #[cfg(not(windows))]
 const SINK: &str = "pulsesink buffer-time=30000 latency-time=5000 sync=false";
 
-const DECODE: &str = "fdsrc fd=0 do-timestamp=true ! application/x-rtp-stream,media=audio,clock-rate=48000,encoding-name=OPUS,payload=96 ! rtpstreamdepay ! rtpopusdepay ! queue leaky=downstream max-size-buffers=8 max-size-bytes=0 max-size-time=0 ! opusdec ! audioconvert ! audioresample";
+/// Usada também pela bancada (`sound::bench`), que troca só o `SINK` por um cano interno.
+pub(super) const DECODE: &str = "fdsrc fd=0 do-timestamp=true ! application/x-rtp-stream,media=audio,clock-rate=48000,encoding-name=OPUS,payload=96 ! rtpstreamdepay ! rtpopusdepay ! queue leaky=downstream max-size-buffers=8 max-size-bytes=0 max-size-time=0 ! opusdec ! audioconvert ! audioresample";
 
 pub async fn run(mut packets: Receiver<Vec<u8>>) -> Result<()> {
     let line = format!("{DECODE} ! {SINK}");
@@ -31,7 +32,7 @@ pub async fn run(mut packets: Receiver<Vec<u8>>) -> Result<()> {
 }
 
 /// Um pacote RTP com o tamanho à frente (RFC 4571).
-fn packet(order: u16, data: &[u8]) -> Vec<u8> {
+pub(super) fn packet(order: u16, data: &[u8]) -> Vec<u8> {
     let (micros, opus) = data.split_at(8);
     let stamp = u64::from_be_bytes(micros.try_into().unwrap()).wrapping_mul(48) / 1000;
     let mut out = Vec::with_capacity(14 + opus.len());
