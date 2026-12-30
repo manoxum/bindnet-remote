@@ -21,6 +21,9 @@ const TARGET: (Duration, Duration) = (Duration::from_millis(2), Duration::from_m
 const ENOUGH: u32 = 4;
 /// Cortes seguidos sem a fila descer: não é nossa.
 const CUTS: u8 = 4;
+/// Uma demora destas de repente é o rádio que parou, não fila nossa: só conta se a volta seguinte
+/// também a vir. Sem isto cada paragem cortava a janela e a imagem demorava a recuperar.
+const STALL: Duration = Duration::from_millis(30);
 
 #[derive(Clone)]
 pub struct Light {
@@ -39,6 +42,8 @@ pub struct Light {
     cutting: Option<(Duration, u64, u8)>,
     /// A janela a repor depois de esvaziar a rede para a medir.
     emptied: Option<u64>,
+    /// A volta anterior viu uma demora de paragem.
+    stalled: bool,
 }
 
 impl Light {
@@ -46,7 +51,7 @@ impl Light {
         let mtu = u64::from(mtu);
         let window = START * mtu;
         let (round, base) = (Round::new(now), Base::new(now));
-        Light { window, mtu, opening: true, round, batch: 0, usual: Duration::ZERO, base, steps: 0, cutting: None, emptied: None }
+        Light { window, mtu, opening: true, round, batch: 0, usual: Duration::ZERO, base, steps: 0, cutting: None, emptied: None, stalled: false }
     }
 
     pub(super) fn acked(&mut self, now: Instant, sent: Instant, bytes: u64, usual: Duration) {
@@ -88,6 +93,11 @@ impl Light {
         let target = (base / 4).clamp(TARGET.0, TARGET.1);
         // A que nunca escoa numa volta inteira: a variação do rádio não conta como fila.
         let queue = least - base;
+        if queue <= STALL {
+            self.stalled = false;
+        } else if !std::mem::replace(&mut self.stalled, true) {
+            return;
+        }
         if self.round.lost * 5 > self.round.acked + self.round.lost {
             self.opening = false;
             self.resize(self.window * 3 / 4);

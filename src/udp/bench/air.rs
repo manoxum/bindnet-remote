@@ -1,16 +1,16 @@
 //! Uma rede em tempo simulado, ao pacote: débito, fila, atraso, variação e perdas. O TCP e o UDP
 //! que nela passam sofrem o mesmo.
-use std::io::{IoSliceMut, Result};
-use std::net::SocketAddr;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
-use quinn::udp::{RecvMeta, Transmit};
-use quinn::{AsyncUdpSocket, UdpPoller};
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::{Instant, sleep_until};
+
+mod plug;
+mod stall;
+pub use plug::{Plug, address, plugs};
+use stall::awake;
+pub use stall::phones;
 
 #[derive(Clone, Copy)]
 pub struct Net {
@@ -20,6 +20,8 @@ pub struct Net {
     pub loss: f64,
     pub burst: f64,
     pub jitter_ms: f64,
+    /// O rádio pára, nos dois sentidos ao mesmo tempo, até este tempo de cada vez (uma por segundo).
+    pub stall_ms: f64,
 }
 
 /// O que a rede guarda antes de deitar fora: um ponto de acesso doméstico guarda mais ou menos isto.
@@ -37,6 +39,9 @@ struct Way {
 /// Um sentido da rede.
 pub struct Air {
     net: Net,
+    start: Instant,
+    /// A mesma nos dois sentidos: o rádio é um só.
+    series: u64,
     way: Mutex<Way>,
     parcels: UnboundedSender<(Instant, UnboundedSender<Vec<u8>>, Vec<u8>)>,
 }
@@ -51,15 +56,23 @@ impl Air {
             }
         });
         let now = Instant::now();
-        Arc::new(Air { net, way: Mutex::new(Way { free: now, last: now, dice: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, losing: false }), parcels })
+        Arc::new(Air {
+            net,
+            start: now,
+            series: seed / 1000,
+            way: Mutex::new(Way { free: now, last: now, dice: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, losing: false }),
+            parcels,
+        })
     }
 
     fn send(&self, to: &UnboundedSender<Vec<u8>>, data: &[u8]) {
         let (net, now, mut way) = (self.net, Instant::now(), self.way.lock().unwrap());
-        if way.free > now + QUEUE {
+        // Parado, o que se envia espera; a fila conta-se a partir de quando ele volta.
+        let back = |at: Instant| self.start + awake(at - self.start, net.stall_ms, self.series);
+        if way.free > back(now) + QUEUE {
             return;
         }
-        way.free = way.free.max(now) + Duration::from_secs_f64((data.len() + HEAD) as f64 * 8.0 / 1000.0 / net.kbps);
+        way.free = back(way.free.max(now)) + Duration::from_secs_f64((data.len() + HEAD) as f64 * 8.0 / 1000.0 / net.kbps);
         // Em rajadas: entra-se e sai-se de um mau bocado, com a média pedida.
         let leave = 1.0 / net.burst.max(1.0);
         let enter = leave * net.loss / (100.0 - net.loss);
@@ -80,65 +93,5 @@ impl Way {
         self.dice ^= self.dice >> 7;
         self.dice ^= self.dice << 17;
         (self.dice >> 11) as f64 / (1u64 << 53) as f64
-    }
-}
-
-/// Um socket ligado a outro por esta rede.
-pub struct Plug {
-    port: u16,
-    out: Arc<Air>,
-    to: UnboundedSender<Vec<u8>>,
-    arriving: Mutex<UnboundedReceiver<Vec<u8>>>,
-}
-
-pub fn address(port: u16) -> SocketAddr {
-    ([10, 0, 0, 1], port).into()
-}
-
-/// Dois sockets, nas portas 1 e 2.
-pub fn plugs(there: &Arc<Air>, back: &Arc<Air>) -> (Arc<Plug>, Arc<Plug>) {
-    let ((to_a, a), (to_b, b)) = (unbounded_channel(), unbounded_channel());
-    let plug = |port, out: &Arc<Air>, to, arriving| Arc::new(Plug { port, out: out.clone(), to, arriving: Mutex::new(arriving) });
-    (plug(1, there, to_b, a), plug(2, back, to_a, b))
-}
-
-impl std::fmt::Debug for Plug {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "Plug({})", self.port)
-    }
-}
-
-#[derive(Debug)]
-struct Always;
-
-impl UdpPoller for Always {
-    fn poll_writable(self: Pin<&mut Self>, _: &mut Context) -> Poll<Result<()>> {
-        Poll::Ready(Ok(()))
-    }
-}
-
-impl AsyncUdpSocket for Plug {
-    fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn UdpPoller>> {
-        Box::pin(Always)
-    }
-
-    fn try_send(&self, transmit: &Transmit) -> Result<()> {
-        self.out.send(&self.to, transmit.contents);
-        Ok(())
-    }
-
-    fn poll_recv(&self, context: &mut Context, buffers: &mut [IoSliceMut], metas: &mut [RecvMeta]) -> Poll<Result<usize>> {
-        let Some(data) = ready!(self.arriving.lock().unwrap().poll_recv(context)) else { return Poll::Pending };
-        buffers[0][..data.len()].copy_from_slice(&data);
-        metas[0] = RecvMeta { addr: address(3 - self.port), len: data.len(), stride: data.len(), ecn: None, dst_ip: None };
-        Poll::Ready(Ok(1))
-    }
-
-    fn local_addr(&self) -> Result<SocketAddr> {
-        Ok(address(self.port))
-    }
-
-    fn may_fragment(&self) -> bool {
-        false
     }
 }

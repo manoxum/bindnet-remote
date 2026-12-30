@@ -69,8 +69,7 @@ async fn scenario(name: &str, variant: &str, net: Net) {
         _ => tokio::spawn(capture::paced(start, computer.clone())),
     };
     let load = services::start(&there, &back, &computer, &viewer).await;
-    // Dez segundos para a qualidade assentar; depois conta-se.
-    sleep(Duration::from_secs(10)).await;
+    sleep(Duration::from_secs(10)).await; // para a qualidade assentar; depois conta-se
     score.from.store(score.now() as u64, Ordering::Relaxed);
     let sounds = tokio::spawn(speak(computer.clone(), score.clone()));
     let clicks = hand(&viewer, &score).await;
@@ -119,8 +118,8 @@ async fn hand(links: &Set, score: &Score) -> usize {
 }
 
 fn networks_to_try() -> Vec<(&'static str, Net)> {
-    let net = |mbps: f64, one_way_ms, loss, burst, jitter_ms| Net { kbps: mbps * 1000.0, one_way_ms, loss, burst, jitter_ms };
-    vec![
+    let net = |mbps: f64, one_way_ms, loss, burst, jitter_ms| Net { kbps: mbps * 1000.0, one_way_ms, loss, burst, jitter_ms, stall_ms: 0.0 };
+    let nets = [
         ("limpa: 100 Mbit/s, 4 ms", net(100.0, 2.0, 0.0, 1.0, 0.0)),
         ("perda 1 %: 60 Mbit/s, 6 ms", net(60.0, 3.0, 1.0, 1.0, 1.0)),
         ("perda 5 %: 40 Mbit/s, 10 ms", net(40.0, 5.0, 5.0, 1.0, 1.0)),
@@ -133,7 +132,8 @@ fn networks_to_try() -> Vec<(&'static str, Net)> {
         ("variação de 30 ms: 60 Mbit/s, 10 ms", net(60.0, 5.0, 0.0, 1.0, 30.0)),
         ("estreita: 6 Mbit/s, 20 ms", net(6.0, 10.0, 0.0, 1.0, 1.0)),
         ("estreita: 2 Mbit/s, 40 ms, 1 %", net(2.0, 20.0, 1.0, 1.0, 1.0)),
-    ]
+    ];
+    nets.into_iter().chain(air::phones()).collect()
 }
 
 #[tokio::test(start_paused = true)]
