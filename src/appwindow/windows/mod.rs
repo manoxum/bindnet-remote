@@ -1,4 +1,5 @@
 //! Windows como origem: ver o arrasto, apanhar a janela, assinalá-la e levar-lhe os gestos.
+pub mod buttons;
 mod curtain;
 mod drag;
 mod inject;

@@ -2,6 +2,8 @@
 use crate::wire::frames::Side;
 
 pub mod borders;
+#[cfg(any(windows, test))]
+pub mod buttons;
 pub mod door;
 
 /// Retângulo que envolve os ecrãs de um computador.

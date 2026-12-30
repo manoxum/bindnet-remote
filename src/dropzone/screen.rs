@@ -10,7 +10,6 @@ use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYME
 use windows::Win32::System::Ole::{CF_HDROP, ReleaseStgMedium};
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows_sys::Win32::Foundation::{POINT, RECT};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetSystemMetrics, SM_SWAPBUTTON, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_LBUTTONUP, WM_RBUTTONUP,
@@ -77,22 +76,13 @@ pub fn beside(side: Side) -> RECT {
     RECT { left, top, right: left + width, bottom: top + height }
 }
 
-/// Só o botão principal leva um arrasto; com os botões trocados é o direito do aparelho.
-pub fn primary_down() -> bool {
-    // SAFETY: só perguntas.
-    unsafe { GetAsyncKeyState(if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON.into() } else { VK_LBUTTON.into() }) < 0 }
-}
+pub use crate::appwindow::windows::buttons::{any_down as button_down, primary_down};
 
 /// A mensagem do gancho é o largar do botão principal (o gancho vê o botão físico).
 pub fn primary_up(message: u32) -> bool {
     // SAFETY: só uma pergunta.
     let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
     message == if swapped { WM_RBUTTONUP } else { WM_LBUTTONUP }
-}
-
-pub fn button_down() -> bool {
-    // SAFETY: só perguntas.
-    [VK_LBUTTON, VK_RBUTTON].into_iter().any(|key| unsafe { GetAsyncKeyState(key.into()) } < 0)
 }
 
 /// Porque é que o arrasto não se apanhou; sem nomes, e fora dos ganchos.

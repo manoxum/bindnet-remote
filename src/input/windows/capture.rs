@@ -88,10 +88,14 @@ unsafe extern "system" fn on_mouse(code: i32, message: WPARAM, data: LPARAM) -> 
     // O que outro nó injeta aqui não volta a sair.
     if code >= 0 {
         if event.flags & LLMHF_INJECTED != 0 {
+            appwindow::buttons::saw(message as u32, false);
             injected(message as u32, event);
         } else {
             hand::touched();
-            if mouse(message as u32, event) {
+            let taken = mouse(message as u32, event);
+            // Também os engolidos: o Windows não sabe deles.
+            appwindow::buttons::saw(message as u32, taken);
+            if taken {
                 return SWALLOW;
             }
         }

@@ -7,7 +7,6 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
 use windows_sys::Win32::UI::Accessibility::SetWinEventHook;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::{Moved, drag::on_move};
@@ -123,10 +122,9 @@ pub fn remote_button(code: u16, down: bool) {
     };
 }
 
-/// Há um botão do rato premido (qualquer um dos dois: podem estar trocados).
+/// Há um botão do rato premido, de facto (ver `buttons`).
 pub(super) fn button_down() -> bool {
-    // SAFETY: só perguntas.
-    [VK_LBUTTON, VK_RBUTTON].into_iter().any(|key| unsafe { GetAsyncKeyState(key.into()) } < 0)
+    super::buttons::any_down()
 }
 
 fn hook() {
