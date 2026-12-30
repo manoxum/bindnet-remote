@@ -9,8 +9,12 @@ pub const STATES: [&str; 3] = ["maximize", "fullscreen", "restore"];
 #[cfg(not(windows))]
 pub fn place(_title: String, _state: &'static str) {}
 
+/// Só muda o sítio: o tamanho é o que o visor escolher.
+#[cfg(not(windows))]
+pub fn place_at(_title: String, _x: i32, _y: i32) {}
+
 #[cfg(windows)]
-pub use windows::place;
+pub use windows::{place, place_at};
 
 #[cfg(windows)]
 mod windows {
@@ -39,6 +43,21 @@ mod windows {
                 }
             }
             eprintln!("não se encontrou a janela do monitor extra");
+        });
+    }
+
+    pub fn place_at(title: String, x: i32, y: i32) {
+        std::thread::spawn(move || {
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(50));
+                if let Some(window) = find(&title) {
+                    let flags = SWP_ASYNCWINDOWPOS | SWP_NOZORDER | SWP_NOSIZE;
+                    // SAFETY: não espera pela janela; se já fechou, só dá erro.
+                    unsafe { SetWindowPos(window, std::ptr::null_mut(), x, y, 0, 0, flags) };
+                    return;
+                }
+            }
+            eprintln!("não se encontrou o visor para o pôr onde o esqueleto foi largado");
         });
     }
 

@@ -15,6 +15,7 @@ use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 mod destination;
 mod drag;
 mod gestures;
+mod lift;
 mod source;
 mod stream;
 #[cfg(test)]
@@ -44,6 +45,8 @@ pub(super) struct State {
     aimed: String,
     /// Porque é que a última janela não passou, para o painel o dizer.
     notice: &'static str,
+    /// A janela cujo esqueleto foi largado no nó: passa quando o sistema a tiver.
+    lifted: Option<lift::Lifted>,
 }
 
 impl Hub {
@@ -54,7 +57,7 @@ impl Hub {
         Gate { controls_me: peer.node.drives_me(), screen: peer.node.screen, shows_windows }
     }
 
-    fn may_receive(&self, node: &str) -> bool {
+    pub(in crate::hub) fn may_receive(&self, node: &str) -> bool {
         let gate = self.gate(node);
         gate.controls_me && gate.screen && gate.shows_windows
     }
@@ -76,6 +79,7 @@ impl Hub {
             }
         }
         self.report_targets(&sides);
+        system::lifts(self.lift_sides());
         system::targets(sides);
     }
 

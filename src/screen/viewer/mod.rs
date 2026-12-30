@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
 pub use super::browser::open_window;
-pub use place::{STATES, WINDOW_STATE, place};
+pub use place::{STATES, WINDOW_STATE, place, place_at};
 #[cfg(test)]
 pub use upload::Staged;
 pub use upload::{DROP_KEY, DROP_SENT, Dropped};

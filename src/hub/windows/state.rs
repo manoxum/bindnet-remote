@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::hub::Hub;
-use crate::screen::viewer::{STATES, WINDOW_STATE, place};
+use crate::screen::viewer::{STATES, Screen, WINDOW_STATE, place, place_at};
 use crate::wire::frames::VIEW_INFO;
 use crate::wire::messages::{ViewInfo, encode};
 
@@ -50,4 +50,16 @@ impl crate::hub::Peer {
 /// O estado pedido por um `VIEW_INFO`, quando é disso que se trata.
 pub(in crate::hub) fn window_asked(data: &[u8]) -> Option<String> {
     Some(serde_json::from_slice::<ViewInfo>(data).ok()?.window).filter(|state| !state.is_empty())
+}
+
+/// O visor de uma janela que atravessou como esqueleto vai para onde este foi largado (no GNOME é a
+/// extensão que o faz; aqui só há o que fazer no Windows).
+pub(super) fn place_where_dropped(window: &Screen) {
+    let Some((x, y)) = crate::dropzone::placed() else { return };
+    let mut secret = [0; 8];
+    if getrandom::fill(&mut secret).is_ok() {
+        let title = format!("bindnet-{:016x}", u64::from_le_bytes(secret));
+        window.send(WINDOW_STATE, title.as_bytes());
+        place_at(title, x, y);
+    }
 }

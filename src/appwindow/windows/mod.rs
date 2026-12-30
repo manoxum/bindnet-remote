@@ -1,11 +1,13 @@
 //! Windows como origem: ver o arrasto, apanhar a janela, assinalá-la e levar-lhe os gestos.
 mod drag;
 mod inject;
+mod lift;
 mod mark;
 mod watch;
 mod window;
 
 pub use inject::Target;
+pub use lift::{fetch, lift_cancel, lifts, skeleton};
 pub use mark::Mark;
 pub use watch::{keeps, pressed, remote_button, shoved, start, targets, tell};
 pub use window::{out_of_reach, picture};

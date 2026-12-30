@@ -64,6 +64,10 @@ pub fn keeps(side: Side) -> bool {
         #[cfg(test)]
         return false;
     }
+    // Por onde pode atravessar como esqueleto avisa-se o centro, que cancela este arrasto.
+    if button_down() {
+        super::lift::pushed(moving, side, INJECTED.load(Ordering::Relaxed));
+    }
     if INJECTED.load(Ordering::Relaxed) || TARGETS.load(Ordering::Relaxed) & bit(side) == 0 {
         return false;
     }

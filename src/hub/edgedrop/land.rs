@@ -3,10 +3,10 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::frame::{BACK, CANCEL, GHOST, SEND, message};
+use super::frame::{BACK, CANCEL, GHOST, SEND, WINDOW, WINDOW_BACK, message};
 use super::note::note;
 use crate::dropzone::{self, Spot};
-use crate::hub::{Event, Hub};
+use crate::hub::Hub;
 use crate::wire::frames::CARRY;
 
 /// Um largar mais cedo que isto não é da referência: a pessoa ainda nem a viu.
@@ -16,12 +16,16 @@ const LIST: Duration = Duration::from_secs(30);
 /// Uma referência que ninguém larga.
 const SHOWN_FOR: Duration = Duration::from_secs(90);
 
+mod skeleton;
+
 pub(super) struct Ghost {
     pub(super) node: String,
     batch: u32,
     /// O botão é o daqui (o arrasto veio do computador que este controla).
     pub(super) local: bool,
     since: Instant,
+    /// É o esqueleto de uma janela: ao largar não há ficheiros, há uma janela por vir.
+    window: bool,
 }
 
 #[derive(Default)]
@@ -43,15 +47,16 @@ impl Hub {
         let Some((&kind, rest)) = data.split_first() else { return };
         let Some((batch, label)) = rest.split_at_checked(4) else { return };
         let batch = u32::from_be_bytes(batch.try_into().unwrap_or_default());
+        if let WINDOW | WINDOW_BACK = kind {
+            return self.skeleton_asked(node, batch, label, kind == WINDOW_BACK);
+        }
         let label: String = String::from_utf8_lossy(label).chars().filter(|c| !c.is_control()).take(80).collect();
         match kind {
             // Só quem manda neste computador mostra cá uma referência; um nó «só ver» não.
             GHOST if self.peers.get(node).is_some_and(|peer| peer.node.drives_me()) => self.show_ghost(node, batch, label, false),
             // Arrastámos no nó com o rato daqui, ainda premido: o rato volta, e a referência com ele.
             BACK if self.pilot.target().as_deref() == Some(node) && self.pilot.drags_home() && self.land_refusal(node, true).is_none() => {
-                let before = self.pilot.target();
-                self.pilot.abort(&mut self.peers);
-                self.crossed(before, None);
+                self.come_home();
                 self.show_ghost(node, batch, label, true);
             }
             GHOST | BACK => {
@@ -84,15 +89,15 @@ impl Hub {
         self.hide_ghost(true);
         // De quem é o que vai cair aqui.
         let label = self.peers.get(node).map_or_else(|| label.clone(), |peer| format!("{label} · {}", peer.node.name));
-        self.carry.land.ghost = Some(Ghost { node: node.into(), batch, local, since: Instant::now() });
-        let (spot, events, node) = (dropzone::ghost(label, local), self.events.clone(), node.to_string());
-        tokio::spawn(async move {
-            let _ = events.send(Event::Landed { node, batch, spot: spot.await });
-        });
+        self.carry.land.ghost = Some(Ghost { node: node.into(), batch, local, since: Instant::now(), window: false });
+        self.await_spot(node, batch, dropzone::ghost(label, local, None));
     }
 
     pub(in crate::hub) fn ghost_landed(&mut self, node: &str, batch: u32, spot: Option<Spot>) {
         let Some(ghost) = self.carry.land.ghost.take_if(|ghost| ghost.node == node && ghost.batch == batch) else { return };
+        if ghost.window {
+            return self.skeleton_landed(node, batch, spot.is_some() && ghost.since.elapsed() >= SEEN, ghost.local);
+        }
         let refusal = self.land_refusal(node, ghost.local);
         let allowed = refusal.is_none() && (ghost.local || self.peers.get(node).is_some_and(|peer| peer.node.drives_me()));
         let Some(peer) = self.peers.get_mut(node) else { return };
@@ -134,14 +139,5 @@ impl Hub {
         }
         self.carry.land.waiting.take_if(|waiting| waiting.0 == node);
         self.offer_gone(node);
-    }
-
-    /// `tell`: quem ofereceu fica a saber que já não se quer.
-    pub(in crate::hub) fn hide_ghost(&mut self, tell: bool) {
-        let Some(ghost) = self.carry.land.ghost.take() else { return };
-        dropzone::unghost();
-        if let Some(peer) = self.peers.get_mut(&ghost.node).filter(|_| tell) {
-            peer.links.send(CARRY, message(CANCEL, ghost.batch, ""));
-        }
     }
 }

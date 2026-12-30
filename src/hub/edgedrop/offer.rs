@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::frame::{BACK, CANCEL, GHOST, label, message};
+use super::frame::{BACK, CANCEL, label, message};
 use super::note::note;
 use super::out::Gesture;
 use crate::dropzone;
@@ -17,10 +17,13 @@ const CROSSING: Duration = Duration::from_secs(5);
 /// Com a referência do outro lado, à espera de ser largada.
 const LONGEST: Duration = Duration::from_secs(90);
 
+mod window;
+use window::Load;
+
 pub(super) struct Offer {
     node: String,
     batch: u32,
-    paths: Vec<PathBuf>,
+    load: Load,
     /// O que se lê na referência; lê-se o disco uma só vez, ao apanhar.
     label: String,
     /// A referência já está do outro lado; e se foi este rato que a levou.
@@ -45,7 +48,8 @@ impl Hub {
             peer.links.send(CARRY, message(BACK, batch, &label));
         }
         dropzone::carrying(!theirs);
-        self.carry.offer = Some(Offer { node, batch, paths, label, shown: theirs, carried: !theirs, released: false, since: Instant::now() });
+        let load = Load::Files(paths);
+        self.carry.offer = Some(Offer { node, batch, load, label, shown: theirs, carried: !theirs, released: false, since: Instant::now() });
     }
 
     /// O botão continua premido e o rato já está no nó: mostra-se lá a referência.
@@ -55,7 +59,7 @@ impl Hub {
         offer.shown = true;
         note("o rato passou com o botão premido: referência pedida ao outro lado");
         if let Some(peer) = self.peers.get_mut(&offer.node) {
-            peer.drive(CARRY, message(GHOST, offer.batch, &offer.label));
+            peer.drive(CARRY, offer.crossing());
         }
     }
 
@@ -90,8 +94,13 @@ impl Hub {
             return note("pedido de envio sem oferta à espera (expirou, ou o botão daqui não foi visto a subir)");
         };
         dropzone::carrying(false);
-        if !self.carry_files(node, offer.paths, batch) {
-            note("pedido de envio recebido, mas o nó já não o aceita");
+        match offer.load {
+            Load::Window(window, _) => self.lift_wanted(node.into(), window),
+            Load::Files(paths) => {
+                if !self.carry_files(node, paths, batch) {
+                    note("pedido de envio recebido, mas o nó já não o aceita");
+                }
+            }
         }
     }
 
@@ -124,7 +133,7 @@ impl Hub {
     }
 
     pub(super) fn recheck_offer(&mut self) {
-        let off = |offer: &&Offer| self.peers.get(&offer.node).is_none_or(|peer| !peer.node.clipboard_files);
+        let off = |offer: &&Offer| !self.covers(offer);
         if self.carry.offer.as_ref().filter(off).is_some() {
             self.give_up_offer("o acordo ou a ligação deixaram de o cobrir");
         }

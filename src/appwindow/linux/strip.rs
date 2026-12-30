@@ -44,10 +44,10 @@ pub fn can_ghost() -> bool {
 }
 
 /// `local`: é a própria extensão que vê o botão subir.
-pub fn ghost(label: &str, local: bool) -> oneshot::Receiver<Option<Spot>> {
+pub fn ghost(label: &str, local: bool, size: Option<(u16, u16)>) -> oneshot::Receiver<Option<Spot>> {
     let (done, spot) = oneshot::channel();
     *LANDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(done);
-    tell_shell(&serde_json::json!({ "c": "ghost", "text": label, "local": local }).to_string());
+    tell_shell(&serde_json::json!({ "c": "ghost", "text": label, "local": local, "size": size }).to_string());
     spot
 }
 

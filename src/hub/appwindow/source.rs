@@ -17,13 +17,14 @@ impl Hub {
             Moved::Lost(window) => self.window_lost(window),
             Moved::Resized(window) => self.window_resized(window),
             Moved::Held(side) => self.edge_held(side),
+            Moved::Pushed { window, side, injected } => self.window_pushed(window, side, injected),
         }
     }
 
     /// A janela é a que o sistema disse; o destino depende de quem a arrastou (ver `drag`).
     pub(in crate::hub) fn window_dropped(&mut self, window: isize, sides: &[Side], injected: bool) {
         // Quem já vê este ecrã tem o visor ocupado: recusava o segundo.
-        let Some(node) = self.receiver_of(sides, injected) else { return };
+        let Some(node) = self.lifted_to(window).or_else(|| self.receiver_of(sides, injected)) else { return };
         let gate = self.gate(&node);
         if !self.window_share.origin.start(&node, window, gate) {
             return note("já há uma janela solta, ou o acordo não chega");

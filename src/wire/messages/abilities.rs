@@ -31,6 +31,9 @@ pub struct Abilities {
     pub carries: bool,
     /// Atravessa ficheiros por referência: um ícone segue o ponteiro e só se envia ao largar.
     pub ghost: bool,
+    /// Mostra o esqueleto de uma janela que atravessa e põe o visor onde for largado (CARRY 5 e 6).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub window_ghost: bool,
     /// Sabe mostrar uma janela solta de outro nó (WINDOW_OPEN).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub windows: bool,
@@ -59,6 +62,7 @@ impl Abilities {
         drops: cfg!(any(target_os = "linux", windows)),
         carries: cfg!(any(target_os = "linux", windows)),
         ghost: cfg!(any(target_os = "linux", windows)),
+        window_ghost: cfg!(any(target_os = "linux", windows, test)),
         windows: true,
         window_source: crate::appwindow::system::SOURCE,
         window_resizes: crate::appwindow::system::SOURCE,

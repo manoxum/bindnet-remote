@@ -6,7 +6,7 @@ use windows_sys::Win32::UI::Accessibility::HWINEVENTHOOK;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::watch::{INJECTED, MOVING, REMOTE, TARGETS, bit, button_down, tell};
-use super::{Moved, inject, window};
+use super::{Moved, inject, lift, window};
 use crate::appwindow::detect::{is_move, touching, whereabouts};
 use crate::appwindow::log::note;
 use crate::wire::frames::Side;
@@ -45,6 +45,7 @@ pub(super) unsafe extern "system" fn on_move(_: HWINEVENTHOOK, event: u32, hwnd:
             Some(why) => note(why),
             None => {
                 INJECTED.store(injected, Ordering::Relaxed);
+                lift::fresh();
                 MOVING.store(handle, Ordering::Relaxed);
                 tell(Moved::Started { injected });
             }

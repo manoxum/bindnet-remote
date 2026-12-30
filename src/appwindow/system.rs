@@ -1,14 +1,14 @@
 //! A interface comum do que depende do sistema de origem. O centro só conhece isto: um sistema
 //! novo (GNOME) entra aqui, com as mesmas funções, e anuncia-se com `SOURCE`.
 //!
-//! Do sistema pede-se: `start` (os acontecimentos), `targets` (as bordas que recebem), `picture`
+//! Do sistema pede-se: `start` (os acontecimentos), `targets` e `lifts` (bordas), `picture`
 //! (como apanhar a janela), `Target` (os gestos presos a ela) e `Mark` (o sinal visível). Um
 //! `Target::take` que devolva um `Act` para um apontar é feito tal e qual pelo centro; para
 //! botões, rodas e teclas só diz se o gesto se pode fazer. Destino pode ser qualquer sistema.
 #[cfg(all(target_os = "linux", not(test)))]
-pub use super::linux::{Mark, Target, picture, targets};
+pub use super::linux::{Mark, Target, lift::fetch, lift::lift_cancel, lift::lifts, lift::skeleton, picture, targets};
 #[cfg(all(windows, not(test)))]
-pub use super::windows::{Mark, Target, picture, targets};
+pub use super::windows::{Mark, Target, fetch, lift_cancel, lifts, picture, skeleton, targets};
 use crate::wire::frames::Side;
 
 /// Este computador sabe ser a origem de uma janela solta.
@@ -36,6 +36,14 @@ pub enum Moved {
     Held(Side),
     /// Mudou de tamanho: a imagem tem de recomeçar.
     Resized(isize),
+    /// A janela a ser arrastada empurra uma borda por onde pode atravessar como esqueleto.
+    Pushed { window: isize, side: Side, injected: bool },
+}
+
+/// Largura e altura da janela em milésimos do ecrã dela, e o título.
+pub struct Skeleton {
+    pub size: (u16, u16),
+    pub title: String,
 }
 
 /// `None`: este sistema não é origem. No GNOME só chegam acontecimentos com a extensão ligada.
@@ -51,9 +59,9 @@ pub fn start() -> Option<tokio::sync::mpsc::UnboundedReceiver<Moved>> {
 }
 
 #[cfg(test)]
-pub use other::RESIZED;
+pub use other::{LIFTED, RESIZED};
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
-pub use other::{Mark, Target, picture, start, targets};
+pub use other::{Mark, Target, fetch, lift_cancel, lifts, picture, skeleton, start, targets};
 
 /// Sem origem. Os ensaios usam uma janela a fingir.
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
@@ -82,6 +90,25 @@ mod other {
     }
 
     pub fn targets(_sides: impl IntoIterator<Item = Side>) {}
+
+    pub fn lifts(_sides: impl IntoIterator<Item = Side>) {}
+
+    pub fn skeleton(_window: isize) -> Option<super::Skeleton> {
+        cfg!(test).then(|| super::Skeleton { size: (500, 500), title: "Notas".into() })
+    }
+
+    #[cfg(test)]
+    thread_local!(pub static LIFTED: std::cell::Cell<u32> = Default::default());
+
+    pub fn lift_cancel(_window: isize) {
+        #[cfg(test)]
+        LIFTED.set(LIFTED.get() + 1);
+    }
+
+    /// A janela atravessou e foi largada: o sistema passa a apanhá-la.
+    pub fn fetch(window: isize) -> Option<Moved> {
+        cfg!(test).then(|| Moved::Dropped { window, sides: vec![], injected: false })
+    }
 
     // Os tamanhos pedidos às janelas, para os ensaios (correm todos numa só linha de execução).
     #[cfg(test)]

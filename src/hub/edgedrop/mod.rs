@@ -18,8 +18,9 @@ mod out;
 mod press;
 mod shown;
 
+pub(in crate::hub) use frame::{CANCEL, SEND, message};
 #[cfg(test)]
-pub(in crate::hub) use frame::{BACK, GHOST, message};
+pub(in crate::hub) use frame::{BACK, GHOST};
 pub use out::gesture_of;
 
 /// O arrasto que está a sair daqui e o que está a chegar.

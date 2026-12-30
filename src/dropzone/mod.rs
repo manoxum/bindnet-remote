@@ -20,11 +20,16 @@ mod linux;
 mod windows;
 
 #[cfg(all(windows, not(test)))]
-pub use ghost::{can_take, ghost, hooked, land, unghost};
+pub use ghost::{can_take, ghost, hooked, land, skeleton::placed, unghost};
 #[cfg(all(target_os = "linux", not(test)))]
 pub use linux::{can_take, ghost, land, unghost};
+/// No GNOME é a extensão que põe o visor onde o esqueleto foi largado.
+#[cfg(all(target_os = "linux", not(test)))]
+pub fn placed() -> Option<(i32, i32)> {
+    None
+}
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
-pub use other::{can_take, ghost, land, unghost};
+pub use other::{can_take, ghost, land, placed, unghost};
 /// Do que a referência diz (`nome/ (+2) · computador`): a extensão do primeiro, só letras e
 /// números (o texto vem do outro lado e não pode chegar ao sistema como caminho), e se é pasta.
 #[cfg(any(windows, test))]

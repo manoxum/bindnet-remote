@@ -56,6 +56,7 @@ pub fn heard(line: &str) {
         }
         Ok(Heard::Over { pid, over }) => super::strip::answered(pid, over),
         Ok(Heard::Spot(spot)) => super::strip::landed(spot),
+        Err(_) if super::lift::heard(line) => {}
         Err(_) => note("a extensão disse algo que não se percebe (versões diferentes?)"),
     }
 }
@@ -87,7 +88,7 @@ fn begin(id: u64) {
 fn end(id: u64, at: (f64, f64), screen: Area) {
     let moving = state().moving.take();
     state().dragging.send_replace(false);
-    let Some((_, injected)) = moving.filter(|(moved, _)| *moved == id) else { return note("fim de um arrasto cujo início não contou") };
+    let Some((_, injected)) = moving.filter(|(moved, _)| *moved == id) else { return note("fim de um arrasto que não contou (ou que atravessou como esqueleto)") };
     let reached: Vec<Side> = touching(at, screen).collect();
     if reached.is_empty() {
         return note(&format!("janela largada longe das bordas do ecrã ({})", whereabouts(at, screen)));
@@ -140,7 +141,7 @@ fn canvas(view: &View) -> (u32, u32) {
 }
 
 /// Abre a captura só dessa janela e só depois a entrega ao centro.
-async fn capture(id: u64, sides: Vec<Side>, injected: bool) {
+pub(super) async fn capture(id: u64, sides: Vec<Side>, injected: bool) {
     let Some(view) = state().seen.remove(&id) else { return note("a extensão não descreveu a janela largada") };
     match window_cast(id).await {
         Ok((node, cast)) => {

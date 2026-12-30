@@ -2,6 +2,7 @@ use super::{Hub, peer::Task, phones::again};
 
 mod drop;
 mod state;
+use state::place_where_dropped;
 pub(super) use state::window_asked;
 mod stop;
 mod withdraw;
@@ -89,7 +90,10 @@ impl Hub {
                     return screen.send(VIEW_INFO, &encode(&ViewInfo { error, ..ViewInfo::default() }));
                 }
                 peer.links.watch(true);
-                if peer.frameless { screen.send(VIEW_INFO, protocol::FRAMELESS) }
+                if peer.frameless {
+                    screen.send(VIEW_INFO, protocol::FRAMELESS);
+                    place_where_dropped(&screen);
+                }
                 peer.window = Some((window, screen));
                 peer.usage.opened();
                 peer.tell_window();

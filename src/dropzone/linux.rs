@@ -59,8 +59,9 @@ pub fn can_take() -> bool {
     strip::can_ghost()
 }
 
-pub fn ghost(label: String, local: bool) -> impl Future<Output = Option<super::Spot>> + Send + 'static {
-    let spot = strip::ghost(&label, local);
+/// `size`: o esqueleto de uma janela, em milésimos do ecrã.
+pub fn ghost(label: String, local: bool, size: Option<(u16, u16)>) -> impl Future<Output = Option<super::Spot>> + Send + 'static {
+    let spot = strip::ghost(&label, local, size);
     async move {
         match spot.await {
             Ok(Some(spot)) if spot.at == "app" && spot.id != 0 => {

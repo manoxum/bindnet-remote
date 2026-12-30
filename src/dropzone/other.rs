@@ -30,7 +30,7 @@ pub fn can_take() -> bool {
 }
 
 /// `None`: desistiu-se.
-pub fn ghost(label: String, local: bool) -> impl Future<Output = Option<Spot>> + Send + 'static {
+pub fn ghost(label: String, local: bool, _size: Option<(u16, u16)>) -> impl Future<Output = Option<Spot>> + Send + 'static {
     let (done, spot) = tokio::sync::oneshot::channel();
     #[cfg(test)]
     {
@@ -54,6 +54,10 @@ pub fn land() {
 /// O gancho do rato do Windows chama-o; a fingir não há referência nele.
 #[cfg(windows)]
 pub fn hooked(_message: u32) {}
+
+pub fn placed() -> Option<(i32, i32)> {
+    None
+}
 
 pub fn unghost() {
     #[cfg(test)]
