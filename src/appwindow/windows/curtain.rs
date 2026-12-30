@@ -34,3 +34,26 @@ pub(super) unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPAR
     }
     0
 }
+
+/// Para o registo: o que o sistema diz da cortina depois de posta. Só números e sins.
+pub(super) fn state(mark: HWND, hwnd: HWND, cloaked: bool, veiled: bool) -> String {
+    // SAFETY: só perguntas; o que se escreve é nosso.
+    unsafe {
+        let mut area = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        GetWindowRect(mark, &mut area);
+        let mut at = hwnd;
+        let above = (0..512).any(|_| {
+            at = GetWindow(at, GW_HWNDPREV);
+            at == mark
+        });
+        format!(
+            "cortina: criada={} visível={} por cima={above} noutra área={cloaked} janela escondida={veiled} {}x{} em {},{}",
+            !mark.is_null(),
+            IsWindowVisible(mark) != 0,
+            area.right - area.left,
+            area.bottom - area.top,
+            area.left,
+            area.top,
+        )
+    }
+}
