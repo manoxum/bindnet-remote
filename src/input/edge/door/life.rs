@@ -6,6 +6,8 @@
 pub const GRACE: u32 = 33;
 /// Passos entre duas perguntas ao centro, com o arrasto no extremo e sem resposta.
 pub const AGAIN: u32 = 17;
+/// Passos sem o arrasto sair até o Escape se repetir (menos de `GRACE` no total).
+pub const RETRY: u32 = 8;
 
 #[derive(Clone, Copy, Default)]
 pub struct Seen {
@@ -39,6 +41,8 @@ pub struct Life {
     done: bool,
     wait: u32,
     late: u32,
+    /// Passos desde o primeiro Escape.
+    since: u32,
 }
 
 impl Life {
@@ -50,7 +54,13 @@ impl Life {
         }
         if self.cancelled {
             self.done = seen.left && seen.files;
-            return if self.done { Act::Caught } else { Act::Nothing };
+            if self.done {
+                return Act::Caught;
+            }
+            // Ainda cá dentro: o Escape não fez nada, e sem outro o arrasto ficava por levar.
+            self.since += 1;
+            let again = seen.over && self.since < GRACE && self.since.is_multiple_of(RETRY);
+            return if again { Act::Cancel } else { Act::Nothing };
         }
         if !(seen.over && seen.files && seen.at_edge) {
             return Act::Nothing;
@@ -88,6 +98,7 @@ impl Life {
         match () {
             _ if self.done && self.cancelled => "o arrasto foi apanhado",
             _ if self.done => "largado",
+            _ if self.cancelled && self.over => "o Escape não cancelou o arrasto",
             _ if self.late >= GRACE => "o sistema não disse como o arrasto acabou",
             _ => "o círculo saiu",
         }

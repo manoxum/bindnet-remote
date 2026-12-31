@@ -108,7 +108,7 @@ pub fn offer(files: &[PathBuf], at: (i32, i32), ready: tokio::sync::oneshot::Sen
     let ended = (ours && clicked(window)).then(run).ok_or_else(|| buttons::missed(ours, at, pointer::position()));
     // SAFETY: criada acima.
     unsafe { DestroyWindow(window) };
-    ended?.map(drop).map_err(|problem| problem.to_string())
+    ended?.map(|effect| super::app::ended(allowed, effect)).map_err(|problem| problem.to_string())
 }
 
 pub(super) fn own_window(at: (i32, i32)) -> Result<HWND, String> {

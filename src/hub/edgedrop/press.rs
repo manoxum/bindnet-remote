@@ -6,7 +6,7 @@ use std::time::Duration;
 use super::into::discard;
 use super::note::note;
 use crate::dragout;
-use crate::dropzone::Aim;
+use crate::dropzone::{self, Aim};
 use crate::hub::{Event, Hub};
 use crate::input::{Act, keys};
 use crate::wire::frames::{BUTTON, MOTION, POINTER, SCROLL, read_code};
@@ -48,6 +48,10 @@ impl Hub {
         let button = dragout::primary();
         let Some(into) = self.carry.into.as_mut() else { return };
         (into.preparing, into.pressed) = (false, Some(button));
+        if into.resumed {
+            note("arrasto retomado começado: a porta mostra o regresso");
+            dropzone::resumed();
+        }
         // Tudo de seguida: um largar do nó fica sempre depois, já com o ponteiro no sítio. O rolar
         // de zero impede que os dois movimentos se juntem num que não mexe.
         for act in [Act::Button(button, true), Act::Motion(NUDGE, 0.0), Act::Scroll(0, 0), Act::Motion(-NUDGE, 0.0)] {

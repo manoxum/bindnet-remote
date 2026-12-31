@@ -51,7 +51,15 @@ impl Window {
         let at = POINT { x: middle.0 - cx, y: middle.1 - cy };
         // SAFETY: a janela acabada de criar.
         unsafe { ShowWindow(handle, SW_SHOWNOACTIVATE) };
-        Some(Window { handle, side, at, verb: wide(verb), name: wide(name), light: crate::dropzone::light(), back: verb == "A voltar de" })
+        Some(Window {
+            handle,
+            side,
+            at,
+            verb: wide(verb),
+            name: wide(name),
+            light: crate::dropzone::light(),
+            back: verb == "A voltar de" || verb == "Voltar para",
+        })
     }
 
     /// A voltar, a porta cresce da borda; a chegar, encolhe de fora.

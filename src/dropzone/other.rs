@@ -21,6 +21,8 @@ thread_local! {
     /// Uma referência por computador: nos ensaios todos correm na mesma thread, cada um na sua tarefa.
     pub static LANDS: std::cell::RefCell<Vec<Land>> = Default::default();
     pub static SPOT: std::cell::RefCell<Spot> = Default::default();
+    /// Arrastos retomados aqui que se disseram à porta como regresso.
+    pub static RESUMED: std::cell::Cell<usize> = Default::default();
     pub static PREVIEWS: std::cell::Cell<u32> = Default::default();
     /// As bordas por onde se perguntou pelo botão.
     pub static ASKED: std::cell::RefCell<Vec<Side>> = Default::default();
@@ -84,6 +86,11 @@ pub fn placed() -> Option<(i32, i32)> {
 }
 
 pub fn returning() {}
+
+pub fn resumed() {
+    #[cfg(test)]
+    RESUMED.set(RESUMED.get() + 1);
+}
 
 pub fn unghost() {
     #[cfg(test)]

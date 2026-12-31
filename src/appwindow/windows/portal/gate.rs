@@ -74,8 +74,9 @@ impl Show {
         }
         let dragging = held && !self.crossed && (moving || FILE.load(Ordering::Relaxed));
         if dragging && !self.gates.iter().any(|gate| matches!(gate.phase, Phase::Open | Phase::Swallowed)) {
-            self.gates.extend(open(doors, || Phase::Open, "Enviar para"));
-            note_as("borda", &format!("porta mostrada: {} borda(s), {}", self.gates.len(), if moving { "janela" } else { "ficheiros" }));
+            let verb = if super::BACK.load(Ordering::Relaxed) { "Voltar para" } else { "Enviar para" };
+            self.gates.extend(open(doors, || Phase::Open, verb));
+            note_as("borda", &format!("porta mostrada ({verb}): {} borda(s), {}", self.gates.len(), if moving { "janela" } else { "ficheiros" }));
         }
         let (x, y) = cursor();
         let screen = screen_at((x, y));

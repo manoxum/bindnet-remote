@@ -6,7 +6,7 @@ use tokio::time::sleep;
 use super::guard::dragging_there;
 use super::*;
 use crate::dragout::PREPARED;
-use crate::dropzone::GHOSTS;
+use crate::dropzone::{GHOSTS, RESUMED};
 
 /// Começado em `b`, trazido para casa, e levado de volta sem largar: recomeça lá, e outra vez.
 #[tokio::test]
@@ -22,6 +22,7 @@ async fn carried_home_and_back_the_drag_goes_on_there() {
         let files = PREPARED.with_borrow(Clone::clone);
         assert!(files.len() == round && files[round - 1] == [dir.join("enviar/nota.txt")], "{files:?}");
         assert!(b.did().contains(&Act::Button(272, true)));
+        assert_eq!(RESUMED.get(), round, "a porta de lá diz que é um regresso");
         assert!(!dir.join("apontada/nota.txt").exists(), "nada se copia");
         DROPPED.set(vec![dir.join("enviar/nota.txt")]);
         a.input(Input::Motion(600.0, 0.0));

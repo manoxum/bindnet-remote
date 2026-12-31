@@ -65,7 +65,9 @@ impl Hub {
             // O botão é o dele, ainda premido: conta para saber de quem é o arrasto e se volta à borda.
             peer.held.set(keys::LEFT_BUTTON, true);
         }
+        note("retoma aceite: o arrasto daqui recomeça com os mesmos ficheiros");
         let into = self.landing(node, batch);
+        into.resumed = true;
         (into.files, into.wanted) = (Some((None, paths)), Some(Instant::now()));
         self.start_landing();
         true

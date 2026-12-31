@@ -78,3 +78,16 @@ fn the_rat_is_never_held_by_something_already_closed() {
     assert_eq!(holds(true, 0, 2, 2, false, false, false), (false, false), "sem botão");
     assert_eq!(holds(true, 0, 2, 2, true, false, true), (false, false), "a atravessar");
 }
+
+#[test]
+fn an_escape_that_cancelled_nothing_is_sent_again() {
+    // Homex, 18:16:09: apanhado, o arrasto nunca saiu, e a zona fechou 1 s depois sem nada.
+    let mut life = Life::default();
+    assert_eq!(life.step(pushing(Some(true))), Act::Cancel);
+    let sent: Vec<_> = (1..=GRACE).filter(|_| life.step(pushing(Some(true))) == Act::Cancel).collect();
+    assert_eq!(sent, [RETRY, RETRY * 2, RETRY * 3, RETRY * 4], "com o arrasto ainda lá dentro, e sem insistir para sempre");
+    for _ in 0..GRACE {
+        life.stays(false);
+    }
+    assert_eq!(life.why(), "o Escape não cancelou o arrasto");
+}

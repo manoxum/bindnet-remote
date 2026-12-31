@@ -28,6 +28,8 @@ pub(super) struct Into {
     /// A origem do arrasto está a preparar-se, ou o botão já está premido (e qual).
     pub preparing: bool,
     pub pressed: Option<u16>,
+    /// É o arrasto que daqui saiu e voltou sem se largar.
+    pub resumed: bool,
 }
 
 #[derive(Default)]

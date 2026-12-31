@@ -109,6 +109,8 @@ impl Hub {
 
 /// Copia sem nunca mover nem substituir; na própria pasta de origem não faz nada.
 fn copy_into(paths: &[PathBuf], folder: &Path) {
+    let there = paths.iter().filter(|path| path.file_name().is_some_and(|name| folder.join(name).exists())).count();
+    note(&format!("largado em casa numa pasta: {} por copiar, {there} já lá estavam", paths.len() - there));
     for path in paths {
         let Some(name) = path.file_name() else { continue };
         let to = folder.join(name);

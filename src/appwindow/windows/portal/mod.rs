@@ -11,10 +11,13 @@ use super::watch::MOVING;
 use crate::input::edge::door;
 use crate::wire::frames::Side;
 
+mod back;
 mod detect;
 mod gate;
 mod paint;
 mod snap;
+use back::{BACK, RETURNING};
+pub use back::{arrive, resumed, returning};
 
 /// Píxeis com o botão premido a partir dos quais se vai ver se é um arrasto.
 const DRAGGED: i32 = 24;
@@ -63,7 +66,10 @@ pub fn hook(message: u32, at: POINT) {
             DOWN_Y.store(at.y, Ordering::Relaxed);
             ARMED.store(ANY.load(Ordering::Relaxed), Ordering::Relaxed);
         }
-        WM_LBUTTONUP | WM_RBUTTONUP => ARMED.store(false, Ordering::Relaxed),
+        WM_LBUTTONUP | WM_RBUTTONUP => {
+            BACK.store(false, Ordering::Relaxed);
+            ARMED.store(false, Ordering::Relaxed);
+        }
         WM_MOUSEMOVE if ARMED.load(Ordering::Relaxed) => {
             let far = (at.x - DOWN_X.load(Ordering::Relaxed)).abs().max((at.y - DOWN_Y.load(Ordering::Relaxed)).abs());
             if far > DRAGGED && ARMED.swap(false, Ordering::Relaxed) {
@@ -88,17 +94,6 @@ pub fn window() {
 
 pub fn swallow() {
     post(SWALLOW);
-}
-
-/// A próxima chegada é um regresso do que se levava: a porta diz isso.
-pub(super) static RETURNING: AtomicBool = AtomicBool::new(false);
-
-pub fn returning() {
-    RETURNING.store(true, Ordering::Relaxed);
-}
-
-pub fn arrive() {
-    post(ARRIVE);
 }
 
 /// Com um arrasto (janela ou ficheiro), só a porta deixa passar; sem ele, a borda toda, como sempre.

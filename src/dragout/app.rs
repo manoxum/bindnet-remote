@@ -138,3 +138,9 @@ pub fn deliver(files: Vec<PathBuf>, aim: Aim) -> impl Future<Output = Result<(),
 pub(super) fn allowed(files: &[std::path::PathBuf]) -> DROPEFFECT {
     if crate::clipboard::files::store::own(files) { DROPEFFECT_COPY | DROPEFFECT_MOVE } else { DROPEFFECT_COPY }
 }
+
+/// Para o próximo ensaio: o que se permitiu e o que o destino fez (1 copiou, 2 moveu, 0 nada, ou
+/// moveu-os ele próprio).
+pub(super) fn ended(allowed: DROPEFFECT, effect: DROPEFFECT) {
+    crate::appwindow::log::note_as("borda", &format!("arrasto começado aqui acabou: permitido {}, efeito {}", allowed.0, effect.0));
+}
