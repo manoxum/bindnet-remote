@@ -13,6 +13,8 @@ use tokio::sync::oneshot;
 use super::serve::header;
 use super::{Event, Viewer};
 
+mod name;
+
 /// Entre o agente e a janela: o segredo de envio, e quanto já seguiu (0 a 100).
 pub const DROP_KEY: u8 = 128;
 pub const DROP_SENT: u8 = 129;
@@ -80,7 +82,7 @@ pub async fn receive(mut stream: TcpStream, head: &str, path: &str, grants: &Gra
     let Ok(_turn) = grant.busy.clone().try_lock_owned() else {
         return reply(stream, "429 Too Many Requests", "já está um ficheiro a seguir desta janela").await;
     };
-    let name = name(header(head, "x-name").unwrap_or_default());
+    let name = name::dropped(head);
     let file = match store(&mut stream, grant.dir, size).await {
         Ok(file) => file,
         Err(_) => return reply(stream, "507 Insufficient Storage", "não foi possível guardar o ficheiro de passagem").await,
@@ -115,21 +117,6 @@ async fn store(stream: &mut TcpStream, dir: PathBuf, size: u64) -> Result<Staged
     ensure!(copied == size, "o envio parou a meio");
     file.flush().await?;
     Ok(staged)
-}
-
-/// Só o nome, sem caminhos nem carateres de controlo; a página manda-o com `encodeURIComponent`.
-fn name(encoded: &str) -> String {
-    let (mut bytes, mut rest) = (vec![], encoded.as_bytes());
-    while let Some((&first, after)) = rest.split_first() {
-        let code = (first == b'%').then(|| after.get(..2)).flatten();
-        match code.and_then(|code| u8::from_str_radix(std::str::from_utf8(code).ok()?, 16).ok()) {
-            Some(byte) => (bytes.push(byte), rest = &after[2..]),
-            None => (bytes.push(first), rest = after),
-        };
-    }
-    let text = String::from_utf8_lossy(&bytes);
-    let name: String = text.rsplit(['/', '\\']).next().unwrap_or_default().chars().filter(|c| !c.is_control()).take(200).collect();
-    if name.trim_matches(['.', ' ']).is_empty() { "ficheiro".into() } else { name }
 }
 
 async fn reply(mut stream: TcpStream, status: &str, body: &str) -> Result<()> {

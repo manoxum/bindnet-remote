@@ -9,8 +9,9 @@
 <div id="sent" role="status"></div>
 <script>
 'use strict';
-// Ficheiros largados na janela: um POST por ficheiro ao agente local, um de cada vez. O navegador nunca
-// os abre aqui. Tudo num bloco, para os nomes não colidirem com os das outras partes da página.
+// Ficheiros (ou pastas inteiras) largados na janela: um POST por ficheiro ao agente local, um de
+// cada vez, com o caminho relativo dentro da pasta largada. O navegador nunca os abre aqui. Tudo
+// num bloco, para os nomes não colidirem com os das outras partes da página.
 {
   const DROP_KEY = 128, DROP_SENT = 129, MOST = 20, SIZE = 128 * 1024 * 1024;
   const zone = $('drop'), line = $('sent');
@@ -34,13 +35,30 @@
   addEventListener('drop', event => {
     event.preventDefault(); zone.hidden = true;
     if (!carries(event)) return;
-    if ([...event.dataTransfer.items].some(item => item.webkitGetAsEntry?.()?.isDirectory)) return say('Pastas não se enviam por aqui: largue só ficheiros.', 8000);
-    const files = [...event.dataTransfer.files];
-    if (queue.length + files.length > MOST) return say(`No máximo ${MOST} ficheiros de cada vez.`, 8000);
-    const fit = files.filter(file => file.size > 0 && file.size <= SIZE);
-    queue.push(...fit);
-    if (fit.length < files.length) say('Ficheiros vazios ou acima de 128 MB ficam de fora.', 8000);
-    pump();
+    const read = reader => new Promise(done => reader.readEntries(done, () => done([])));
+    // Entra em cada pasta e junta o caminho relativo; sem webkitGetAsEntry trata-se como ficheiros soltos.
+    const walk = async (entries, before) => {
+      const out = [];
+      for (const entry of entries) {
+        if (out.length > MOST) break;
+        if (entry.isFile) {
+          const file = await new Promise(done => entry.file(done, () => done(null)));
+          if (file) out.push({ file, path: before + entry.name });
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          for (let batch = await read(reader); batch.length; batch = await read(reader)) out.push(...await walk(batch, `${before}${entry.name}/`));
+        }
+      }
+      return out;
+    };
+    const entries = [...event.dataTransfer.items].map(item => item.webkitGetAsEntry?.()).filter(Boolean);
+    (entries.length ? walk(entries, '') : Promise.resolve([...event.dataTransfer.files].map(file => ({ file, path: file.name })))).then(found => {
+      if (queue.length + found.length > MOST) return say(`No máximo ${MOST} ficheiros de cada vez, mesmo dentro de pastas.`, 8000);
+      const fit = found.filter(item => item.file.size > 0 && item.file.size <= SIZE);
+      queue.push(...fit);
+      if (fit.length < found.length) say('Ficheiros vazios ou acima de 128 MB ficam de fora.', 8000);
+      pump();
+    });
   });
 
   async function pump() {
@@ -49,13 +67,14 @@
     let done = 0;
     const problems = [];
     while (queue.length && key) {
-      const file = queue.shift();
-      doing = `A enviar ${file.name}${queue.length ? ` (faltam ${queue.length})` : ''}…`;
+      const { file, path } = queue.shift();
+      doing = `A enviar ${path}${queue.length ? ` (faltam ${queue.length})` : ''}…`;
       say(doing);
       try {
-        const reply = await fetch(`/drop/${key}`, { method: 'POST', headers: { 'X-Name': encodeURIComponent(file.name) }, body: file });
-        if (reply.ok) done++; else problems.push(`${file.name}: ${await reply.text()}`);
-      } catch { problems.push(`${file.name}: não foi possível enviar`); }
+        const headers = { 'X-Name': encodeURIComponent(file.name), 'X-Relative-Path': encodeURIComponent(path) };
+        const reply = await fetch(`/drop/${key}`, { method: 'POST', headers, body: file });
+        if (reply.ok) done++; else problems.push(`${path}: ${await reply.text()}`);
+      } catch { problems.push(`${path}: não foi possível enviar`); }
     }
     busy = false;
     const sent = done ? `${done === 1 ? 'Ficheiro entregue' : `${done} ficheiros entregues`}: falta aceitar do outro lado.` : '';

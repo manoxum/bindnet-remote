@@ -32,8 +32,10 @@ pub fn receiver(node: &Node, dir: &Path, links: Arc<Set>, clip: Arc<Inbound>) ->
         if std::fs::read_dir(&dir).map_or(0, |files| files.count()) >= MAX_WAITING {
             return Err("o outro computador tem demasiados ficheiros por aceitar".to_string());
         }
-        // Só o nome: um caminho não pode escolher a pasta.
-        let name: String = name.rsplit(['/', '\\']).next().unwrap_or_default().chars().filter(|c| !c.is_control()).take(200).collect();
+        // O nome nunca escolhe onde o ficheiro fica aqui (`Spool` grava sempre com um nome ao
+        // acaso); isto é só o que se mostra à pessoa e, se vier de uma pasta largada na janela de
+        // projeção, o que o lado que aceita usa para voltar a criar essa pasta.
+        let name = safe_relative_name(name);
         let node = node.clone();
         let done = move |path: PathBuf| tell(&Tell::Received { node: &node, name: &name, path, size });
         Spool::create(&dir, size, done)
@@ -41,6 +43,20 @@ pub fn receiver(node: &Node, dir: &Path, links: Arc<Set>, clip: Arc<Inbound>) ->
             .map_err(|_| "o outro computador não conseguiu guardar o ficheiro".into())
     };
     Receiver::new(links, Box::new(open))
+}
+
+/// Sem `..`, sem carateres de controlo, cada nível (pasta ou ficheiro) com um nome só seu; o que
+/// sobra depois de limpo nunca sai da pasta onde for recriado.
+fn safe_relative_name(name: &str) -> String {
+    let level = |raw: &str| -> String {
+        let cleaned: String = raw.chars().filter(|c| !c.is_control()).take(180).collect();
+        match cleaned.trim_matches(['.', ' ']) {
+            "" => "ficheiro".into(),
+            clean => clean.to_string(),
+        }
+    };
+    let levels: Vec<String> = name.split(['/', '\\']).filter(|part| !part.is_empty()).map(level).take(12).collect();
+    if levels.is_empty() { "ficheiro".into() } else { levels.join("/") }
 }
 
 fn failed(id: &str, error: String, offline: bool) {
