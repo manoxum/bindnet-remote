@@ -7,7 +7,7 @@ use std::rc::Rc;
 use windows::Win32::Foundation::{HWND, POINTL};
 use windows::Win32::System::Com::IDataObject;
 use windows::Win32::System::Ole::{
-    DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, OleInitialize, OleUninitialize, RegisterDragDrop, RevokeDragDrop,
+    DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, OleInitialize, OleUninitialize, RegisterDragDrop,
 };
 use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
 use windows::core::{Ref, implement};
@@ -28,6 +28,9 @@ struct State {
     left: bool,
 }
 
+mod registered;
+pub use registered::Registered;
+
 type Effect = *mut DROPEFFECT;
 #[implement(IDropTarget)]
 struct Target {
@@ -39,36 +42,6 @@ struct Target {
     /// Os lados do retângulo da janela, em píxeis do ecrã.
     area: [i32; 4],
 }
-pub struct Registered {
-    window: HWND,
-    state: Rc<RefCell<State>>,
-    _target: IDropTarget,
-}
-impl Registered {
-    pub fn take(&self) -> Option<Given> {
-        self.state.borrow_mut().given.take()
-    }
-    pub fn has_paths(&self) -> bool {
-        !self.state.borrow().paths.is_empty()
-    }
-    pub fn gone(&self) -> Option<Vec<PathBuf>> {
-        let mut state = self.state.borrow_mut();
-        (state.left && !state.paths.is_empty()).then(|| std::mem::take(&mut state.paths))
-    }
-    pub fn entered(&self) -> bool {
-        self.state.borrow().entered
-    }
-}
-impl Drop for Registered {
-    fn drop(&mut self) {
-        // SAFETY: registada neste fio, que ligou o OLE.
-        unsafe {
-            let _ = RevokeDragDrop(self.window);
-            OleUninitialize();
-        }
-    }
-}
-
 pub fn register(window: windows_sys::Win32::Foundation::HWND, zone: &Zone) -> Option<Registered> {
     let (window, mut rect) = (HWND(window), windows_sys::Win32::Foundation::RECT { left: 0, top: 0, right: 0, bottom: 0 });
     // SAFETY: `rect` é nosso e a janela existe.
@@ -110,6 +83,8 @@ impl Target_Impl {
 
 impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, data: Ref<'_, IDataObject>, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: Effect) -> windows::core::Result<()> {
+        // Saiu e voltou a entrar: a saída anterior já não conta.
+        self.state.borrow_mut().left = false;
         self.state.borrow_mut().entered = true;
         self.state.borrow_mut().paths = data.as_ref().map(paths).unwrap_or_default();
         entered(self.state.borrow().paths.len());

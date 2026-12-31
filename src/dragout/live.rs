@@ -6,8 +6,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::sync::oneshot;
 use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
-use windows_sys::Win32::Foundation::POINT;
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON, WindowFromPoint};
+use windows_sys::Win32::Foundation::{HWND, POINT};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetSystemMetrics, HWND_TOPMOST, SM_SWAPBUTTON, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, WindowFromPoint,
+};
 
 use super::{pointer, source};
 
@@ -18,17 +20,29 @@ pub fn publish(window: usize) {
     WINDOW.store(window, Ordering::SeqCst);
 }
 
-/// Perguntado mesmo antes de carregar: o cursor continua por cima da nossa janela?
+/// Perguntado mesmo antes de carregar: o cursor está por cima da nossa janela?
 pub fn still_over() -> bool {
-    let (x, y) = pointer::position();
-    // SAFETY: só uma pergunta.
-    let under = unsafe { WindowFromPoint(POINT { x, y }) } as usize;
-    let over = under != 0 && under == WINDOW.load(Ordering::SeqCst);
-    if !over {
-        let found = crate::appwindow::windows::buttons::describe((x, y));
-        crate::appwindow::log::note_as("atravessar ficheiros", &format!("no ponto do clique está {found}, não a janela própria"));
+    let window = WINDOW.load(Ordering::SeqCst);
+    window != 0 && settle(window as HWND)
+}
+
+/// Põe a nossa janela à frente e debaixo do ponteiro, tentando outra vez: o ponteiro pode ter
+/// andado, ou outra janela ter passado para cima. Falhando, diz o que lá está.
+pub(super) fn settle(window: HWND) -> bool {
+    let mut at = pointer::position();
+    for _ in 0..5 {
+        // SAFETY: só uma pergunta.
+        if unsafe { WindowFromPoint(POINT { x: at.0, y: at.1 }) } == window {
+            return true;
+        }
+        at = pointer::position();
+        // SAFETY: a janela é deste processo, e o fio dela está a atender mensagens ou ainda não começou.
+        unsafe { SetWindowPos(window, HWND_TOPMOST, at.0 - 40, at.1 - 40, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    over
+    let found = crate::appwindow::windows::buttons::describe(at);
+    crate::appwindow::log::note_as("atravessar ficheiros", &format!("no ponto do clique continua {found}, não a janela própria"));
+    false
 }
 
 /// O botão principal, em código evdev: com os botões trocados é o direito do aparelho.

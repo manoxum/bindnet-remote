@@ -52,7 +52,7 @@ pub use inject::{cancel_drag, released};
 #[cfg(all(target_os = "linux", not(test)))]
 pub use linux::{aim, ask, can_carry, cancel_drag, carrying, dismiss, released, show};
 #[cfg(all(windows, not(test)))]
-pub use windows::{aim, ask, can_carry, carrying, dismiss, holds, show};
+pub use windows::{aim, ask, can_carry, carrying, dismiss, holds, hover, show};
 
 /// O que a faixa diz e onde fica.
 #[derive(Clone, Debug, PartialEq)]

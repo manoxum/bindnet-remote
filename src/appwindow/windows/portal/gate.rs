@@ -2,11 +2,11 @@
 use std::sync::atomic::Ordering;
 
 use windows_sys::Win32::Foundation::POINT;
-use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
 use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-use super::paint::Window;
+use super::paint::{Window, outer};
 use super::{FILE, detect, snap};
+use crate::appwindow::log::note_as;
 use crate::appwindow::windows::watch::{MOVING, button_down};
 use crate::appwindow::windows::window::screen_at;
 use crate::input::edge::{Area, door};
@@ -28,6 +28,7 @@ struct Gate {
     window: Window,
     phase: Phase,
     age: u32,
+    hot: bool,
 }
 
 #[derive(Default)]
@@ -44,24 +45,11 @@ fn cursor() -> (f64, f64) {
     (at.x.into(), at.y.into())
 }
 
-/// O meio dessa borda, se não houver outro monitor deste computador para lá dela.
-fn outer(screen: Area, side: Side) -> Option<(i32, i32)> {
-    let (x, y) = match side {
-        Side::Left => (screen.x, screen.y + screen.height / 2.0),
-        Side::Right => (screen.x + screen.width, screen.y + screen.height / 2.0),
-        Side::Top => (screen.x + screen.width / 2.0, screen.y),
-        Side::Bottom => (screen.x + screen.width / 2.0, screen.y + screen.height),
-    };
-    let beyond = POINT { x: x as i32 - i32::from(side == Side::Left), y: y as i32 - i32::from(side == Side::Top) };
-    // SAFETY: só uma pergunta.
-    unsafe { MonitorFromPoint(beyond, MONITOR_DEFAULTTONULL) }.is_null().then_some((x as i32, y as i32))
-}
-
 fn open(doors: &[(Side, String)], phase: fn() -> Phase, verb: &str) -> Vec<Gate> {
     let Some(screen) = screen_at(cursor()) else { return vec![] };
     let made = |(side, name): &(Side, String)| {
         let middle = outer(screen, *side)?;
-        Some(Gate { side: *side, window: Window::new(*side, middle, verb, name)?, phase: phase(), age: 0 })
+        Some(Gate { side: *side, window: Window::new(*side, middle, verb, name)?, phase: phase(), age: 0, hot: false })
     };
     doors.iter().filter_map(made).collect()
 }
@@ -81,6 +69,7 @@ impl Show {
         let dragging = held && !self.crossed && (moving || FILE.load(Ordering::Relaxed));
         if dragging && !self.gates.iter().any(|gate| matches!(gate.phase, Phase::Open | Phase::Swallowed)) {
             self.gates.extend(open(doors, || Phase::Open, "Enviar para"));
+            note_as("borda", &format!("porta mostrada: {} borda(s), {}", self.gates.len(), if moving { "janela" } else { "ficheiros" }));
         }
         let (x, y) = cursor();
         let screen = screen_at((x, y));
@@ -92,6 +81,10 @@ impl Show {
                 Phase::Open => {
                     let hot = screen.is_some_and(|screen| door::within(screen, gate.side, x, y));
                     inside |= hot;
+                    if let Some(screen) = screen.filter(|_| dragging && FILE.load(Ordering::Relaxed)) {
+                        crate::dropzone::hover(gate.side, screen, hot && !gate.hot);
+                    }
+                    gate.hot = hot;
                     let entering = (age / f64::from(ENTER)).min(1.0);
                     let pulse = if hot { 1.11 + 0.03 * (age * 0.45).sin() } else { 1.0 };
                     gate.window.show(hot, (0.3 + 0.7 * entering) * pulse, (entering * 255.0) as u8);

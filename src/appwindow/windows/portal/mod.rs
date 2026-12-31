@@ -74,6 +74,11 @@ pub fn hook(message: u32, at: POINT) {
     }
 }
 
+/// O ícone do sistema diz que há um arrasto de ficheiros em curso.
+pub fn files() -> bool {
+    FILE.load(Ordering::Relaxed)
+}
+
 /// Começou um arrasto de janela.
 pub fn window() {
     if ANY.load(Ordering::Relaxed) {

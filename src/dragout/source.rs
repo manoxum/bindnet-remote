@@ -99,8 +99,7 @@ pub fn drag(files: &[PathBuf], from: (i32, i32), to: (i32, i32), step: &mut dyn 
 pub fn offer(files: &[PathBuf], at: (i32, i32), ready: tokio::sync::oneshot::Sender<bool>) -> Result<(), String> {
     let data = data_of(files).map_err(|problem| format!("o Shell não deu os dados dos ficheiros: {problem}"))?;
     let window = own_window(at)?;
-    // SAFETY: só uma pergunta.
-    let ours = unsafe { WindowFromPoint(windows_sys::Win32::Foundation::POINT { x: at.0, y: at.1 }) } == window;
+    let ours = super::live::settle(window);
     super::live::publish(window as usize);
     let _ = ready.send(ours);
     // SAFETY: janela e objeto vivos até ao fim da chamada; só se permite copiar.

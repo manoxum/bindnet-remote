@@ -106,7 +106,7 @@ pub fn empty_strip(strip: HWND, zone: &Zone, entered: bool, ticks: &mut u32) -> 
     if zone.take && !entered && (*ticks).is_multiple_of(5) {
         super::inject::nudge(zone.side);
     }
-    let empty = crate::input::edge::door::abandoned(zone.take, entered, *ticks);
+    let empty = crate::input::edge::door::abandoned(zone.take, entered, *ticks, crate::appwindow::windows::portal::files());
     if *ticks == 1 {
         buttons::strip_opened(strip);
     }

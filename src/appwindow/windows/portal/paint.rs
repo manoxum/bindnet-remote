@@ -5,11 +5,25 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
 use crate::appwindow::doors::art::{self, centre};
+use crate::input::edge::Area;
 use crate::wire::frames::Side;
 
 /// Texto, apagado: claro e escuro.
 const LIGHT: [u32; 2] = [0x151922, 0x626a79];
 const DARK: [u32; 2] = [0xf1f4f8, 0x98a3b5];
+
+/// O meio dessa borda, se não houver outro monitor deste computador para lá dela.
+pub(super) fn outer(screen: Area, side: Side) -> Option<(i32, i32)> {
+    let (x, y) = match side {
+        Side::Left => (screen.x, screen.y + screen.height / 2.0),
+        Side::Right => (screen.x + screen.width, screen.y + screen.height / 2.0),
+        Side::Top => (screen.x + screen.width / 2.0, screen.y),
+        Side::Bottom => (screen.x + screen.width / 2.0, screen.y + screen.height),
+    };
+    let beyond = POINT { x: x as i32 - i32::from(side == Side::Left), y: y as i32 - i32::from(side == Side::Top) };
+    // SAFETY: só uma pergunta.
+    unsafe { MonitorFromPoint(beyond, MONITOR_DEFAULTTONULL) }.is_null().then_some((x as i32, y as i32))
+}
 
 pub struct Window {
     handle: HWND,
