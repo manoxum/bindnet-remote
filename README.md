@@ -40,7 +40,8 @@ apple/           nomes das bibliotecas do macOS, para ligar sem o SDK
 ## Sistemas
 
 - **Linux**: portais *InputCapture*, *RemoteDesktop* e *ScreenCast* (testado em GNOME com
-  Wayland). Imagem e som por GStreamer; área de transferência por `xclip` ou `wl-clipboard`.
+  Wayland). Imagem e som por GStreamer; área de transferência por `xclip` ou `wl-clipboard`, e as mudanças
+  dela (capturas de ecrã) pelo XFixes do XWayland, com o Python do sistema.
 - **Windows**: `SendInput` e ganchos de baixo nível; cada monitor conta por si. Imagem e som
   pedem o [GStreamer](https://gstreamer.freedesktop.org/download/) (MSVC, 64 bits), que se
   encontra sozinho. Compila, mas ainda não foi experimentado num Windows real.

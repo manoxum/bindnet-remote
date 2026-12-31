@@ -18,3 +18,14 @@ pub(in crate::hub::edgedrop) struct Offer {
     /// A miniatura, já pronta a seguir quando a referência estiver do outro lado.
     pub(in crate::hub::edgedrop) preview: Option<Vec<u8>>,
 }
+
+impl Offer {
+    /// Porque é que a oferta acabou por tempo.
+    pub(super) fn expired(&self) -> &'static str {
+        match (self.shown, self.released) {
+            (true, true) => "largado lá, mas o outro lado nunca pediu os ficheiros; nada foi enviado",
+            (true, false) => "não se largaram a tempo; nada foi enviado",
+            (false, _) => "o rato não passou para o outro computador em 5 s; nada foi enviado",
+        }
+    }
+}

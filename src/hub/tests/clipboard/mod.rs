@@ -9,6 +9,7 @@ use crate::clipboard::COPIED;
 use crate::clipboard::files::{COPIED_FILES, PASTED_FILES, store};
 use crate::wire::messages::{Clip, FileNotice};
 
+mod capture;
 mod chain;
 mod pictures;
 mod refusals;

@@ -2,6 +2,7 @@
 //! própria célula da grelha (em vez do ladrilho «Este»), em ecrã inteiro. O rato, o teclado e o
 //! largar ficheiros no visor já funcionam como na janela solta; aqui só se liga o monitor ao nó.
 use super::super::Hub;
+use super::derive;
 use crate::wire::frames::{LEAVE, VIEW_INFO, VIEW_STOP};
 use crate::wire::messages::{ViewInfo, encode};
 
@@ -70,6 +71,22 @@ impl Hub {
         self.tell(true);
     }
 
+    /// Recalcula a célula de cada monitor e aplica-a ao piloto: para chamar depois de mudar
+    /// `self.projected` sem mexer na disposição física dos monitores (isso é só o `lay_out`).
+    pub(super) fn refresh_projected(&mut self) {
+        let cells = derive(&self.monitors, &self.cells);
+        self.apply_projected(&cells);
+        #[cfg(all(windows, not(test)))]
+        self.take_system_keys();
+    }
+
+    /// Os visores de projeção daqui, pelo título que a janela leva (ver `viewer_keys`).
+    #[cfg(all(windows, not(test)))]
+    pub(super) fn take_system_keys(&self) {
+        let title = |node: &String| self.peers.get(node).map(|peer| (format!("{}{}", crate::appwindow::protocol::VIEWER_MARK, peer.node.name), node.clone()));
+        crate::input::take_system_keys(self.viewer.events.clone(), self.projected.values().filter_map(title).collect());
+    }
+
     /// Fecha a janela da projeção e faz o que se faria se a fechassem à mão: larga o que ficou
     /// premido do outro lado e deixa de pedir a imagem. O `Closed` dela já não a encontra.
     fn close_projected_window(&mut self, node: &str, why: &str) {
@@ -82,6 +99,7 @@ impl Hub {
         };
         window.send(VIEW_INFO, &encode(&ViewInfo { error: why.into(), close: true, ..ViewInfo::default() }));
         (peer.recording, peer.frameless, peer.borrowed) = (None, false, false);
+        peer.clip.inbound.viewing(false);
         peer.drive(LEAVE, vec![]);
         peer.links.send(VIEW_STOP, vec![]);
         peer.links.watch(peer.showing.is_some());

@@ -53,6 +53,7 @@ impl Hub {
         hub.monitors = screens::physical(input::monitors().await);
         hub.listen().await;
         hub.watch_outputs();
+        crate::clipboard::watch::start(events::forward(&hub.events, |()| Event::ClipboardChanged));
         hub.configure(first);
         Ok(hub)
     }

@@ -74,6 +74,7 @@ impl Hub {
     }
 
     pub(super) fn strip_unused(&mut self) {
+        note::note("a faixa fechou sem o arrasto lá entrar (saiu antes, ou o sistema não lho entregou)");
         self.carry.unused = Some(Instant::now());
     }
 

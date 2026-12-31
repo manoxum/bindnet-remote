@@ -11,11 +11,11 @@ struct Arriving {
     data: Vec<u8>,
 }
 
-/// Vale a permissão do texto: de quem manda aqui, ou porque se pediu há pouco.
+/// Vale a permissão do texto: de quem manda aqui, de quem se está a ver, ou porque se pediu há pouco.
 pub fn open(inbound: &Arc<Inbound>, size: u64) -> Result<Box<dyn Target>, String> {
     let mut inner = inbound.inner.lock().unwrap();
     let asked = inner.asked.take().is_some_and(|at| at.elapsed() < ASKED);
-    if !inner.images || !(inner.drives || asked) || size == 0 || size > MAX_IMAGE as u64 {
+    if !inner.images || !(inner.drives || inner.viewing || asked) || size == 0 || size > MAX_IMAGE as u64 {
         return Err(REFUSED.into());
     }
     Ok(Box::new(Arriving { inbound: inbound.clone(), data: vec![0; size as usize] }))

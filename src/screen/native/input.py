@@ -10,6 +10,7 @@ class Input:
     def __init__(self, link, window, picture, say):
         self.link, self.picture, self.say = link, picture, say
         self.held, self.key, self.files, self.sending = set(), '', [], False
+        self.window, self.projecting, self.inhibited = window, MODE == 'project', False
         motion = Gtk.EventControllerMotion()
         motion.connect('motion', lambda _c, x, y: self.point(x, y))
         picture.add_controller(motion)
@@ -26,7 +27,7 @@ class Input:
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         # O código do sistema é o do evdev mais 8, em Wayland e em X11.
-        keys.connect('key-pressed', lambda _c, _v, code, _s: self.press(KEY, code - 8, True) or True)
+        keys.connect('key-pressed', self.key_pressed)
         keys.connect('key-released', lambda _c, _v, code, _s: self.press(KEY, code - 8, False))
         window.add_controller(keys)
         window.connect('notify::is-active', self.focused)
@@ -72,8 +73,25 @@ class Input:
         self.link.send(SCROLL, struct.pack('>ii', round(dx * unit), round(dy * unit)))
         return True
 
+    def shortcuts(self):
+        """Na projeção, Print Screen, a tecla Super, Alt+Tab e os outros atalhos vão para a origem. O
+        GNOME pergunta antes e Super+Esc devolve-os. Pede-se uma só vez: a pergunta tira o foco."""
+        surface = self.window.get_surface()
+        if self.projecting and not self.inhibited and surface is not None:
+            self.inhibited = True
+            surface.inhibit_system_shortcuts(None)
+
+    def key_pressed(self, _controller, value, code, state):
+        # Com os atalhos presos, Alt+F4 continua a fechar a janela daqui: é uma das saídas.
+        if self.projecting and value == Gdk.KEY_F4 and state & Gdk.ModifierType.ALT_MASK:
+            self.window.close()
+            return True
+        self.press(KEY, code - 8, True)
+        return True
+
     def focused(self, window, _spec):
         if window.is_active():
+            self.shortcuts()
             self.link.send(CLIPBOARD)
         else:
             self.release()

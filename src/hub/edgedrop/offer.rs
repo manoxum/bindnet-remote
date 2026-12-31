@@ -97,6 +97,7 @@ impl Hub {
         match offer.load {
             Load::Window(window, _) => self.lift_wanted(node.into(), window),
             Load::Files(paths) => {
+                note("o outro lado pediu os ficheiros: a enviar");
                 if !self.carry_files(node, paths, batch) {
                     note("pedido de envio recebido, mas o nó já não o aceita");
                 }
@@ -142,8 +143,7 @@ impl Hub {
     pub(super) fn offer_tick(&mut self) {
         let late = |offer: &&Offer| offer.since.elapsed() > if offer.shown { LONGEST } else { CROSSING };
         if let Some(offer) = self.carry.offer.as_ref().filter(late) {
-            let why =
-                if offer.shown { "não se largaram a tempo; nada foi enviado" } else { "o rato não passou para o outro computador em 5 s; nada foi enviado" };
+            let why = offer.expired();
             self.give_up_offer(why);
         }
     }

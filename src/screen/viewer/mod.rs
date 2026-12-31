@@ -100,6 +100,9 @@ pub struct Viewer {
     launch: Launch,
     /// Quem pode deixar ficheiros, pelo segredo de cada janela aberta.
     grants: upload::Grants,
+    /// Por onde entra o que vem das janelas; o Windows manda por aqui as teclas que apanha.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub events: UnboundedSender<Event>,
 }
 
 /// Segredo do endereço → nó, e até quando vale. Vai na linha de comandos do navegador, que outros
@@ -115,7 +118,7 @@ pub type Launch = fn(&str) -> Result<()>;
 impl Viewer {
     pub async fn start(events: UnboundedSender<Event>, launch: Launch) -> Result<Viewer> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-        let viewer = Viewer { port: listener.local_addr()?.port(), tickets: Arc::default(), launch, grants: Arc::default() };
+        let viewer = Viewer { port: listener.local_addr()?.port(), tickets: Arc::default(), launch, grants: Arc::default(), events: events.clone() };
         let (tickets, port, grants) = (viewer.tickets.clone(), viewer.port, viewer.grants.clone());
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {

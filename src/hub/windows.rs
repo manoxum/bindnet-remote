@@ -102,6 +102,7 @@ impl Hub {
                     place_where_dropped(&screen);
                 }
                 peer.window = Some((window, screen));
+                peer.clip.inbound.viewing(true);
                 peer.usage.opened();
                 peer.tell_window();
                 // Até chegar o da aplicação de origem, o visor leva o ícone do Bindnet.
@@ -115,6 +116,7 @@ impl Hub {
                 let Some(peer) = self.peers.get_mut(&node).filter(|peer| peer.window.as_ref().is_some_and(|(id, _)| *id == window)) else { return };
                 (peer.window, peer.recording, peer.frameless, peer.borrowed) = (None, None, false, false);
                 self.restore.note(&node, |open| open.view = false);
+                peer.clip.inbound.viewing(false);
                 peer.links.watch(peer.showing.is_some());
                 peer.drive(LEAVE, vec![]);
                 peer.links.send(VIEW_STOP, vec![]);

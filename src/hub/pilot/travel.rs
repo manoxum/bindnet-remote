@@ -84,7 +84,8 @@ impl Pilot {
     /// Entra num nó pela borda virada para onde se vinha.
     fn visit(&mut self, peers: &mut BTreeMap<String, Peer>, place: Place, cell: Cell, side: Side, at: f64, from: (f64, f64)) {
         let Some(peer) = peers.get_mut(&place.node) else { return };
-        eprintln!("rato passa para {} (borda {side:?})", peer.node.name);
+        let hop = if self.away.is_some() { ", a partir de outro nó" } else { "" };
+        eprintln!("rato passa para {} (borda {side:?}{hop})", peer.node.name);
         // Pelo app o cursor é o que aqui se conta, sem a aceleração do Android.
         let phone = peer.by_adb().is_some();
         let door = side.opposite();

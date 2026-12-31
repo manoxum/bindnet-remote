@@ -58,12 +58,12 @@ impl Pilot {
     }
 
     /// O nó entrou aqui: se o rato daqui estava nele, volta. Um não fica preso no outro.
-    pub fn yield_to(&mut self, peer: &mut Peer) {
+    pub fn yield_to(&mut self, peer: &mut Peer, why: &str) {
         if self.away.as_ref().is_some_and(|away| away.node == peer.node.id) {
             // Sem repor a posição: a entrada dele é que diz onde o ponteiro fica.
             peer.drive(LEAVE, vec![]);
             self.away = None;
-            self.release(None, "o nó entrou aqui ou mandou o rato para casa");
+            self.release(None, why);
         }
     }
 

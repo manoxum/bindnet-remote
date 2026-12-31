@@ -14,6 +14,7 @@ use crate::link::Set;
 use crate::wire::frames::CLIPBOARD;
 
 use first::first_name;
+mod capture;
 pub(in crate::hub) mod chain;
 mod first;
 pub mod image;

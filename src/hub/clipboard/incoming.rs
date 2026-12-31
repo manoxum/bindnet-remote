@@ -37,6 +37,8 @@ struct Inner {
     images: bool,
     /// Os gestos dele valem aqui: pode oferecer sem se lhe pedir.
     drives: bool,
+    /// O ecrã dele está aberto aqui: a imagem que copiar lá chega sem se pedir.
+    viewing: bool,
     asked: Option<Instant>,
     /// O lote que se pediu ao largar a referência, quando, e se exige que o nó ainda mande aqui.
     expected: Option<(u32, Instant, bool)>,
@@ -65,6 +67,10 @@ impl Inbound {
         let mut inner = self.inner.lock().unwrap();
         (inner.allowed, inner.drives) = (allowed, node.drives_me());
         inner.images = node.clipboard && !node.mobile && Abilities::MINE.copies_images;
+    }
+
+    pub fn viewing(&self, on: bool) {
+        self.inner.lock().unwrap().viewing = on;
     }
 
     pub fn ask(&self) {

@@ -98,7 +98,7 @@ impl Hub {
         peer.sent_home = None;
         // Mudar de canal não é um gesto.
         if kind == ENTER {
-            self.pilot.yield_to(peer);
+            self.pilot.yield_to(peer, "o rato desse nó entrou aqui");
         }
         if kind != HELD {
             peer.last_gesture = Some(now);

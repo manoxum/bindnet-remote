@@ -10,6 +10,7 @@ mod monitors;
 mod theme;
 
 pub use capture::capture;
+pub use capture::viewer_keys::show as take_system_keys;
 pub use host::Host;
 pub use monitors::monitors;
 

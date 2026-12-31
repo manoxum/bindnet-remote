@@ -8,7 +8,7 @@ use crate::hub::clipboard::image::Picture;
 use crate::wire::frames::CLIPBOARD;
 
 /// Cabeçalho de um PNG de `width` por `height`, com enchimento de vários blocos.
-fn png(width: u32, height: u32) -> Vec<u8> {
+pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
     let mut data = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
     data.extend(width.to_be_bytes());
     data.extend(height.to_be_bytes());

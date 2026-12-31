@@ -27,7 +27,7 @@ impl Hub {
             LEAVE => self.let_go(node),
             SENT_HOME => {
                 let before = self.pilot.target();
-                self.pilot.yield_to(peer);
+                self.pilot.yield_to(peer, "o nó mandou o rato para casa (alguém mexeu no computador dele)");
                 if self.pilot.target() != before {
                     self.crossed(before, None);
                 }

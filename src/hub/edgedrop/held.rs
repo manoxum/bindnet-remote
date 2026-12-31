@@ -83,7 +83,7 @@ impl Hub {
                 Given::Carry(paths) => Event::Carried { node, paths },
                 Given::Caught(paths) => Event::Caught { node, paths },
                 Given::Unused => Event::StripUnused,
-                Given::Nothing => return,
+                Given::Nothing => return note("a faixa fechou sem largar nem apanhar nada"),
             });
         });
     }

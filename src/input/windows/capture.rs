@@ -11,6 +11,7 @@ use crate::input::{Grab, Input};
 
 pub(super) mod hand;
 mod keyboard;
+pub mod viewer_keys;
 
 use keyboard::on_key;
 

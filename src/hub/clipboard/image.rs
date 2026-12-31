@@ -58,8 +58,9 @@ impl Hub {
             }
             Picture::Local(..) => {}
             Picture::Arrived(png) => {
-                // Sem pedido por responder, só a escreve quem controla este computador.
-                let drives = peer.node.drives_me();
+                // Sem pedido por responder, só a escreve quem controla este computador, ou o nó cujo
+                // ecrã se está a ver aqui (uma captura feita lá).
+                let drives = peer.node.drives_me() || peer.window.is_some();
                 let Some(reply) = peer.clip.answered().filter(|reply| drives || reply.is_some()) else { return };
                 peer.clip.pictures = Pictures { mark: Arc::new(Mutex::new(Some(mark(&png)))), sending: None };
                 // O que se copiou antes já lá não está: volta a poder seguir.
