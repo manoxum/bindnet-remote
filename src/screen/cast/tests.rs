@@ -4,6 +4,7 @@ use tokio::time::{Duration, sleep};
 use super::*;
 
 mod delay;
+mod fatal;
 
 const SEE: ViewRequest = ViewRequest { width: 1920, fps: 60, audio: false, height: 0, extend: false, pointer: false };
 

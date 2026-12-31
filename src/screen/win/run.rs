@@ -53,7 +53,12 @@ pub async fn share_source(source: Source, request: ViewRequest, rate: u32, outpu
         // Largar este futuro fecha `room`, e o fio acaba.
         pace.room().await;
         if room.send(()).is_err() || done.recv().await.is_none() {
-            return std::future::pending().await;
+            // O fio já saiu por conta própria (erro fatal, que não é da família
+            // DEVICE_REMOVED/RESET/HUNG — essa recupera-se sozinha dentro de `video()` e nunca
+            // chega aqui): largar `output` em vez de ficar pendurado fecha o canal, para quem
+            // espera (`runner::run()`) ver o fim e limpar a `Cast`. Um pedido novo com os mesmos
+            // parâmetros abre então uma captura nova, em vez de se juntar a uma morta.
+            return;
         }
     }
 }
