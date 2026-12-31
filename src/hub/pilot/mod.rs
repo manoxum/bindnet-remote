@@ -4,6 +4,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 mod homeward;
 mod notes;
+mod place;
 mod speed;
 mod targets;
 mod travel;
@@ -27,6 +28,9 @@ pub struct Pilot {
     pub area: Option<Area>,
     /// Monitores daqui e a sua célula; vazio quando contam como um só.
     pub home: Vec<(Cell, Area)>,
+    /// Monitores daqui que agora mostram outro nó (`hub/screens/project.rs`): a célula de cada um
+    /// e o nó que lá se vê. Ganha sempre à grelha de KVM normal, nessa célula, em qualquer lado.
+    pub projected: BTreeMap<Cell, String>,
     grab: UnboundedSender<Grab>,
     edges: Borders,
     /// Só mudaram as bordas mortas: esperam que o rato volte, porque refazer a captura larga-o.
@@ -61,6 +65,7 @@ impl Pilot {
         Pilot {
             area: None,
             home: vec![],
+            projected: BTreeMap::new(),
             grab,
             edges: Borders::default(),
             late: false,

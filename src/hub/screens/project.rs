@@ -24,6 +24,9 @@ impl Hub {
                 self.projected.insert(monitor.to_string(), node.to_string());
                 // Uma falha curta (rede ou este Bindnet a reiniciar) repõe-se sozinha, como «Estender».
                 self.restore.note(node, |open| open.project = monitor.to_string());
+                // O piloto passa a tratar esse monitor como tendo este nó ao lado, em qualquer
+                // borda (gates de ficheiros/janelas e a navegação do rato).
+                self.refresh_projected();
                 self.tell(true);
             }
             Err(problem) => self.problems.network = format!("Não foi possível projetar o ecrã: {problem:#}"),
@@ -34,6 +37,7 @@ impl Hub {
     pub(in crate::hub) fn unproject_monitor(&mut self, monitor: &str) {
         let Some(node) = self.projected.remove(monitor) else { return };
         self.restore.note(&node, |open| open.project = String::new());
+        self.refresh_projected();
         self.close_projected_window(&node, "O monitor voltou a ser deste computador.");
         self.tell(true);
     }
@@ -56,6 +60,7 @@ impl Hub {
             self.projected.remove(&monitor);
         }
         self.restore.note(node, |open| open.project = String::new());
+        self.refresh_projected();
         self.close_projected_window(node, "A ligação a esse nó acabou: o monitor voltou a ser deste computador.");
         self.tell(true);
     }

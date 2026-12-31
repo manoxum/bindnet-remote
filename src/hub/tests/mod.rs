@@ -37,6 +37,7 @@ mod edgedrop;
 mod held;
 mod monitor;
 mod phone;
+mod project;
 mod restore;
 mod resume;
 mod session;

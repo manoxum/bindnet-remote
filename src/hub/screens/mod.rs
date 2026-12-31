@@ -60,6 +60,25 @@ impl Hub {
         tokio::spawn(async move { host.move_extension(&node, wanted).await });
     }
 
+    /// Recalcula a célula de cada monitor e aplica-a ao piloto: para chamar depois de mudar
+    /// `self.projected` sem mexer na disposição física dos monitores (isso é só o `lay_out`).
+    pub(super) fn refresh_projected(&mut self) {
+        let cells = derive(&self.monitors, &self.cells);
+        self.apply_projected(&cells);
+    }
+
+    /// Diz ao piloto que célula de cada monitor está a projetar outro nó (`self.projected`,
+    /// `hub/screens/project.rs`), pela mesma ordem de `self.monitors` que o `lay_out` já usa.
+    pub(super) fn apply_projected(&mut self, cells: &[Cell]) {
+        self.pilot.projected = self
+            .monitors
+            .iter()
+            .zip(cells.iter().copied())
+            .filter(|_| self.monitors.len() > 1)
+            .filter_map(|(monitor, cell)| self.projected.get(&monitor.name).map(|node| (cell, node.clone())))
+            .collect();
+    }
+
     /// O sistema mudou de ecrãs: volta a lê-los.
     pub fn refresh_monitors(&self) {
         let events = self.events.clone();
@@ -74,13 +93,14 @@ impl Hub {
         self.pilot.home = self
             .monitors
             .iter()
-            .zip(cells)
+            .zip(cells.clone())
             .filter(|_| self.monitors.len() > 1)
             .map(|(monitor, cell)| {
                 let area = Area { x: monitor.x.into(), y: monitor.y.into(), width: monitor.width.into(), height: monitor.height.into() };
                 (cell, area)
             })
             .collect();
+        self.apply_projected(&cells);
         if separate {
             let cells = self.cells.clone();
             tokio::spawn(async move {

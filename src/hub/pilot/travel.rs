@@ -1,29 +1,14 @@
 //! O que o rato e o teclado fazem: sair daqui, andar de nó em nó e voltar.
 use std::collections::BTreeMap;
 
+use super::place::Place;
 use super::speed::factor;
-use super::targets::Target;
 use super::{Away, Pilot, cells};
-
-/// O destino escolhido, já sem a referência à lista de nós.
-struct Place {
-    node: String,
-    screen: Option<u8>,
-    size: (f64, f64),
-    span: Span,
-}
-
-impl Place {
-    fn of(target: &Target) -> Place {
-        Place { node: target.peer.node.id.clone(), screen: target.screen, size: target.size, span: target.span }
-    }
-}
 use crate::hub::Peer;
 use crate::input::Input;
-use crate::input::edge::{Area, Visit};
-use crate::input::grid::{self, Cell, HOME};
+use crate::input::edge::Visit;
+use crate::input::grid::{self, Cell};
 use crate::input::keys;
-use crate::input::span::Span;
 use crate::phone::Gain;
 use crate::wire::frames::{self, BUTTON, ENTER, KEY, LEAVE, MOTION, SCROLL, Side};
 
@@ -74,6 +59,14 @@ impl Pilot {
         let (from, area) = self.screen_at(x, y);
         let at = area.along(side, x, y);
         let back = area.inside(side, at);
+        // O monitor donde se sai está a projetar outro nó: é nele que se entra, nunca na grelha
+        // de KVM normal para esse monitor (a projeção ganha sempre, ver `Pilot::neighbours`).
+        if let Some(node) = self.projected.get(&from).cloned() {
+            return match Place::projected(node, from, peers).filter(|_| !self.suspended) {
+                Some(place) => self.visit(peers, place, from, side, at, back),
+                None => self.release(Some(back), self.nowhere()),
+            };
+        }
         let found = cells(peers);
         let nodes: Vec<Cell> = found.keys().copied().collect();
         let screens: Vec<Cell> = self.screens().into_iter().map(|(cell, _)| cell).collect();

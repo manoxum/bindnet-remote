@@ -52,23 +52,33 @@ impl Pilot {
         if self.home.is_empty() { vec![(HOME, whole)] } else { self.home.clone() }
     }
 
-    /// Que nó está ao lado de cada borda daqui, pela grelha.
+    /// Que nó está ao lado de cada borda daqui, pela grelha. Um monitor a projetar outro nó
+    /// (`self.projected`) tem esse nó como vizinho em qualquer lado, mesmo que a grelha de KVM
+    /// normal diga outra coisa (ou nada) para esse monitor: quem olha para o monitor está a ver
+    /// esse nó, é para lá que faz sentido ir.
     pub(in crate::hub) fn neighbours(&self, peers: &BTreeMap<String, Peer>) -> Vec<(Side, String)> {
         let found = cells(peers);
         let nodes: Vec<Cell> = found.keys().copied().collect();
         let screens: Vec<Cell> = self.screens().into_iter().map(|(cell, _)| cell).collect();
         let pairs = SIDES.into_iter().flat_map(|side| screens.iter().map(move |from| (side, *from)));
-        pairs.filter_map(|(side, from)| Some((side, found[&grid::step(&nodes, &screens, from, side, 0.5)?.0].peer.node.id.clone()))).collect()
+        pairs
+            .filter_map(|(side, from)| match self.projected.get(&from) {
+                Some(node) => Some((side, node.clone())),
+                None => Some((side, found[&grid::step(&nodes, &screens, from, side, 0.5)?.0].peer.node.id.clone())),
+            })
+            .collect()
     }
 
-    /// Por que bordas dos monitores daqui se chega a algum nó.
+    /// Por que bordas dos monitores daqui se chega a algum nó. Um monitor a projetar fica sempre
+    /// aberto, em qualquer lado (ver `neighbours`).
     pub(super) fn borders(&self, peers: &BTreeMap<String, Peer>) -> Borders {
         let found: Vec<Cell> = cells(peers).into_keys().collect();
         let screens = self.screens();
         let taken: Vec<Cell> = screens.iter().map(|(cell, _)| *cell).collect();
         let mut borders = Borders::default();
         for side in SIDES {
-            let (open, dead): (Vec<_>, Vec<_>) = screens.iter().partition(|(cell, _)| grid::leads(&found, &taken, *cell, side));
+            let (open, dead): (Vec<_>, Vec<_>) =
+                screens.iter().partition(|(cell, _)| self.projected.contains_key(cell) || grid::leads(&found, &taken, *cell, side));
             if !open.is_empty() {
                 borders.sides.push(side);
                 borders.dead.extend(dead.into_iter().map(|(_, area)| (area, side)));
