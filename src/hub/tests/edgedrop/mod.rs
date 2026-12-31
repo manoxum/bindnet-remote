@@ -8,6 +8,7 @@ mod carry;
 mod ghost;
 mod guard;
 mod home;
+mod lean;
 mod resume;
 
 use super::*;

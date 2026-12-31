@@ -26,7 +26,7 @@ impl Pilot {
         let Some(peer) = self.away.as_ref().and_then(|away| peers.get_mut(&away.node)) else { return };
         match input {
             Input::Button(code, down) => {
-                self.shoved = self.shoved.filter(|_| !down);
+                self.unshove(down);
                 self.press(code, down);
                 peer.drive(BUTTON, frames::code(code, down));
             }
@@ -93,7 +93,7 @@ impl Pilot {
         let at = place.span.enter(cell, door, at);
         peer.drive(ENTER, frames::enter(door, (at * 65535.0) as u16, place.screen));
         let visit = Visit::enter(door, place.size.0, place.size.1, at, if phone { PHONE_PUSH } else { RETURN_PUSH });
-        self.shoved = None;
+        self.unshove(true);
         self.away = Some(Away { node: place.node, span: place.span, screen: place.screen, visit, gain: phone.then(Gain::new), from });
     }
 
@@ -111,7 +111,7 @@ impl Pilot {
             Some(_) => ((away.visit.position().0 - before.0) as f32, (away.visit.position().1 - before.1) as f32),
             None => (dx, dy),
         };
-        let (node, span) = (away.node.clone(), away.span);
+        let (node, span, toward) = (away.node.clone(), away.span, away.visit.toward(x, y));
         let screens = self.screens();
         let dragging = self.held.buttons();
         let beyond = out.filter(|_| !dragging || self.holds_primary()).and_then(|(side, at)| {
@@ -124,7 +124,7 @@ impl Pilot {
             let home = screens.iter().find(|screen| screen.0 == there).map(|screen| screen.1);
             Some((side, entry, there, home, found.get(&there).map(Place::of)))
         });
-        self.note_shove(dragging && beyond.as_ref().is_some_and(|found| found.3.is_some()));
+        self.note_drag(dragging, toward, beyond.as_ref().is_some_and(|found| found.3.is_some()));
         // A arrastar, a borda não conta: largava-se a meio.
         let next = beyond.filter(|_| !dragging);
         let Some(peer) = peers.get_mut(&node) else { return };

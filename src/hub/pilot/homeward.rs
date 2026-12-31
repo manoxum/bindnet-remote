@@ -14,6 +14,10 @@ use crate::wire::frames::LEAVE;
 
 /// Entre empurrar a borda e o nó devolver o arrasto.
 const SHOVE: Duration = Duration::from_secs(3);
+/// Quanto se tem de ter andado, a arrastar, em direção à porta. O ponteiro verdadeiro do nó é
+/// acelerado pelo sistema dele e chega à borda antes do que aqui se conta: exigir que a conta
+/// daqui lá chegasse recusava o que o nó apanhava.
+const LEAN: f64 = 60.0;
 
 impl Pilot {
     /// O botão principal que este utilizador tem premido no nó.
@@ -39,15 +43,32 @@ impl Pilot {
         self.adopted && self.away.is_some() && self.holds_primary()
     }
 
-    pub(super) fn note_shove(&mut self, home: bool) {
+    /// Um movimento com o botão premido: `toward`, quanto foi na direção da porta.
+    pub(super) fn note_drag(&mut self, dragging: bool, toward: f64, home: bool) {
+        if !dragging {
+            return;
+        }
         if home {
             self.shoved = Some(Instant::now());
         }
+        self.leaned.0 = (self.leaned.0 + toward).max(0.0);
+        if toward > 0.0 {
+            self.leaned.1 = Some(Instant::now());
+        }
     }
 
-    /// Com o botão premido, este utilizador acabou de empurrar o nó para casa.
+    /// Outro botão, ou outro nó: o que se andou antes já não conta.
+    pub(super) fn unshove(&mut self, fresh: bool) {
+        if fresh {
+            (self.shoved, self.leaned) = (None, (0.0, None));
+        }
+    }
+
+    /// Com o botão premido, este utilizador acabou de levar o nó para casa: empurrou a borda, ou
+    /// vinha a arrastar na direção dela. Um clique parado não chega.
     pub fn drags_home(&self) -> bool {
-        self.away.is_some() && self.holds_primary() && self.shoved.is_some_and(|at| at.elapsed() < SHOVE)
+        let fresh = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < SHOVE);
+        self.away.is_some() && self.holds_primary() && (fresh(self.shoved) || self.leaned.0 >= LEAN && fresh(self.leaned.1))
     }
 
     /// O monitor daqui onde está o ponto (ou o mais perto dele).

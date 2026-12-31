@@ -45,6 +45,8 @@ pub struct Pilot {
     adopted: bool,
     /// Quando se empurrou, a arrastar, a borda do nó que dá para casa.
     shoved: Option<tokio::time::Instant>,
+    /// Quanto se andou a arrastar na direção da porta, e quando foi a última vez.
+    leaned: (f64, Option<tokio::time::Instant>),
     away: Option<Away>,
     /// A última razão registada para o rato não passar.
     why: String,
@@ -77,6 +79,7 @@ impl Pilot {
             held: Held::default(),
             adopted: false,
             shoved: None,
+            leaned: (0.0, None),
             away: None,
             why: String::new(),
         }

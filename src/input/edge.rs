@@ -71,12 +71,13 @@ pub struct Visit {
     pushed: f64,
     /// Com o botão premido não há folga: a arrastar não se muda de sítio, e um toque na borda tem de contar.
     pub firm: bool,
+    door: Side,
 }
 
 impl Visit {
     pub fn enter(door: Side, width: f64, height: f64, at: f64, push: f64) -> Visit {
         let (x, y) = Area { x: 0.0, y: 0.0, width, height }.inside(door, at);
-        Visit { width, height, x, y, push, pushed: 0.0, firm: true }
+        Visit { width, height, x, y, push, pushed: 0.0, firm: true, door }
     }
 
     pub fn position(&self) -> (f64, f64) {

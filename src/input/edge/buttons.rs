@@ -45,6 +45,20 @@ impl Buttons {
     }
 }
 
+use crate::wire::frames::Side;
+
+impl super::Visit {
+    /// Quanto o movimento se dirige à porta por onde se entrou (negativo: afasta-se).
+    pub fn toward(&self, dx: f64, dy: f64) -> f64 {
+        match self.door {
+            Side::Left => -dx,
+            Side::Right => dx,
+            Side::Top => -dy,
+            Side::Bottom => dy,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Buttons;
