@@ -166,6 +166,7 @@ impl Hub {
             Event::Ask(Ask::Project { node, monitor }) => self.project_monitor(&node, &monitor),
             Event::Ask(Ask::Unproject { monitor }) => self.unproject_monitor(&monitor),
             Event::Ask(Ask::WindowState { node, state }) => self.ask_window_state(&node, &state),
+            Event::Ask(Ask::EndAll) => self.end_all_sessions(),
             Event::Connected(link) => self.connect(*link),
             Event::Closed(node) => self.closed(&node),
             Event::Host { ready, problem } => {

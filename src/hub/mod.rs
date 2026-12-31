@@ -8,6 +8,7 @@ mod debug;
 pub use debug::{DebugAsk, DebugStatus};
 mod diagnosis;
 mod edgedrop;
+mod end_all;
 mod events;
 mod files;
 mod guest;
