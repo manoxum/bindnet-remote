@@ -17,6 +17,7 @@ impl Hub {
     pub fn show(&mut self, node: &str) {
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.node.screen && peer.node.is_mine_to_control()) else { return };
         (peer.awaiting_pin, peer.unseated.view, peer.unseated.guest_window) = (false, false, false);
+        peer.viewer_cancelled = false;
         match self.viewer.open(node, &peer.node.name, false) {
             Ok(()) => self.restore.note(node, |open| open.view = true),
             Err(problem) => self.problems.network = format!("Não foi possível abrir a janela do ecrã: {problem:#}"),
@@ -70,7 +71,7 @@ impl Hub {
     /// Outro computador quer que este seja um monitor dele.
     pub fn show_monitor(&mut self, node: &str) {
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.window.is_none()) else { return };
-        peer.unseated.guest_window = true;
+        (peer.unseated.guest_window, peer.viewer_cancelled) = (true, false);
         if let Err(problem) = self.viewer.open(node, &peer.node.name, true) {
             self.problems.network = format!("Não foi possível abrir o monitor extra: {problem:#}");
         }
@@ -81,6 +82,9 @@ impl Hub {
         match event {
             Event::Opened { node, window, screen } => {
                 let Some(peer) = self.peers.get_mut(&node) else { return };
+                if std::mem::take(&mut peer.viewer_cancelled) {
+                    return screen.send(VIEW_INFO, &encode(&ViewInfo { close: true, ..ViewInfo::default() }));
+                }
                 // Retirado da grelha enquanto a janela abria: largada, ela fecha-se.
                 if peer.unseated.view && !peer.unseated.guest_window {
                     return;

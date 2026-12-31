@@ -17,7 +17,8 @@ impl Hub {
             self.problems.network = "Este computador tem de ficar com pelo menos um monitor seu.".into();
             return;
         }
-        let Some(peer) = self.peers.get(node).filter(|peer| peer.node.screen && peer.node.is_mine_to_control()) else { return };
+        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.node.screen && peer.node.is_mine_to_control()) else { return };
+        peer.viewer_cancelled = false;
         match self.viewer.open_projected(node, &peer.node.name, monitor) {
             Ok(()) => {
                 // A posição física do monitor não muda: só o que a grelha mostra lá.

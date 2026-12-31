@@ -1,17 +1,40 @@
 <script>
 'use strict';
-// Janela solta: redimensionar esta janela redimensiona a de origem. Só conta o que a pessoa mudar
-// depois de aberta: o tamanho com que o navegador a abre não mexe em nada lá.
+// Janela solta: esta janela tem a proporção da de origem (a da imagem) e redimensioná-la redimensiona
+// a de origem. Só conta o que a pessoa mudar: o que aqui se ajusta sozinho não vai para lá.
 const WINDOW_RESIZE = 71;
-let sized = false, settling = 0;
+let sized = false, settling = 0, refitting = 0, quiet = 0, shape = '';
+const whole = () => document.fullscreenElement || innerWidth >= screen.availWidth - 8 && innerHeight >= screen.availHeight - 80;
+// `natural`: do tamanho da origem; senão, dentro do que a pessoa deixou.
+function fit(natural) {
+  const wide = canvas.width / devicePixelRatio, high = canvas.height / devicePixelRatio;
+  if (!sized || !shape || whole()) return;
+  const frameW = outerWidth - innerWidth, frameH = outerHeight - innerHeight;
+  const room = natural ? [screen.availWidth * .9 - frameW, screen.availHeight * .9 - frameH] : [innerWidth, innerHeight];
+  const scale = Math.min(natural ? 1 : room[0] / wide, room[0] / wide, room[1] / high);
+  const w = Math.round(wide * scale), h = Math.round(high * scale);
+  if (Math.abs(w - innerWidth) < 3 && Math.abs(h - innerHeight) < 3) return;
+  quiet = performance.now() + 800;
+  resizeTo(w + frameW, h + frameH);
+}
+new MutationObserver(() => {
+  const next = `${canvas.width}x${canvas.height}`;
+  // Recortar-se ao ajuste par dos píxeis não é mudar de forma.
+  if (next !== shape) { shape = next; setTimeout(() => fit(true), 0); }
+}).observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
 socket.addEventListener('message', ({ data }) => {
   if (sized || new DataView(data).getUint8(0) !== INFO) return;
   const info = JSON.parse(new TextDecoder().decode(data.slice(1)));
   if (!info.frameless) return;
   sized = true;
+  fit(true);
   setTimeout(() => addEventListener('resize', () => {
+    if (performance.now() < quiet) return;
     clearTimeout(settling);
+    clearTimeout(refitting);
     settling = setTimeout(() => send(WINDOW_RESIZE, [innerWidth, innerHeight].flatMap(side => u16(Math.min(65535, Math.round(side * devicePixelRatio))))), 200);
+    // A origem pode não aceitar essa forma: volta-se à dela, sem lho dizer outra vez.
+    refitting = setTimeout(() => fit(false), 1500);
   }), 1500);
 });
 </script>

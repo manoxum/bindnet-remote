@@ -49,6 +49,10 @@ impl Hub {
         if peer.showing.as_ref().is_some_and(|showing| showing.is(task)) {
             peer.showing = None;
             peer.links.watch(peer.window.is_some());
+            // Sem imagem para mandar, a janela solta não pode ficar escondida.
+            if peer.windowed {
+                self.return_windows();
+            }
             self.arrange();
         }
     }

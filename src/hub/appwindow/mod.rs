@@ -28,7 +28,7 @@ pub use drag::SEEN_THERE;
 pub use moving::{NOT_LINKED, REFUSED};
 
 /// O outro abre o visor e pede a imagem bem antes disto; se não, recusou ou não conseguiu.
-const NEVER_ASKED: Duration = Duration::from_secs(20);
+const NEVER_ASKED: Duration = Duration::from_secs(10);
 
 /// A janela daqui que está solta.
 struct Shared {
@@ -95,6 +95,20 @@ impl Hub {
             peer.showing = None;
             peer.links.watch(peer.window.is_some());
         }
+    }
+
+    /// A janela daqui que está solta volta já a ser só daqui, e o que esperava por ela esquece-se.
+    pub(in crate::hub) fn return_windows(&mut self) {
+        self.window_share.lifted = None;
+        if let Some(window) = self.window_share.shared.as_ref().map(|shared| shared.window) {
+            self.window_lost(window);
+        }
+    }
+
+    /// Este nó não tem aqui nenhuma janela solta.
+    #[cfg(test)]
+    pub(in crate::hub) fn gate_is_free(&self, node: &str) -> bool {
+        self.window_share.origin.window_of(node).is_none()
     }
 
     /// Larga o que estava premido na janela.

@@ -39,7 +39,7 @@ impl Hub {
             Some(Shared { window, target: Target::new(window), _mark: Mark::new(window, &self.peers[&node].node.name), since: Instant::now(), asked: None });
         let open = Open { width: seen.width, height: seen.height, title: seen.title, granted: false };
         self.peers[&node].links.send(WINDOW_OPEN, open.encode());
-        note("uma janela daqui passou para um nó");
+        note(&format!("uma janela daqui passou para «{}»", self.peers[&node].node.name));
     }
 
     /// Fechada, minimizada ou puxada de volta: o visor dele fecha-se, e o que ainda vier cai.

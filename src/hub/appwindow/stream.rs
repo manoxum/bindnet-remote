@@ -41,6 +41,8 @@ impl Hub {
             return true;
         };
         peer.links.watch(true);
+        // O visor toma a proporção da janela; um antigo no navegador ignora-o.
+        peer.links.send(VIEW_INFO, encode(&ViewInfo { width: seen.width, height: seen.height, ..ViewInfo::default() }));
         (peer.windowed, peer.monitor, peer.hears) = (true, false, false);
         // Uma vez por visor: pedir outro tamanho não o volta a mandar.
         let first = peer.showing.take().is_none();

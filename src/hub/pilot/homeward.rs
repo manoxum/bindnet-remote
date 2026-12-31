@@ -83,6 +83,14 @@ impl Pilot {
         }
     }
 
+    /// «Desfazer espelho»: volta a casa e, mesmo sem se julgar fora, larga a captura.
+    pub fn let_go_all(&mut self, peers: &mut BTreeMap<String, Peer>) {
+        match self.target().and_then(|node| peers.get_mut(&node)) {
+            Some(peer) => self.come_home(peer, None, "desfazer espelho"),
+            None => self.release(None, "desfazer espelho"),
+        }
+    }
+
     pub(super) fn release(&mut self, at: Option<(f64, f64)>, why: &str) {
         eprintln!("rato volta: {why}");
         self.held.release();

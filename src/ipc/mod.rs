@@ -62,6 +62,8 @@ pub enum Ask {
     /// «Encerrar todas as ligações»: larga todas as sessões ativas, avisando cada par antes de
     /// fechar; não para o agente nem muda os acordos — um «Projetar»/«Ver ecrã» pode recomeçar.
     EndAll,
+    /// «Desfazer espelho de janelas»: ver `hub/unmirror.rs`.
+    Unmirror,
 }
 
 #[derive(Clone, Deserialize)]

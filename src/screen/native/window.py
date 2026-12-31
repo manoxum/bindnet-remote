@@ -1,8 +1,7 @@
 # A janela: moldura do sistema, a imagem descodificada pela placa e o tamanho que acompanha a origem.
-ASKS = 1.0  # s depois de mexer no tamanho em que o que o sistema fizer não conta como pedido
 
 
-class Viewer(Notes):
+class Viewer(Notes, Shape):
     def __init__(self, app):
         self.link = Link()
         self.projecting = MODE == 'project'
@@ -98,47 +97,6 @@ class Viewer(Notes):
             self.say(f'A enviar… {data[0]}%', 0)
         elif kind == LOCKED and data:
             self.say('O outro computador pede o PIN ou a senha: abra «Ver ecrã».' if data[0] else '', 0)
-
-    def follow(self, width, height):
-        """A janela toma o tamanho da de origem, sem passar do ecrã daqui."""
-        if self.projecting or (width, height) == self.size or self.window.is_maximized() or self.window.is_fullscreen():
-            return
-        self.size = width, height
-        scale = self.window.get_scale_factor()
-        fit = min(1 / scale, 0.9 * self.screen[0] / width, 0.85 * self.screen[1] / height)
-        bar = max(0, self.window.get_height() - self.picture.get_height())
-        self.hush()
-        self.window.set_default_size(round(width * fit), round(height * fit) + bar)
-
-    def hush(self):
-        """O que mudar agora foi este programa que pediu: espera-se e toma-se nota."""
-        self.expected = None
-        if self.settling:
-            GLib.source_remove(self.settling)
-        self.settling = GLib.timeout_add(int(ASKS * 1000), self.settled)
-
-    def content(self):
-        return self.picture.get_width(), self.picture.get_height()
-
-    def settled(self):
-        self.settling, self.expected = 0, self.content()
-        return False
-
-    def resized(self):
-        if self.expected is None:
-            return
-        if self.settling:
-            GLib.source_remove(self.settling)
-        self.settling = GLib.timeout_add(200, self.ask_size)
-
-    def ask_size(self):
-        self.settling = 0
-        content = self.content()
-        if content != self.expected:
-            self.expected = content
-            scale = self.window.get_scale_factor()
-            self.link.send(RESIZE, struct.pack('>HH', *(min(65535, side * scale) for side in content)))
-        return False
 
 
 app = Gtk.Application(application_id=None, flags=Gio.ApplicationFlags.NON_UNIQUE)

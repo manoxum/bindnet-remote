@@ -83,7 +83,7 @@ impl Hub {
     }
 
     /// Escape antes de largar o botão: o arrasto cancela-se em vez de entregar.
-    pub(super) fn cancel_any_landing(&mut self) {
+    pub(in crate::hub) fn cancel_any_landing(&mut self) {
         let Some(into) = self.carry.into.take() else { return };
         self.carry.dead.add(into.batch);
         if let Some(button) = into.pressed {

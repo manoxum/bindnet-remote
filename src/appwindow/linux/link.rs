@@ -51,6 +51,9 @@ async fn talk(link: UnixStream) {
     let (send, mut orders) = unbounded_channel::<String>();
     super::pointer::greet(&send);
     crate::appwindow::doors::greet(&send);
+    // O que a extensão sabe fazer só o diz ao responder a `held`: sem perguntar já, um nó que
+    // arrastasse para cá antes de o rato daqui bater numa borda era recusado. Sem lado, nada mais sai.
+    let _ = send.send(r#"{"c":"held","side":""}"#.into());
     state().shell = Some(send);
     let writing = tokio::spawn(async move {
         while let Some(order) = orders.recv().await {

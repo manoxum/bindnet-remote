@@ -1,14 +1,26 @@
 # A origem do arrasto (fase 2): uma janela mínima debaixo do ponteiro. Diz "ready" quando o tem, e o
 # botão injetado a seguir começa o arrasto dos ficheiros, só para copiar. Sai quando o arrasto acaba.
+import ctypes
 import json
 import os
 
-import cairo
 import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+
+def pass_through(surface):
+    """Região de entrada vazia, pelas bibliotecas C: sem o python3-gi-cairo o PyGObject não a
+    consegue passar. O `hash` de um GObject é o seu ponteiro."""
+    cairo, gtk = ctypes.CDLL('libcairo.so.2'), ctypes.CDLL('libgtk-4.so.1')
+    cairo.cairo_region_create.restype = ctypes.c_void_p
+    cairo.cairo_region_destroy.argtypes = [ctypes.c_void_p]
+    gtk.gdk_surface_set_input_region.argtypes = [ctypes.c_void_p] * 2
+    region = cairo.cairo_region_create()
+    gtk.gdk_surface_set_input_region(hash(surface), region)
+    cairo.cairo_region_destroy(region)
 
 
 def run(app):
@@ -23,7 +35,7 @@ def run(app):
     def began(_source, _drag):
         started[0] = True
         # A janela deixa de apanhar o ponteiro: quem recebe é o que está por baixo.
-        window.get_surface().set_input_region(cairo.Region())
+        pass_through(window.get_surface())
         window.set_opacity(0)
 
     source.connect('drag-begin', began)

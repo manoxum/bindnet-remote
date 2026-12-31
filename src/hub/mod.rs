@@ -28,6 +28,7 @@ mod status;
 #[cfg(test)]
 mod tests;
 mod unlock;
+mod unmirror;
 mod usage;
 mod windows;
 

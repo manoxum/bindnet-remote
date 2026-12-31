@@ -16,6 +16,7 @@ impl Hub {
         let admitted = self.window_share.arrivals.admit(node, data, welcome, std::time::Instant::now());
         let Some(open) = admitted else {
             if !welcome.mine_to_control || !welcome.screen {
+                self.disown_window(node);
                 return note("janela de outro nó recusada: o acordo não deixa controlá-lo e ver o ecrã");
             }
             if welcome.busy {
@@ -25,11 +26,13 @@ impl Hub {
             return note("janela de outro nó recusada: pedido repetido ou estragado");
         };
         note("a abrir o visor de uma janela de outro nó");
-        (peer.frameless, peer.borrowed) = (true, open.granted);
+        (peer.frameless, peer.borrowed, peer.viewer_cancelled) = (true, open.granted, false);
         if let Err(problem) = self.viewer.open_shared(node, &peer.node.name) {
             (peer.frameless, peer.borrowed) = (false, false);
             note("o visor da janela não abriu");
             self.problems.network = format!("Não foi possível abrir a janela partilhada: {problem:#}");
+            // A origem tem a janela escondida: que a reponha já.
+            self.disown_window(node);
         }
     }
 }

@@ -119,6 +119,9 @@ pub struct Peer {
     pub lent: bool,
     /// O visor aberto aqui é de uma janela que ele nos emprestou: os gestos seguem para ele.
     pub borrowed: bool,
+    /// «Desfazer espelho» com o visor ainda a abrir: larga-se quando chegar, senão era aceite como
+    /// «Ver ecrã». Um visor novo pedido entretanto limpa a marca.
+    pub viewer_cancelled: bool,
     pub greeted: Vec<u8>,
     places: Arc<Mutex<Places>>,
     _dialer: Task,
@@ -174,6 +177,7 @@ impl Peer {
             windowed: false,
             lent: false,
             borrowed: false,
+            viewer_cancelled: false,
             greeted: vec![],
             places,
             _dialer: dialer,
