@@ -4,13 +4,17 @@
 use std::time::Duration;
 
 use tokio::sync::mpsc::UnboundedSender;
-use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, GetLastError, HANDLE};
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, GetLastError, HANDLE, HWND};
 use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, DESKTOP_SWITCHDESKTOP, OpenInputDesktop};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
-use crate::input::Input;
+use crate::input::{Barrier, Input};
+
+mod escape;
+
+pub(super) use escape::{follow, make_way};
 
 const EVERY: Duration = Duration::from_millis(300);
 const RECENT: Duration = Duration::from_secs(2);
@@ -19,7 +23,7 @@ pub(super) async fn watch(inputs: UnboundedSender<Input>) {
     // Elevado, nada lhe é recusado.
     // SAFETY: o pseudo-identificador do próprio processo não se fecha.
     let own = elevated(unsafe { GetCurrentProcess() }) == Some(true);
-    let (mut was, mut tried) = (false, false);
+    let (mut was, mut tried) = (Barrier::None, false);
     loop {
         tokio::time::sleep(EVERY).await;
         // Um UAC que este computador deixa responder à distância não manda o ponteiro para casa.
@@ -34,8 +38,9 @@ pub(super) async fn watch(inputs: UnboundedSender<Input>) {
             }
             tried = true;
         }
-        let now = !own && blocked();
-        if now && super::capture::lose() && inputs.send(Input::Deactivated).is_err() {
+        let now = if own { Barrier::None } else { barrier() };
+        escape::noted(now);
+        if now != Barrier::None && super::capture::lose() && inputs.send(Input::Deactivated).is_err() {
             return;
         }
         if now != was {
@@ -59,19 +64,28 @@ fn secure() -> bool {
     }
 }
 
+fn barrier() -> Barrier {
+    match (secure(), blocked()) {
+        (true, _) => Barrier::Secure,
+        (false, true) => Barrier::Window,
+        (false, false) => Barrier::None,
+    }
+}
+
+/// Uma janela de administrador em foco, ou um gesto recusado há pouco.
 fn blocked() -> bool {
     if super::events::REFUSED.lock().unwrap().is_some_and(|at| at.elapsed() < RECENT) {
         return true;
     }
     // SAFETY: chamadas sem ponteiros nossos; o que se abre fecha-se.
+    unsafe { above_us(GetForegroundWindow()) }
+}
+
+/// A janela é de um processo de administrador.
+fn above_us(window: HWND) -> bool {
+    // SAFETY: chamadas sem ponteiros nossos; o que se abre fecha-se.
     unsafe {
-        let desktop = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
-        if desktop.is_null() {
-            return true;
-        }
-        CloseDesktop(desktop);
         let mut process = 0;
-        let window = GetForegroundWindow();
         if window.is_null() || GetWindowThreadProcessId(window, &mut process) == 0 {
             return false;
         }
@@ -89,7 +103,7 @@ fn blocked() -> bool {
 pub fn level() -> &'static str {
     // SAFETY: o pseudo-identificador do próprio processo não se fecha.
     let own = elevated(unsafe { GetCurrentProcess() }) == Some(true);
-    match (own, !own && blocked()) {
+    match (own, !own && barrier() != Barrier::None) {
         (true, _) => "este programa corre como administrador",
         (false, true) => "há uma janela de administrador em foco",
         (false, false) => "sem diferença de privilégios à vista",

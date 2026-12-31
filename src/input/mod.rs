@@ -45,6 +45,19 @@ pub fn layout_notice() -> &'static str {
 use crate::wire::frames::Side;
 use edge::Area;
 
+/// O que, neste computador, não aceita os gestos deste programa (só no Windows).
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Barrier {
+    #[default]
+    None,
+    /// Uma janela de administrador tem o foco: não recebe teclas nossas, mas as outras janelas recebem
+    /// cliques, e é assim que se sai dela.
+    Window,
+    /// O ecrã seguro (UAC, bloqueio): nada passa até ele sair.
+    Secure,
+}
+
 /// O que a captura conta.
 #[derive(Debug)]
 #[cfg_attr(windows, allow(dead_code))]
@@ -59,7 +72,7 @@ pub enum Input {
     Deactivated,
     /// Está em foco uma janela que não aceita os gestos deste programa (de administrador, no Windows).
     #[cfg_attr(not(windows), allow(dead_code))]
-    Blocked(bool),
+    Blocked(Barrier),
     /// Há um UAC que este computador deixa responder à distância (o desafio do `bindnet-uac`);
     /// vazio: saiu.
     #[cfg_attr(not(windows), allow(dead_code))]

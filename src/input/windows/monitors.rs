@@ -1,7 +1,7 @@
 //! Os monitores deste computador, pela ordem do sistema.
 use windows_sys::Win32::Foundation::{LPARAM, RECT};
 use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW};
-use windows_sys::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, MONITORINFOF_PRIMARY, SM_CXSCREEN, SM_CYSCREEN};
 use windows_sys::core::BOOL;
 
 use crate::input::edge::Area;
@@ -42,4 +42,9 @@ unsafe extern "system" fn one(monitor: HMONITOR, _: HDC, _: *mut RECT, found: LP
         }
     }
     1
+}
+
+/// O tamanho do ecrã principal.
+pub(super) fn main_screen() -> (f64, f64) {
+    unsafe { (GetSystemMetrics(SM_CXSCREEN).into(), GetSystemMetrics(SM_CYSCREEN).into()) }
 }

@@ -1,15 +1,16 @@
-//! Uma janela de administrador em foco (Windows) não aceita os gestos deste programa. Não se contorna:
-//! avisa-se dos dois lados, o ponteiro do outro volta para casa e nada fica premido.
+//! No Windows, uma janela de administrador e o ecrã seguro não aceitam os gestos deste programa. Não se
+//! contorna: avisa-se dos dois lados e nada fica premido. Só o ecrã seguro manda o ponteiro do outro para
+//! casa; com uma janela de administrador ele fica, para poder clicar noutra e sair dela.
 use super::Hub;
-use crate::input::Act;
+use crate::input::{Act, Barrier};
 use crate::wire::frames::{BLOCKED, BUTTON, HELD, KEY, TEXT};
 
-const HERE: &str = "Janela de administrador: use o rato deste computador.";
-pub const THERE: &str = "Janela de administrador: use o rato desse computador.";
+const HERE: &str = "Janela de administrador: use o rato deste computador, ou clique noutra janela.";
+pub const THERE: &str = "Janela de administrador: use o rato desse computador, ou clique noutra janela.";
 
 #[derive(Default)]
 pub struct Blocked {
-    here: bool,
+    here: Barrier,
     /// Há ou houve alguém a controlar enquanto dura: só então se avisa a pessoa daqui.
     warn: bool,
     /// O que estava premido por outro: a largada recusada repete-se quando voltar a ser aceite.
@@ -17,9 +18,9 @@ pub struct Blocked {
 }
 
 impl Hub {
-    pub(super) fn blocked_here(&mut self, on: bool) {
-        (self.blocked.here, self.blocked.warn) = (on, false);
-        if !on {
+    pub(super) fn blocked_here(&mut self, barrier: Barrier) {
+        (self.blocked.here, self.blocked.warn) = (barrier, false);
+        if barrier == Barrier::None {
             for act in std::mem::take(&mut self.blocked.stuck) {
                 let _ = self.acts.send(act);
             }
@@ -37,12 +38,14 @@ impl Hub {
                 self.blocked.stuck.push(act);
             }
         }
-        self.send_home();
+        if barrier == Barrier::Secure {
+            self.send_home();
+        }
     }
 
     /// Entrou, ou estava cá: fica a saber porque é que nada responde.
     pub(super) fn tell_blocked(&mut self, node: &str) {
-        if !self.blocked.here {
+        if self.blocked.here == Barrier::None {
             return;
         }
         self.blocked.warn = true;
@@ -51,9 +54,13 @@ impl Hub {
         }
     }
 
-    /// Teclas e botões dados agora perdiam-se ou ficavam premidos.
+    /// O que dado agora se perdia ou ficava premido.
     pub(super) fn refuses_now(&self, kind: u8) -> bool {
-        self.blocked.here && matches!(kind, KEY | BUTTON | TEXT | HELD)
+        match self.blocked.here {
+            Barrier::None => false,
+            Barrier::Window => matches!(kind, KEY | TEXT | HELD),
+            Barrier::Secure => matches!(kind, KEY | BUTTON | TEXT | HELD),
+        }
     }
 
     /// O outro nó diz que não nos pode obedecer. Só vale de quem controlamos.
@@ -65,6 +72,6 @@ impl Hub {
     }
 
     pub(super) fn blocked_notice(&self) -> &'static str {
-        if self.blocked.here && self.blocked.warn { HERE } else { "" }
+        if self.blocked.here != Barrier::None && self.blocked.warn { HERE } else { "" }
     }
 }

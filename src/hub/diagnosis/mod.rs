@@ -1,7 +1,7 @@
 //! O que se regista para saber porque o rato não passa ou volta: uma linha por acontecimento,
 //! nunca por movimento, e sem teclas nem endereços.
 use super::{Hub, Peer};
-use crate::input::Input;
+use crate::input::{Barrier, Input};
 
 impl Peer {
     /// Porque é que o rato daqui não pode ir para este nó; `None` se pode.
@@ -61,8 +61,9 @@ impl Hub {
                 eprintln!("captura: {text}");
                 return true;
             }
-            Input::Blocked(true) => eprintln!("janela de administrador ou ecrã seguro em foco: o sistema não entrega nem aceita gestos"),
-            Input::Blocked(false) => eprintln!("a janela de administrador saiu do foco"),
+            Input::Blocked(Barrier::Secure) => eprintln!("ecrã seguro (UAC ou bloqueio): o sistema não aceita gestos"),
+            Input::Blocked(Barrier::Window) => eprintln!("janela de administrador em foco: não aceita teclas; o rato continua"),
+            Input::Blocked(Barrier::None) => eprintln!("a janela de administrador ou o ecrã seguro saiu do foco"),
             Input::Deactivated if self.pilot.driving() => eprintln!("rato volta: o sistema devolveu-o"),
             _ => {}
         }

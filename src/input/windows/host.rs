@@ -5,9 +5,10 @@ use anyhow::Result;
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use super::cursor::Cursor;
+use super::elevated::{follow, make_way};
 use super::events::{button, key, mouse, send};
 use super::theme::{self, Theme};
 use super::{desktop, monitors};
@@ -61,7 +62,7 @@ impl Host {
 
     /// O ecrã principal.
     pub async fn screen(&self) -> Result<Source> {
-        let (width, height) = main_screen();
+        let (width, height) = monitors::main_screen();
         let element = "screen".into();
         Ok(Source { element, width, height, keep: None })
     }
@@ -89,7 +90,7 @@ impl Host {
                 place(x.trunc(), y.trunc())
             }
             Act::Point(x, y) => {
-                let (width, height) = main_screen();
+                let (width, height) = monitors::main_screen();
                 place(x * (width - 1.0), y * (height - 1.0))
             }
             Act::Enter(side, at) => enter(desktop(), side, at),
@@ -97,6 +98,9 @@ impl Host {
             Act::Button(code, down) => {
                 // Um arrasto feito com este botão é de outro nó: não solta janelas.
                 crate::appwindow::windows::remote_button(code, down);
+                if down {
+                    make_way();
+                }
                 send(&[button(code, down)])
             }
             Act::Scroll(dx, dy) => {
@@ -134,12 +138,11 @@ fn enter(area: Area, side: Side, at: f64) -> Result<()> {
     place(x, y)
 }
 
-fn main_screen() -> (f64, f64) {
-    unsafe { (GetSystemMetrics(SM_CXSCREEN).into(), GetSystemMetrics(SM_CYSCREEN).into()) }
-}
-
 /// Põe o cursor num ponto do conjunto dos ecrãs, sem a aceleração do sistema.
 fn place(x: f64, y: f64) -> Result<()> {
+    if follow(x, y) {
+        return Ok(());
+    }
     let area = desktop();
     let scale = |at: f64, start: f64, size: f64| (((at - start).clamp(0.0, size - 1.0) * 65536.0 + 32768.0) / size) as i32;
     send(&[mouse(scale(x, area.x, area.width), scale(y, area.y, area.height), 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)])
