@@ -91,8 +91,7 @@ impl Pilot {
         let door = side.opposite();
         // Num ladrilho largo, cada ecrã ao lado entra na sua parte.
         let at = place.span.enter(cell, door, at);
-        // Um UAC de uma visita anterior já não vale; se houver um aberto, o nó volta a dizê-lo.
-        peer.uac = None;
+        peer.pause_signing();
         peer.drive(ENTER, frames::enter(door, (at * 65535.0) as u16, place.screen));
         let visit = Visit::enter(door, place.size.0, place.size.1, at, if phone { PHONE_PUSH } else { RETURN_PUSH });
         self.unshove(true);

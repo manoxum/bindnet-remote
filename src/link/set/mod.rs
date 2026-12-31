@@ -5,7 +5,7 @@ use tokio::time::Instant;
 use super::Link;
 use super::direct::introduces;
 use super::media::{Rules, Session};
-use crate::wire::frames::{self, BUTTON, ENTER, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL, TEXT};
+use crate::wire::frames::{self, BUTTON, ENTER, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL, TEXT, UAC_GESTURE};
 
 mod choice;
 mod confirm;
@@ -113,7 +113,7 @@ impl Set {
                 state.last_use = Some(Instant::now());
             }
             LEAVE => state.held.clear(),
-            MOTION | POINTER | SCROLL | ENTER | TEXT => state.last_use = Some(Instant::now()),
+            MOTION | POINTER | SCROLL | ENTER | TEXT | UAC_GESTURE => state.last_use = Some(Instant::now()),
             _ => {}
         }
         link.send(kind, data);

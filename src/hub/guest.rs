@@ -17,7 +17,7 @@ impl Hub {
             self.note_enter(node);
         }
         // Com a pergunta do empréstimo à vista, só quem está sentado aqui lhe responde.
-        if self.asking_consent() && matches!(kind, MOTION | POINTER | BUTTON | SCROLL | KEY | TEXT) && !is_release(kind, &data) {
+        if self.asking_consent() && matches!(kind, MOTION | POINTER | BUTTON | SCROLL | KEY | TEXT | UAC_GESTURE) && !is_release(kind, &data) {
             return;
         }
         let taken = self.session_takes(node, kind, &data);
@@ -49,7 +49,7 @@ impl Hub {
             }
             BLOCKED => self.node_blocked(node, &data),
             UAC => self.node_uac(node, &data),
-            UAC_GESTURE if peer.node.controls_me() && peer.entered => self.uac_gesture(data),
+            UAC_GESTURE if peer.node.controls_me() && peer.entered => self.uac_gesture(node, data),
             AWAY => {
                 if let Some(peer) = self.peers.get_mut(node) {
                     peer.away = Some(tokio::time::Instant::now());

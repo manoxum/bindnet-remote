@@ -1,4 +1,5 @@
 //! O canal com o agente da pessoa: só ela e o SYSTEM, só deste computador, uma só instância.
+use bindnet_uac::Mode;
 use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE, LocalFree};
 use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW};
 use windows_sys::Win32::Security::{GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_USER, TokenUser};
@@ -35,7 +36,8 @@ fn user(session: u32) -> Result<String> {
 pub struct Pipe(Handle);
 
 impl Pipe {
-    pub fn create(session: u32) -> Result<Self> {
+    pub fn create(session: u32, mode: Mode) -> Result<Self> {
+        let name = if mode == Mode::Prompt { bindnet_uac::PIPE } else { bindnet_uac::WINDOW_PIPE };
         let rules = wide(&format!("D:P(A;;GA;;;SY)(A;;GRGW;;;{})", user(session)?));
         // SAFETY: o descritor vive até o canal estar criado; depois liberta-se.
         unsafe {
@@ -45,7 +47,7 @@ impl Pipe {
             }
             let attributes = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: descriptor, bInheritHandle: 0 };
             let pipe = CreateNamedPipeW(
-                wide(bindnet_uac::PIPE).as_ptr(),
+                wide(name).as_ptr(),
                 PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
                 PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS,
                 1,

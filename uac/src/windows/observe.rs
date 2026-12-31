@@ -1,10 +1,17 @@
 //! O que o Windows diz do momento: há UAC? A sessão está desbloqueada? Na dúvida, não.
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
 use bindnet_uac::Desktop;
 use windows_sys::Win32::Security::{GetTokenInformation, IsWellKnownSid, TOKEN_QUERY, TOKEN_USER, TokenUser, WinLocalSystemSid};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
 use windows_sys::Win32::System::RemoteDesktop::{ProcessIdToSessionId, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx};
 use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, GetUserObjectInformationW, OpenInputDesktop, UOI_NAME};
 use windows_sys::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+
+mod window;
+
+pub use window::{administrator, dragging, true_pixels};
 
 use super::system::{Handle, from_wide, system_folder};
 
@@ -70,22 +77,44 @@ pub fn unlocked(session: u32) -> bool {
     }
 }
 
-/// A secretária que recebe os gestos é a do ecrã seguro.
-fn secure() -> bool {
+/// O mesmo, visto há menos de 50 ms: perguntá-lo a cada movimento do rato atrasava-o. O bloqueio muda
+/// também a secretária, e essa confere-se sempre.
+fn lately_unlocked(session: u32) -> bool {
+    static SEEN: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    match *seen {
+        Some((at, open)) if at.elapsed() < Duration::from_millis(50) => open,
+        _ => {
+            let open = unlocked(session);
+            *seen = Some((Instant::now(), open));
+            open
+        }
+    }
+}
+
+/// O nome da secretária que recebe os gestos.
+fn receiving() -> String {
     let mut name = [0u16; 64];
     let mut needed = 0;
     // SAFETY: o tamanho declarado é o do tampão; a secretária fecha-se.
     unsafe {
         let desktop = OpenInputDesktop(0, 0, 1);
         if desktop.is_null() {
-            return false;
+            return String::new();
         }
         let read = GetUserObjectInformationW(desktop, UOI_NAME, name.as_mut_ptr().cast(), size_of_val(&name) as u32, &mut needed);
         CloseDesktop(desktop);
-        read != 0 && from_wide(&name).eq_ignore_ascii_case("Winlogon")
+        if read != 0 { from_wide(&name) } else { String::new() }
     }
 }
 
-pub fn desktop(session: u32, prompt: u32) -> Desktop {
-    Desktop { secure: secure(), consent: consent(session) == Some(prompt), unlocked: unlocked(session) }
+/// `prompt`: o `consent.exe` a que se responde, se for o caso.
+pub fn desktop(session: u32, prompt: Option<u32>) -> Desktop {
+    let name = receiving();
+    Desktop {
+        secure: name.eq_ignore_ascii_case("Winlogon"),
+        ordinary: name.eq_ignore_ascii_case("Default"),
+        consent: prompt.is_some() && consent(session) == prompt,
+        unlocked: if prompt.is_some() { unlocked(session) } else { lately_unlocked(session) },
+    }
 }

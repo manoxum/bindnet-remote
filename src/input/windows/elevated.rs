@@ -23,6 +23,9 @@ pub(super) async fn watch(inputs: UnboundedSender<Input>) {
     // Elevado, nada lhe é recusado.
     // SAFETY: o pseudo-identificador do próprio processo não se fecha.
     let own = elevated(unsafe { GetCurrentProcess() }) == Some(true);
+    if !own {
+        tokio::spawn(super::uac::windows(inputs.clone()));
+    }
     let (mut was, mut tried) = (Barrier::None, false);
     loop {
         tokio::time::sleep(EVERY).await;

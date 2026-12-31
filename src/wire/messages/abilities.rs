@@ -76,6 +76,9 @@ pub struct Abilities {
     /// Assina gestos para os ecrãs de UAC de um Windows que o autorizou (UAC e UAC_GESTURE).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub signs_uac: bool,
+    /// O mesmo nas janelas de administrador, com o teclado inteiro.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub signs_windows: bool,
 }
 
 impl Abilities {
@@ -104,6 +107,7 @@ impl Abilities {
         confirms_held: true,
         away: true,
         signs_uac: cfg!(any(target_os = "linux", windows)),
+        signs_windows: cfg!(any(target_os = "linux", windows)),
     };
 
     /// Lidas de um HELLO.

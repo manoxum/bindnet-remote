@@ -3,6 +3,8 @@ use super::*;
 use crate::hub::Event;
 use crate::input::Barrier;
 
+mod signed;
+
 async fn blocked(computer: &Computer) -> bool {
     let (send, receive) = tokio::sync::oneshot::channel();
     let _ = computer.events.send(Event::Look(Box::new(move |hub| {

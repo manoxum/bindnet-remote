@@ -32,18 +32,25 @@ fn installed(exe: &Path) -> bool {
     program_files().is_some_and(|folder| exe.starts_with(folder))
 }
 
-pub fn enable(key: &str) -> Result {
+/// `windows`: também as janelas de administrador, que se autorizam à parte.
+pub fn enable(key: &str, windows: bool) -> Result {
     let key: PublicKey = parse_key(key).ok_or("a chave são 64 algarismos hexadecimais")?;
     let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
-    if !elevated(&format!("enable {hex}"))? {
+    let word = if windows { "enable-windows" } else { "enable" };
+    if !elevated(&format!("{word} {hex}"))? {
         return Ok(());
     }
     let exe = std::env::current_exe().map_err(|problem| problem.to_string())?;
     if !installed(&exe) {
         return Err("corra o bindnet-uac instalado em Program Files".into());
     }
+    let what = if windows {
+        "responder aos pedidos de autorização (UAC) e usar o rato e o teclado inteiro nas janelas de administrador daqui"
+    } else {
+        "responder aos pedidos de autorização (UAC) daqui"
+    };
     let question = format!(
-        "Deixar o computador com esta chave responder aos pedidos de autorização (UAC) daqui?\n\n{}\n\n\
+        "Deixar o computador com esta chave {what}?\n\n{}\n\n\
          Quem a tiver pode tornar-se administrador deste computador. Confirme que o outro computador mostra \
          exatamente a mesma impressão.",
         fingerprint(&key)
@@ -51,21 +58,23 @@ pub fn enable(key: &str) -> Result {
     if message(&question, QUESTION) != YES {
         return Ok(());
     }
-    let mut controllers = registry::controllers();
-    if !controllers.contains(&key) {
-        if controllers.len() >= MAX_CONTROLLERS {
+    let (mut controllers, mut administrators) = (registry::controllers(), registry::windows());
+    // O que se acabou de aceitar é o que vale: só os UAC retira-lhe as janelas.
+    administrators.retain(|one| windows || *one != key);
+    for list in [Some(&mut controllers), windows.then_some(&mut administrators)].into_iter().flatten().filter(|list| !list.contains(&key)) {
+        if list.len() >= MAX_CONTROLLERS {
             return Err("já há o máximo de computadores autorizados; desligue e volte a ligar os que usa".into());
         }
-        controllers.push(key);
+        list.push(key);
     }
-    registry::keep(&controllers)?;
+    registry::keep(&controllers, &administrators)?;
     let command = format!("\"{}\" service", exe.display());
     if !sc(&["query", service::NAME]) && !sc(&["create", service::NAME, "binPath=", &command, "start=", "auto", "obj=", "LocalSystem"]) {
         return Err("não foi possível criar o serviço".into());
     }
     // Já a correr não é falha.
     sc(&["start", service::NAME]);
-    log::line(&format!("ligado para {}", fingerprint(&key)));
+    log::line(&format!("ligado ({word}) para {}", fingerprint(&key)));
     message("Ligado. Para retirar: bindnet-uac disable", INFORMATION);
     Ok(())
 }
@@ -78,13 +87,15 @@ pub fn disable() -> Result {
     sc(&["stop", service::NAME]);
     sc(&["delete", service::NAME]);
     log::line("desligado");
-    message("Desligado: nenhum outro computador responde ao UAC daqui.", INFORMATION);
+    message("Desligado: nenhum outro computador responde ao UAC nem mexe nas janelas de administrador daqui.", INFORMATION);
     Ok(())
 }
 
 pub fn status() -> Result {
     let controllers = registry::controllers();
-    let list: Vec<String> = controllers.iter().map(fingerprint).collect();
+    let windows = registry::windows();
+    let level = |key| if windows.contains(key) { "UAC e janelas de administrador" } else { "só UAC" };
+    let list: Vec<String> = controllers.iter().map(|key| format!("{}\n({})", fingerprint(key), level(key))).collect();
     let text = if list.is_empty() { "Desligado.".into() } else { format!("Ligado para:\n\n{}", list.join("\n\n")) };
     message(&text, if list.is_empty() { ERROR } else { INFORMATION });
     Ok(())

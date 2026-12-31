@@ -45,12 +45,26 @@ impl Hub {
 
     /// Entrou, ou estava cá: fica a saber porque é que nada responde.
     pub(super) fn tell_blocked(&mut self, node: &str) {
-        if self.blocked.here == Barrier::None {
+        if self.blocked.here == Barrier::None || self.blocked.here == Barrier::Window && self.uac_serves(node) {
             return;
         }
         self.blocked.warn = true;
         if let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.greeting.as_ref().is_some_and(|greeting| greeting.can.hears_blocked)) {
             peer.links.send(BLOCKED, vec![1]);
+        }
+    }
+
+    /// Começou ou acabou a sessão assinada das janelas de administrador: o aviso acompanha-a.
+    pub(super) fn retell_blocked(&mut self, node: &str) {
+        if self.blocked.here != Barrier::Window {
+            return;
+        }
+        if !self.uac_serves(node) {
+            return self.tell_blocked(node);
+        }
+        self.blocked.warn = false;
+        if let Some(peer) = self.peers.get_mut(node) {
+            peer.links.send(BLOCKED, vec![0]);
         }
     }
 

@@ -1,24 +1,28 @@
-//! `SendInput` na secretária onde o ajudante corre. Guarda o que ficou premido, para o largar.
-use std::sync::atomic::{AtomicU8, Ordering};
+//! `SendInput` na secretária onde o ajudante corre. Guarda o que ficou premido, para o repetir e largar.
+use std::sync::{Mutex, MutexGuard};
+use std::time::Instant;
 
-use bindnet_uac::{Gesture, Key};
+use bindnet_uac::{Gesture, Held, Key, Mode};
+use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+};
 
-/// Um bit por botão (0 a 2) e por tecla (3 a 5).
-static HELD: AtomicU8 = AtomicU8::new(0);
+/// O que está premido, e se já se fechou: depois disso nada mais entra.
+static HELD: Mutex<(Option<Held>, bool)> = Mutex::new((None, false));
+
+fn held() -> MutexGuard<'static, (Option<Held>, bool)> {
+    HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 fn mouse(dx: i32, dy: i32, data: i32, flags: u32) -> INPUT {
     INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as _, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
 }
 
-fn key(key: Key, down: bool) -> INPUT {
-    let scan = match key {
-        Key::Enter => 0x1C,
-        Key::Escape => 0x01,
-        Key::Tab => 0x0F,
-    };
-    let flags = KEYEVENTF_SCANCODE | if down { 0 } else { KEYEVENTF_KEYUP };
-    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+fn scan(code: u16, extended: bool, down: bool) -> INPUT {
+    let flags = KEYEVENTF_SCANCODE | if extended { KEYEVENTF_EXTENDEDKEY } else { 0 } | if down { 0 } else { KEYEVENTF_KEYUP };
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0, wScan: code, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
 }
 
 fn button(button: u8, down: bool) -> INPUT {
@@ -33,44 +37,77 @@ fn button(button: u8, down: bool) -> INPUT {
     mouse(0, 0, 0, flags)
 }
 
-fn send(inputs: &[INPUT]) {
+/// O deslocamento sem a aceleração do sistema, como o agente faz nas outras janelas.
+fn glide(x: i16, y: i16) -> INPUT {
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: `at` é nosso; o resto só devolve números.
+    let [left, top, width, height] = unsafe {
+        GetCursorPos(&mut at);
+        [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|what| i64::from(GetSystemMetrics(what)))
+    };
+    let scale =
+        |at: i32, by: i16, start: i64, size: i64| (((i64::from(at) + i64::from(by) - start).clamp(0, size.max(1) - 1) * 65536 + 32768) / size.max(1)) as i32;
+    mouse(scale(at.x, x, left, width), scale(at.y, y, top, height), 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)
+}
+
+/// `false`: o Windows recusou, por exemplo com um UAC à frente.
+fn send(inputs: &[INPUT]) -> bool {
     // SAFETY: o número e o tamanho declarados são os das estruturas.
-    unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) };
+    unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) == inputs.len() as u32 }
 }
 
-fn hold(bit: u8, down: bool) {
-    if down {
-        HELD.fetch_or(1 << bit, Ordering::SeqCst);
-    } else {
-        HELD.fetch_and(!(1 << bit), Ordering::SeqCst);
-    }
-}
-
-pub fn act(gesture: Gesture) {
+fn perform(mode: Mode, gesture: Gesture) -> bool {
     match gesture {
+        Gesture::Move(x, y) if mode == Mode::Window => send(&[glide(x, y)]),
         Gesture::Move(x, y) => send(&[mouse(x.into(), y.into(), 0, MOUSEEVENTF_MOVE)]),
-        Gesture::Button(which, down) => {
-            hold(which, down);
-            send(&[button(which, down)]);
-        }
+        Gesture::Button(which, down) => send(&[button(which, down)]),
         // Aqui a roda positiva sobe.
         Gesture::Wheel(x, y) => send(&[mouse(0, 0, -i32::from(y), MOUSEEVENTF_WHEEL), mouse(0, 0, x.into(), MOUSEEVENTF_HWHEEL)]),
-        Gesture::Key(which, down) => {
-            hold(3 + which as u8, down);
-            send(&[key(which, down)]);
-        }
+        Gesture::Key(Key::Enter, down) => send(&[scan(0x1C, false, down)]),
+        Gesture::Key(Key::Escape, down) => send(&[scan(0x01, false, down)]),
+        Gesture::Key(Key::Tab, down) => send(&[scan(0x0F, false, down)]),
+        Gesture::Scan(code, extended, down) => send(&[scan(code, extended, down)]),
+        Gesture::Hold => true,
     }
 }
 
-/// Nada fica premido quando o ajudante sai.
-pub fn release() {
-    let held = HELD.swap(0, Ordering::SeqCst);
-    for bit in (0..6).filter(|bit| held & (1 << bit) != 0) {
-        match bit {
-            0..=2 => send(&[button(bit, false)]),
-            3 => send(&[key(Key::Enter, false)]),
-            4 => send(&[key(Key::Escape, false)]),
-            _ => send(&[key(Key::Tab, false)]),
-        }
+/// `false`: já se fechou.
+pub fn act(mode: Mode, gesture: Gesture) -> bool {
+    let mut state = held();
+    if state.1 {
+        return false;
     }
+    state.0.get_or_insert_default().see(gesture, Instant::now());
+    perform(mode, gesture);
+    true
+}
+
+pub fn holding() -> bool {
+    held().0.as_ref().is_some_and(|held| !held.is_empty())
+}
+
+/// Repete a tecla premida e larga o que deixou de ser confirmado. Só nas janelas de administrador.
+pub fn keep() {
+    let (mut state, now) = (held(), Instant::now());
+    let Some(held) = state.0.as_mut() else { return };
+    if held.lapsed(now) {
+        let_go(held);
+    } else if let Some(gesture) = held.due(now) {
+        perform(Mode::Window, gesture);
+    }
+}
+
+fn let_go(held: &mut Held) {
+    let failed = held.release().into_iter().filter(|gesture| !perform(Mode::Window, *gesture)).collect();
+    held.still(failed);
+}
+
+/// Larga tudo; `close`: e nada mais entra. `false`: o Windows ainda não deixou largar.
+pub fn release(close: bool) -> bool {
+    let mut state = held();
+    state.1 |= close;
+    state.0.as_mut().is_none_or(|held| {
+        let_go(held);
+        held.is_empty()
+    })
 }

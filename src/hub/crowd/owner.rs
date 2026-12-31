@@ -39,6 +39,7 @@ impl Hub {
             eprintln!("ponteiro de {} mandado para casa: alguém mexe neste computador", peer.node.name);
             peer.links.send(SENT_HOME, vec![]);
             (peer.sent_home, peer.entered, peer.last_gesture) = (Some(Instant::now()), false, None);
+            self.uac_left(id);
             self.leave_room(id);
         }
         self.pilot.suspend(self.peers.values().any(Peer::is_steering_me));

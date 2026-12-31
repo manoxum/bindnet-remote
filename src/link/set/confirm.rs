@@ -14,4 +14,9 @@ impl Set {
             link.send(HELD, codes(state.held.iter().copied()));
         }
     }
+
+    /// Daqui em diante o que se prime vai assinado, e o outro largou o resto: o HELD não o volta a premir.
+    pub fn forget_held(&self) {
+        self.state.lock().unwrap().held.clear();
+    }
 }

@@ -50,7 +50,6 @@ pub fn consumer(code: u16) -> Option<u16> {
 }
 
 /// evdev → código de varrimento com o prefixo E0; os outros são iguais nos dois lados.
-#[cfg(any(windows, test))]
 const EXTENDED: [(u16, u16); 24] = [
     (96, 0x1C),
     (97, 0x1D),
@@ -79,7 +78,6 @@ const EXTENDED: [(u16, u16); 24] = [
 ];
 
 /// Código de varrimento e se leva o prefixo E0.
-#[cfg(any(windows, test))]
 pub fn scan(code: u16) -> Option<(u16, bool)> {
     match EXTENDED.iter().find(|(evdev, _)| *evdev == code) {
         Some((_, scan)) => Some((*scan, true)),

@@ -3,23 +3,28 @@
 //! conta da pessoa, que é o adversário.
 mod controller;
 mod gesture;
+mod held;
 mod helper;
 mod identity;
+mod mode;
 mod policy;
 
 pub use controller::Signer;
 pub use gesture::{Gesture, Key};
-pub use helper::{GRACE, Helper, MAX_CONTROLLERS, SESSION_LIFE};
+pub use held::{Held, SILENCE};
+pub use helper::{Helper, MAX_CONTROLLERS, signed_by};
 pub use identity::{Identity, PublicKey, fingerprint, parse_key};
-pub use policy::{Desktop, may_inject};
+pub use mode::Mode;
+pub use policy::Desktop;
 
 /// Onde o ajudante atende o agente da pessoa.
 pub const PIPE: &str = r"\\.\pipe\bindnet-uac";
+pub const WINDOW_PIPE: &str = r"\\.\pipe\bindnet-uac-window";
 /// Os tamanhos fixos das duas mensagens.
 pub const CHALLENGE_SIZE: usize = 1 + 16;
-pub const GESTURE_SIZE: usize = 1 + 16 + 8 + gesture::SIZE + 64;
+/// Marca, sessão, fluxo, número, gesto e assinatura.
+pub const GESTURE_SIZE: usize = 1 + 16 + 8 + 8 + gesture::SIZE + 64;
 
-pub(crate) const CHALLENGE: u8 = 1;
 pub(crate) const GESTURE: u8 = 2;
 
 /// Porque se recusou. Sem pormenores do que vinha: vai para o registo.
@@ -28,7 +33,13 @@ pub enum Refused {
     Malformed,
     Signature,
     Session,
+    /// Autorizado, mas outro já controla esta sessão.
+    Busy,
+    /// Um gesto que esta sessão não aceita.
+    Mode,
     Repeated,
+    /// Falta um gesto antes deste: escolher quais entregar compunha outra coisa. Recomeça-se.
+    Gap,
     TooSoon,
     Expired,
     Closed,

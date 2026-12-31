@@ -13,7 +13,7 @@ pub fn identity(dir: &Path, node: &str) -> Option<Identity> {
     let folder = dir.join("uac");
     let secret = folder.join(format!("{name}.key"));
     if let Ok(bytes) = std::fs::read(&secret) {
-        return Identity::load(&bytes);
+        return Identity::load(&bytes).inspect(|identity| explain(&folder.join(format!("{name}.txt")), identity));
     }
     std::fs::create_dir_all(&folder).ok()?;
     let (identity, bytes) = Identity::generate()?;
@@ -22,15 +22,25 @@ pub fn identity(dir: &Path, node: &str) -> Option<Identity> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(&secret).ok()?.write_all(&bytes).ok()?;
+    explain(&folder.join(format!("{name}.txt")), &identity);
+    Some(identity)
+}
+
+/// Também para as chaves feitas antes de haver o segundo comando.
+fn explain(file: &Path, identity: &Identity) {
     let public = identity.public();
     let hex: String = public.iter().map(|byte| format!("{byte:02x}")).collect();
     let help = format!(
-        "No Windows controlado, à frente dele:\n\n  \"C:\\Program Files\\Bindnet\\app\\bin\\bindnet-uac.exe\" enable {hex}\n\n\
+        "No Windows controlado, à frente dele, só um destes.\n\nSó os pedidos de autorização (UAC):\n\n  \
+         \"C:\\Program Files\\Bindnet\\app\\bin\\bindnet-uac.exe\" enable {hex}\n\n\
+         Também as janelas de administrador, com o teclado inteiro:\n\n  \
+         \"C:\\Program Files\\Bindnet\\app\\bin\\bindnet-uac.exe\" enable-windows {hex}\n\n\
          Impressão a comparar: {}\n",
         fingerprint(&public)
     );
-    let _ = std::fs::write(folder.join(format!("{name}.txt")), help);
-    Some(identity)
+    if std::fs::read_to_string(file).ok().as_deref() != Some(&help) {
+        let _ = std::fs::write(file, help);
+    }
 }
 
 #[cfg(test)]
@@ -43,7 +53,7 @@ mod tests {
         let first = identity(&dir, "nó/../a").unwrap().public();
         assert_eq!(identity(&dir, "nó/../a").unwrap().public(), first);
         assert_ne!(identity(&dir, "b").unwrap().public(), first);
-        assert!(std::fs::read_to_string(dir.join("uac/na.txt")).unwrap().contains("enable "));
+        assert!(std::fs::read_to_string(dir.join("uac/na.txt")).unwrap().contains("enable-windows "));
         assert!(identity(&dir, "../").is_none());
         let _ = std::fs::remove_dir_all(dir);
     }

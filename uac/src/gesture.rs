@@ -1,5 +1,5 @@
-//! Um gesto, em 6 bytes. Só o que responde a um UAC: apontar, carregar, rodar e três teclas.
-//! Não há como escrever texto, por isso nenhuma senha passa por aqui.
+//! Um gesto, em 6 bytes. A um UAC só chega apontar, carregar, rodar e três teclas: não há como lhe
+//! escrever uma senha. O teclado inteiro (`Scan`) é só para as janelas de administrador (`Mode`).
 pub(crate) const SIZE: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,12 +18,35 @@ pub enum Gesture {
     /// Roda: horizontal (positivo para a direita) e vertical (positivo desce), 120 por passo.
     Wheel(i16, i16),
     Key(Key, bool),
+    /// Código de varrimento, se leva o prefixo E0, e se está premida.
+    Scan(u16, bool, bool),
+    /// O que está premido continua premido.
+    Hold,
 }
 
 impl Gesture {
     /// Um gesto que aciona: premir um botão ou uma tecla.
     pub(crate) fn presses(&self) -> bool {
-        matches!(self, Self::Button(_, true) | Self::Key(_, true))
+        matches!(self, Self::Button(_, true) | Self::Key(_, true) | Self::Scan(_, _, true))
+    }
+
+    /// O premir a que este gesto diz respeito; `None` se não é de premir nem de largar.
+    pub(crate) fn pressed(self) -> Option<Self> {
+        match self {
+            Self::Button(button, _) => Some(Self::Button(button, true)),
+            Self::Key(key, _) => Some(Self::Key(key, true)),
+            Self::Scan(code, extended, _) => Some(Self::Scan(code, extended, true)),
+            Self::Move(..) | Self::Wheel(..) | Self::Hold => None,
+        }
+    }
+
+    pub(crate) fn lifted(self) -> Option<Self> {
+        match self {
+            Self::Button(button, _) => Some(Self::Button(button, false)),
+            Self::Key(key, _) => Some(Self::Key(key, false)),
+            Self::Scan(code, extended, _) => Some(Self::Scan(code, extended, false)),
+            Self::Move(..) | Self::Wheel(..) | Self::Hold => None,
+        }
     }
 
     pub(crate) fn encode(&self) -> [u8; SIZE] {
@@ -32,6 +55,8 @@ impl Gesture {
             Self::Button(button, down) => (1, down, i16::from(button), 0),
             Self::Wheel(x, y) => (2, false, x, y),
             Self::Key(key, down) => (3, down, key as i16, 0),
+            Self::Scan(code, extended, down) => (4, down, code as i16, extended.into()),
+            Self::Hold => (5, false, 0, 0),
         };
         let ([a0, a1], [b0, b1]) = (a.to_be_bytes(), b.to_be_bytes());
         [kind, down.into(), a0, a1, b0, b1]
@@ -46,6 +71,8 @@ impl Gesture {
             1 => Self::Button(u8::try_from(a).ok().filter(|button| *button <= 2)?, pressed),
             2 => Self::Wheel(a, b),
             3 => Self::Key(*[Key::Enter, Key::Escape, Key::Tab].get(usize::try_from(a).ok()?)?, pressed),
+            4 => Self::Scan(u16::try_from(a).ok().filter(|code| (1..=0x7F).contains(code))?, b == 1, pressed),
+            5 => Self::Hold,
             _ => return None,
         };
         (gesture.encode()[..] == *bytes).then_some(gesture)

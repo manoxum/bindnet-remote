@@ -14,7 +14,11 @@ fn file() -> Option<PathBuf> {
 pub fn line(text: &str) {
     let Some(path) = file() else { return };
     let full = std::fs::metadata(&path).is_ok_and(|about| about.len() > 256 * 1024);
-    let opened = std::fs::OpenOptions::new().create(true).write(true).append(!full).truncate(full).open(path);
+    // O anterior guarda-se: encher o registo não apaga quem controlou.
+    if full {
+        let _ = std::fs::rename(&path, path.with_extension("log.1"));
+    }
+    let opened = std::fs::OpenOptions::new().create(true).append(true).open(path);
     let Ok(mut opened) = opened else { return };
     // SAFETY: a estrutura é toda preenchida pela chamada.
     let now = unsafe {

@@ -8,12 +8,23 @@ use super::Result;
 use super::system::wide;
 
 const KEY: &str = r"SOFTWARE\Bindnet\Uac";
-const VALUE: &str = "Controllers";
+const PROMPTS: &str = "Controllers";
+const WINDOWS: &str = "Windows";
 
+/// Quem responde aos UAC.
 pub fn controllers() -> Vec<PublicKey> {
+    read(PROMPTS)
+}
+
+/// Quem mexe também nas janelas de administrador.
+pub fn windows() -> Vec<PublicKey> {
+    read(WINDOWS)
+}
+
+fn read(value: &str) -> Vec<PublicKey> {
     let mut data = [0u8; 32 * MAX_CONTROLLERS];
     let mut size = data.len() as u32;
-    let (key, value) = (wide(KEY), wide(VALUE));
+    let (key, value) = (wide(KEY), wide(value));
     // SAFETY: `size` é o tamanho do tampão.
     let read =
         unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr(), RRF_RT_REG_BINARY, std::ptr::null_mut(), data.as_mut_ptr().cast(), &mut size) };
@@ -23,19 +34,26 @@ pub fn controllers() -> Vec<PublicKey> {
     data[..size as usize].chunks_exact(32).filter_map(|key| key.try_into().ok()).collect()
 }
 
-pub fn keep(controllers: &[PublicKey]) -> Result {
-    let data = controllers.concat();
-    let (key, value) = (wide(KEY), wide(VALUE));
+pub fn keep(controllers: &[PublicKey], windows: &[PublicKey]) -> Result {
+    write(PROMPTS, controllers)?;
+    write(WINDOWS, windows)
+}
+
+fn write(value: &str, keys: &[PublicKey]) -> Result {
+    let data = keys.concat();
+    let (key, value) = (wide(KEY), wide(value));
     // SAFETY: o tamanho declarado é o dos dados.
     let wrote = unsafe { RegSetKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr(), REG_BINARY, data.as_ptr().cast(), data.len() as u32) };
     if wrote == 0 { Ok(()) } else { Err(format!("gravar no registo: erro {wrote} do Windows")) }
 }
 
 pub fn forget() {
-    let (key, value) = (wide(KEY), wide(VALUE));
+    let key = wide(KEY);
     // SAFETY: textos terminados em zero.
     unsafe {
-        RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr());
+        for value in [PROMPTS, WINDOWS] {
+            RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), wide(value).as_ptr());
+        }
         RegDeleteTreeW(HKEY_LOCAL_MACHINE, key.as_ptr());
     }
 }
