@@ -40,6 +40,9 @@ pub struct Abilities {
     /// Recomeça um arrasto que ofereceu, quando o rato volta com ele (CARRY 1 com o lote da oferta).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub drag_resumes: bool,
+    /// O mesmo para o esqueleto de uma janela que o rato dele trouxe e volta a levar.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub window_resumes: bool,
     /// Sabe mostrar uma janela solta de outro nó (WINDOW_OPEN).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub windows: bool,
@@ -86,6 +89,7 @@ impl Abilities {
         previews: cfg!(any(target_os = "linux", windows, test)),
         window_ghost: cfg!(any(target_os = "linux", windows, test)),
         drag_resumes: cfg!(any(target_os = "linux", windows)),
+        window_resumes: cfg!(any(target_os = "linux", windows, test)),
         windows: true,
         window_source: crate::appwindow::system::SOURCE,
         window_resizes: crate::appwindow::system::SOURCE,

@@ -18,6 +18,8 @@ pub struct Window {
     verb: Vec<u16>,
     name: Vec<u16>,
     light: bool,
+    /// É o regresso do que se levou: outra cor, anéis tracejados e a seta para dentro.
+    back: bool,
 }
 
 impl Window {
@@ -35,11 +37,16 @@ impl Window {
         let at = POINT { x: middle.0 - cx, y: middle.1 - cy };
         // SAFETY: a janela acabada de criar.
         unsafe { ShowWindow(handle, SW_SHOWNOACTIVATE) };
-        Some(Window { handle, side, at, verb: wide(verb), name: wide(name), light: crate::dropzone::light() })
+        Some(Window { handle, side, at, verb: wide(verb), name: wide(name), light: crate::dropzone::light(), back: verb == "A voltar de" })
+    }
+
+    /// A voltar, a porta cresce da borda; a chegar, encolhe de fora.
+    pub fn returns(&self) -> bool {
+        self.back
     }
 
     pub fn show(&mut self, hot: bool, scale: f64, opacity: u8) {
-        let canvas = art::draw(self.side, hot, self.light, scale);
+        let canvas = art::draw(self.side, hot, self.light, scale, self.back);
         let header = BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: canvas.width,

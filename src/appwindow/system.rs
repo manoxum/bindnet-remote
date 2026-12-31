@@ -6,9 +6,9 @@
 //! `Target::take` que devolva um `Act` para um apontar é feito tal e qual pelo centro; para
 //! botões, rodas e teclas só diz se o gesto se pode fazer. Destino pode ser qualquer sistema.
 #[cfg(all(target_os = "linux", not(test)))]
-pub use super::linux::{Mark, Target, lift::fetch, lift::lift_cancel, lift::lifts, lift::skeleton, picture, targets};
+pub use super::linux::{Mark, Target, lift::fetch, lift::lift_cancel, lift::lifts, lift::put, lift::skeleton, picture, targets};
 #[cfg(all(windows, not(test)))]
-pub use super::windows::{Mark, Target, fetch, lift_cancel, lifts, picture, skeleton, targets};
+pub use super::windows::{Mark, Target, fetch, lift_cancel, lifts, picture, put, skeleton, targets};
 use crate::wire::frames::Side;
 
 /// Este computador sabe ser a origem de uma janela solta.
@@ -61,9 +61,9 @@ pub fn start() -> Option<tokio::sync::mpsc::UnboundedReceiver<Moved>> {
 }
 
 #[cfg(test)]
-pub use other::{LIFTED, POINTED, RESIZED};
+pub use other::{LIFTED, POINTED, PUT, RESIZED};
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
-pub use other::{Mark, Target, fetch, lift_cancel, lifts, picture, skeleton, start, targets};
+pub use other::{Mark, Target, fetch, lift_cancel, lifts, picture, put, skeleton, start, targets};
 
 /// Sem origem. Os ensaios usam uma janela a fingir.
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
@@ -105,6 +105,15 @@ mod other {
     pub fn lift_cancel(_window: isize) {
         #[cfg(test)]
         LIFTED.set(LIFTED.get() + 1);
+    }
+
+    #[cfg(test)]
+    thread_local!(pub static PUT: std::cell::Cell<isize> = Default::default());
+
+    /// Largada de volta em casa: a janela vai para onde está o ponteiro.
+    pub fn put(_window: isize) {
+        #[cfg(test)]
+        PUT.set(_window);
     }
 
     /// A janela atravessou e foi largada: o sistema passa a apanhá-la.

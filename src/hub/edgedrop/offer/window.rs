@@ -50,8 +50,18 @@ impl Hub {
         dropzone::carrying(true);
         let load = Load::Window(window, size);
         self.make_preview(&node, batch, Some(Source::Window(window)));
-        self.carry.offer =
-            Some(Offer { node, batch, load, label: title, shown: theirs, carried: !theirs, released: false, since: Instant::now(), preview: None });
+        self.carry.offer = Some(Offer {
+            node,
+            batch,
+            load,
+            label: title,
+            shown: theirs,
+            carried: !theirs,
+            released: false,
+            home: false,
+            since: Instant::now(),
+            preview: None,
+        });
         true
     }
 }

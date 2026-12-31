@@ -7,7 +7,6 @@ use tokio::time::Instant;
 
 use super::frame::{BACK, CANCEL, label, message};
 use super::note::note;
-use super::out::Gesture;
 use crate::dropzone;
 use crate::hub::Hub;
 use crate::preview::Source;
@@ -18,6 +17,8 @@ const CROSSING: Duration = Duration::from_secs(5);
 /// Com a referência do outro lado, à espera de ser largada.
 const LONGEST: Duration = Duration::from_secs(90);
 
+mod follow;
+mod home;
 mod resume;
 mod state;
 mod window;
@@ -42,48 +43,26 @@ impl Hub {
         dropzone::carrying(!theirs);
         self.make_preview(&node, batch, paths.first().map(|path| Source::File(path.clone())));
         let load = Load::Files(paths);
-        self.carry.offer = Some(Offer { node, batch, load, label, shown: theirs, carried: !theirs, released: false, since: Instant::now(), preview: None });
+        self.carry.offer =
+            Some(Offer { node, batch, load, label, shown: theirs, carried: !theirs, released: false, home: false, since: Instant::now(), preview: None });
     }
 
     /// O botão continua premido e o rato já está no nó: mostra-se lá a referência.
     pub(super) fn offer_crossed(&mut self) {
+        if self.crossed_again() {
+            return;
+        }
         let target = self.pilot.target();
         let Some(offer) = self.carry.offer.as_mut().filter(|offer| !offer.shown && target.as_ref() == Some(&offer.node)) else { return };
+        if std::mem::take(&mut offer.home) {
+            dropzone::unghost();
+        }
         offer.shown = true;
         note("o rato passou com o botão premido: referência pedida ao outro lado");
         if let Some(peer) = self.peers.get_mut(&offer.node) {
             peer.drive(CARRY, offer.crossing());
         }
         self.send_preview();
-    }
-
-    pub(super) fn offer_follows(&mut self, gesture: Gesture) {
-        // Corre em cada movimento do rato: sem oferta, nada se copia.
-        if self.carry.offer.is_none() {
-            return;
-        }
-        let target = self.pilot.target();
-        let Some(offer) = self.carry.offer.as_mut().filter(|offer| offer.carried && !offer.released) else { return };
-        let there = offer.shown && target.as_ref() == Some(&offer.node);
-        match gesture {
-            Gesture::Released if there => {
-                offer.released = true;
-                dropzone::carrying(false);
-                dropzone::released();
-                note("largado no outro lado: à espera do pedido dos ficheiros");
-            }
-            Gesture::Released => {
-                // Largado com o rato fora daqui: o sistema daqui não o viu e julgava-o premido.
-                if target.is_some() {
-                    dropzone::released();
-                }
-                self.give_up_offer("largado antes de a referência estar no outro lado");
-            }
-            Gesture::Cancelled => self.give_up_offer("cancelado com Escape"),
-            // O rato voltou atrás.
-            Gesture::Other if offer.shown && !there => self.give_up_offer("o rato saiu do computador de destino"),
-            Gesture::Other => {}
-        }
     }
 
     /// O outro lado disse onde se largou: agora sim, envia-se.
@@ -105,7 +84,7 @@ impl Hub {
         }
     }
 
-    fn give_up_offer(&mut self, why: &str) {
+    pub(super) fn give_up_offer(&mut self, why: &str) {
         note(why);
         self.drop_offer(true);
     }
@@ -114,6 +93,9 @@ impl Hub {
     pub(in crate::hub) fn drop_offer(&mut self, tell: bool) {
         let Some(offer) = self.carry.offer.take() else { return };
         dropzone::carrying(false);
+        if offer.home {
+            dropzone::unghost();
+        }
         if let Some(peer) = self.peers.get_mut(&offer.node).filter(|_| tell && offer.shown) {
             peer.links.send(CARRY, message(CANCEL, offer.batch, ""));
         }
@@ -141,7 +123,7 @@ impl Hub {
     }
 
     pub(super) fn offer_tick(&mut self) {
-        let late = |offer: &&Offer| offer.since.elapsed() > if offer.shown { LONGEST } else { CROSSING };
+        let late = |offer: &&Offer| offer.since.elapsed() > if offer.shown || offer.home { LONGEST } else { CROSSING };
         if let Some(offer) = self.carry.offer.as_ref().filter(late) {
             let why = offer.expired();
             self.give_up_offer(why);

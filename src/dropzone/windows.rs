@@ -115,7 +115,7 @@ fn run(zone: &Zone) -> Given {
                 }
                 released = if button_down() { 0 } else { released + 1 };
                 away = if inside { 0 } else { away + 1 };
-                if target.as_ref().is_some_and(|target| empty_strip(zone.take, target.entered(), &mut age)) || released >= RELEASED || away >= AWAY {
+                if target.as_ref().is_some_and(|target| empty_strip(strip, zone, target.entered(), &mut age)) || released >= RELEASED || away >= AWAY {
                     break;
                 }
             }

@@ -14,6 +14,8 @@ pub(in crate::hub::edgedrop) struct Offer {
     pub(in crate::hub::edgedrop) carried: bool,
     /// Largada: espera-se o pedido do envio.
     pub(in crate::hub::edgedrop) released: bool,
+    /// O rato voltou à origem com o botão premido: a referência segue o ponteiro onde a coisa está.
+    pub(in crate::hub::edgedrop) home: bool,
     pub(in crate::hub::edgedrop) since: Instant,
     /// A miniatura, já pronta a seguir quando a referência estiver do outro lado.
     pub(in crate::hub::edgedrop) preview: Option<Vec<u8>>,

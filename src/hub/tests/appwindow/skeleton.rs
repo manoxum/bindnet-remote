@@ -4,7 +4,7 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 use super::*;
-use crate::appwindow::system::{LIFTED, Moved};
+use crate::appwindow::system::{LIFTED, Moved, PUT};
 use crate::dropzone::{GHOSTS, TAKES};
 
 fn window(computer: &Computer, moved: Moved) {
@@ -65,4 +65,46 @@ async fn without_the_way_back_the_window_is_not_lifted() {
     settle().await;
     assert_eq!(LIFTED.get(), 0);
     drop(b);
+}
+
+#[tokio::test]
+async fn back_home_the_window_stays_in_hand_and_is_put_where_dropped() {
+    let (a, b) = mutual().await;
+    window(&a, Moved::Started { injected: false });
+    window(&a, Moved::Pushed { window: WINDOW, side: Side::Right, injected: false });
+    settle().await;
+    for _ in 0..2 {
+        a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+        window(&a, Moved::Held(Side::Right));
+        settle().await;
+        a.input(Input::Motion(-5000.0, 0.0));
+        settle().await;
+    }
+    // Ida, casa, ida, casa: duas referências lá e duas aqui.
+    assert_eq!(GHOSTS.with_borrow(|all| all.iter().map(|ghost| ghost.1).collect::<Vec<_>>()), [false, true, false, true]);
+    crate::dropzone::land();
+    settle().await;
+    assert_eq!(PUT.get(), WINDOW);
+    assert!(!look(&b, |hub| hub.peers[ID].frameless).await, "largada em casa, lá não se abre nada");
+}
+
+#[tokio::test]
+async fn the_window_brought_by_the_other_mouse_can_go_and_come_again() {
+    TAKES.set(true);
+    let (a, b) = entered().await;
+    a.input(Input::Button(272, true));
+    a.input(Input::Motion(-5000.0, 0.0));
+    settle().await;
+    window(&b, Moved::Started { injected: true });
+    window(&b, Moved::Pushed { window: WINDOW, side: Side::Left, injected: true });
+    settle().await;
+    // O rato de `a` volta a `b` sem largar: o esqueleto passa a seguir o ponteiro lá.
+    a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+    settle().await;
+    assert_eq!(GHOSTS.with_borrow(Vec::len), 2);
+    a.input(Input::Button(272, false));
+    settle().await;
+    sleep(Duration::from_millis(200)).await;
+    assert_eq!(PUT.get(), WINDOW, "largada em `b`, fica onde foi largada");
+    assert!(!look(&a, |hub| hub.peers[ID].frameless).await);
 }

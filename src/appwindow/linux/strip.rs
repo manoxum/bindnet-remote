@@ -60,6 +60,10 @@ pub fn land() {
     tell_shell(r#"{"c":"land"}"#);
 }
 
+pub fn returning() {
+    tell_shell(r#"{"c":"returning"}"#);
+}
+
 pub fn unghost() {
     LANDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
     tell_shell(r#"{"c":"unghost"}"#);

@@ -81,6 +81,11 @@ pub fn land() {
     strip::land();
 }
 
+/// A próxima referência é um regresso: a porta mostra-o de outra maneira.
+pub fn returning() {
+    strip::returning();
+}
+
 pub fn unghost() {
     strip::unghost();
 }

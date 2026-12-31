@@ -9,12 +9,14 @@ use windows::Win32::Foundation::POINTL;
 use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
 use windows::Win32::System::Ole::{CF_HDROP, ReleaseStgMedium};
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
-use windows_sys::Win32::Foundation::{POINT, RECT};
+use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_LBUTTONUP, WM_RBUTTONUP,
+    GetClassNameW, GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_LBUTTONUP,
+    WM_RBUTTONUP, WindowFromPoint,
 };
 
+use super::Zone;
 use crate::wire::frames::Side;
 
 /// Quando fechou a última faixa em que nada entrou.
@@ -98,13 +100,33 @@ pub fn report(entered: bool, cancelled: bool, released: bool, away: bool) {
 }
 
 /// A faixa que cobre a borda ficou sem arrasto nenhum lá dentro: fecha-se, e diz-se porquê.
-pub fn empty_strip(take: bool, entered: bool, ticks: &mut u32) -> bool {
+pub fn empty_strip(strip: HWND, zone: &Zone, entered: bool, ticks: &mut u32) -> bool {
     *ticks += 1;
-    let empty = crate::input::edge::door::abandoned(take, entered, *ticks);
+    // Parado no extremo, o programa que arrasta pode não voltar a ver o que está por baixo.
+    if zone.take && !entered && (*ticks).is_multiple_of(5) {
+        super::inject::nudge(zone.side);
+    }
+    let empty = crate::input::edge::door::abandoned(zone.take, entered, *ticks);
     if empty {
+        under(strip);
         crate::appwindow::log::note_as("borda", "faixa fechada sem arrasto lá dentro (botão dado como premido?): o rato volta a passar");
     }
     empty
+}
+
+/// Para se provar porque o arrasto não entrou: o que estava debaixo do ponteiro e quem está acima.
+fn under(strip: HWND) {
+    let mut at = POINT { x: 0, y: 0 };
+    let mut class = [0u16; 64];
+    // SAFETY: perguntas, com os textos do tamanho dito.
+    let (ours, length) = unsafe {
+        GetCursorPos(&mut at);
+        let window = WindowFromPoint(at);
+        (window == strip, GetClassNameW(window, class.as_mut_ptr(), class.len() as i32).max(0) as usize)
+    };
+    let class = if ours { "a própria faixa".into() } else { String::from_utf16_lossy(&class[..length]) };
+    let level = crate::input::elevation();
+    crate::appwindow::log::note_as("borda", &format!("debaixo do ponteiro: {class}; {level}"));
 }
 
 /// Os ficheiros que o arrasto traz.

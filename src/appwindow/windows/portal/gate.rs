@@ -104,7 +104,7 @@ impl Show {
                 }
                 Phase::Arriving => {
                     let left = ARRIVE.saturating_sub(gate.age);
-                    let scale = 1.0 + 0.4 * (1.0 - age / f64::from(ENTER)).max(0.0);
+                    let scale = 1.0 + if gate.window.returns() { -0.7 } else { 0.4 } * (1.0 - age / f64::from(ENTER)).max(0.0);
                     gate.window.show(false, scale, (left.min(8) * 255 / 8).min(gate.age * 255 / 4) as u8);
                     left > 0
                 }
@@ -142,7 +142,8 @@ impl Show {
             Side::Bottom => screen.y + screen.height - y,
         };
         let Some(nearest) = doors.iter().min_by(|a, b| away(&a.0).total_cmp(&away(&b.0))) else { return };
-        self.gates.extend(open(std::slice::from_ref(nearest), || Phase::Arriving, "A chegar de"));
+        let verb = if super::RETURNING.swap(false, Ordering::Relaxed) { "A voltar de" } else { "A chegar de" };
+        self.gates.extend(open(std::slice::from_ref(nearest), || Phase::Arriving, verb));
         super::tick(true);
     }
 }

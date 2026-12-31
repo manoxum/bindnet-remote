@@ -27,6 +27,8 @@ use mac as system;
 pub use acts::{inject, next_act};
 pub use presence::{Presence, Watching, watch_person};
 #[cfg(all(windows, not(test)))]
+pub use system::elevation;
+#[cfg(all(windows, not(test)))]
 pub use system::take_system_keys;
 pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_size};
 #[cfg(target_os = "linux")]

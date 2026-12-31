@@ -24,6 +24,9 @@ impl Hub {
 
     /// Com a referência de um nó que controla este: o largar e o Escape dele são para ela.
     pub(super) fn ghost_takes(&mut self, node: &str, kind: u8, data: &[u8]) -> bool {
+        if self.home_takes(node, kind, data) {
+            return false;
+        }
         if self.carry.land.ghost.as_ref().is_none_or(|ghost| ghost.node != node || ghost.local) {
             return false;
         }

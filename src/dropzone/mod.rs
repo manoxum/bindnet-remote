@@ -20,18 +20,20 @@ mod screen;
 mod windows;
 
 #[cfg(all(windows, not(test)))]
+pub use crate::appwindow::windows::portal::returning;
+#[cfg(all(windows, not(test)))]
 pub(crate) use ghost::card::light;
 #[cfg(all(windows, not(test)))]
 pub use ghost::{can_take, ghost, hooked, land, preview, skeleton::placed, unghost};
 #[cfg(all(target_os = "linux", not(test)))]
-pub use linux::{can_take, ghost, land, preview, unghost};
+pub use linux::{can_take, ghost, land, preview, returning, unghost};
 /// No GNOME é a extensão que põe o visor onde o esqueleto foi largado.
 #[cfg(all(target_os = "linux", not(test)))]
 pub fn placed() -> Option<(i32, i32)> {
     None
 }
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
-pub use other::{can_take, ghost, land, placed, preview, unghost};
+pub use other::{can_take, ghost, land, placed, preview, returning, unghost};
 /// Do que a referência diz (`nome/ (+2) · computador`): a extensão do primeiro, só letras e
 /// números (o texto vem do outro lado e não pode chegar ao sistema como caminho), e se é pasta.
 #[cfg(any(windows, test))]
@@ -98,7 +100,7 @@ pub enum Given {
 #[cfg(all(windows, test))]
 pub use other::hooked;
 #[cfg(test)]
-pub use other::{ASKED, CANCELLED, CARRIED, DROPPED, GHOSTS, PREVIEWS, RELEASED, SHOWN, SPOT, TAKES, UNUSED};
+pub use other::{ASKED, CANCELLED, CARRIED, DROPPED, GHOSTS, LANDS, PREVIEWS, RELEASED, SHOWN, SPOT, TAKES, UNUSED};
 /// Onde não há faixa (macOS) e nos ensaios, que não abrem janelas.
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
 pub use other::{aim, ask, can_carry, cancel_drag, carrying, dismiss, released, show};

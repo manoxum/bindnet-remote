@@ -41,6 +41,21 @@ pub fn lift_cancel(_window: isize) {
     crate::dropzone::cancel_drag();
 }
 
+/// Largada de volta em casa: a janela vai para onde está o ponteiro, agarrada pela barra de título.
+pub fn put(handle: isize) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos};
+    let hwnd = handle as HWND;
+    let mut area = windows_sys::Win32::Foundation::RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: perguntas para memória nossa; mover uma janela que já não exista falha sem mais.
+    unsafe {
+        if IsWindow(hwnd) == 0 || GetWindowRect(hwnd, &mut area) == 0 || GetCursorPos(&mut at) == 0 {
+            return;
+        }
+        SetWindowPos(hwnd, std::ptr::null_mut(), at.x - (area.right - area.left) / 2, at.y - 16, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+    }
+}
+
 pub fn skeleton(handle: isize) -> Option<Skeleton> {
     let hwnd = handle as HWND;
     let mut area = windows_sys::Win32::Foundation::RECT { left: 0, top: 0, right: 0, bottom: 0 };

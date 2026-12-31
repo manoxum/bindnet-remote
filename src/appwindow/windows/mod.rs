@@ -11,7 +11,7 @@ mod watch;
 mod window;
 
 pub use inject::Target;
-pub use lift::{fetch, lift_cancel, lifts, skeleton};
+pub use lift::{fetch, lift_cancel, lifts, put, skeleton};
 pub use mark::Mark;
 pub use watch::{keeps, pressed, remote_button, shoved, start, targets, tell, why_kept};
 pub use window::{out_of_reach, picture};

@@ -78,6 +78,9 @@ impl Hub {
     }
 
     pub(in crate::hub) fn ghost_landed(&mut self, node: &str, batch: u32, spot: Option<Spot>) {
+        if self.home_landed(node, batch, spot.clone()) {
+            return;
+        }
         let Some(ghost) = self.carry.land.ghost.take_if(|ghost| ghost.node == node && ghost.batch == batch) else { return };
         if ghost.window {
             return self.skeleton_landed(node, batch, spot.is_some() && ghost.since.elapsed() >= SEEN, ghost.local);

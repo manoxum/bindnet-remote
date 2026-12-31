@@ -29,7 +29,8 @@ impl Hub {
     pub(super) fn send_preview(&mut self) {
         let Some(offer) = self.carry.offer.as_mut().filter(|offer| offer.shown && offer.preview.is_some()) else { return };
         let Some(link) = self.peers.get(&offer.node).and_then(|peer| peer.links.of(Session::Control)) else { return };
-        let data = offer.preview.take().unwrap_or_default();
+        // Fica guardada: cada vez que volta a atravessar, segue outra vez.
+        let data = offer.preview.clone().unwrap_or_default();
         // Num canal estreito atrasava os gestos: fica o ícone do tipo.
         if link.medium.kind != "bluetooth" {
             let mut frame = message(PREVIEW, offer.batch, "");

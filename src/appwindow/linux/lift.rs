@@ -57,6 +57,11 @@ pub fn lift_cancel(window: isize) {
     strip::escape();
 }
 
+/// Largada de volta em casa: a extensão leva a janela para onde está o ponteiro.
+pub fn put(window: isize) {
+    super::tell_shell(&format!(r#"{{"c":"put","id":{window}}}"#));
+}
+
 pub fn skeleton(window: isize) -> Option<Skeleton> {
     let state = state();
     let view = state.seen.get(&(window as u64))?;

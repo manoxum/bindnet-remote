@@ -46,8 +46,11 @@ fn over((below, alpha): ([f64; 3], f64), above: [f64; 3], cover: f64) -> ([f64; 
     (std::array::from_fn(|i| (above[i] * cover + below[i] * alpha * (1.0 - cover)) / total), total)
 }
 
-pub fn draw(side: Side, hot: bool, light: bool, scale: f64) -> Canvas {
+/// `returning`: âmbar, anéis tracejados e a seta a apontar para dentro (legível sem a cor).
+pub fn draw(side: Side, hot: bool, light: bool, scale: f64, returning: bool) -> Canvas {
     let [back, accent, tint] = (if light { LIGHT } else { DARK }).map(rgb);
+    let accent = if returning { rgb(0xe08a00) } else { accent };
+    let way_out = if returning { -1.0 } else { 1.0 };
     let (width, height) = if side.vertical() { (DEEP, 2 * DEEP) } else { (2 * DEEP, DEEP) };
     let (cx, cy) = centre(side);
     let radius = RADIUS * scale.clamp(0.0, LARGEST);
@@ -60,7 +63,7 @@ pub fn draw(side: Side, hot: bool, light: bool, scale: f64) -> Canvas {
     let rings = [(4.0, if hot { 6.0 } else { 3.5 }, 1.0), (15.0, 1.5, if hot { 0.8 } else { 0.35 }), (24.0, 1.0, if hot { 0.45 } else { 0.15 })];
     // A seta, a apontar para fora: dois traços, na parte funda do meio círculo.
     let tip = (inward.0 * radius * 0.52, inward.1 * radius * 0.52 - if side.vertical() { 30.0 } else { 0.0 });
-    let arms = [1.0, -1.0].map(|way| (tip.0 + inward.0 * 8.0 - inward.1 * way * 9.0, tip.1 + inward.1 * 8.0 + inward.0 * way * 9.0));
+    let arms = [1.0, -1.0].map(|way| (tip.0 + way_out * inward.0 * 8.0 - inward.1 * way * 9.0, tip.1 + way_out * inward.1 * 8.0 + inward.0 * way * 9.0));
     let mut pixels = Vec::with_capacity((width * height) as usize);
     for y in 0..height {
         for x in 0..width {
@@ -88,7 +91,8 @@ pub fn draw(side: Side, hot: bool, light: bool, scale: f64) -> Canvas {
             }
             for (inset, line, alpha) in rings {
                 let cover = (line / 2.0 + 0.5 - (r - (radius - inset)).abs()).clamp(0.0, 1.0);
-                pixel = over(pixel, accent, cover * alpha);
+                let gap = returning && (at.1.atan2(at.0) * 14.0).sin() < 0.0;
+                pixel = over(pixel, accent, if gap { 0.0 } else { cover * alpha });
             }
             let [r, g, b] = pixel.0;
             pixels.push([r as u8, g as u8, b as u8, (pixel.1 * 255.0) as u8]);
@@ -111,7 +115,7 @@ mod tests {
     #[test]
     fn a_half_disc_hangs_from_the_border_on_every_side() {
         for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
-            let canvas = draw(side, false, true, 1.0);
+            let canvas = draw(side, false, true, 1.0, false);
             let (cx, cy) = centre(side);
             let alpha = |x: i32, y: i32| canvas.pixels[(y.clamp(0, canvas.height - 1) * canvas.width + x.clamp(0, canvas.width - 1)) as usize][3];
             assert!(alpha(cx, cy) > 200, "cheio junto à fronteira");
@@ -125,7 +129,7 @@ mod tests {
     fn shots_when_asked() {
         let Ok(folder) = std::env::var("BINDNET_DOOR_SHOTS") else { return };
         for (name, light, back) in [("claro", true, 0x5e2750u32), ("escuro", false, 0x262626)] {
-            let frames = [(false, 0.3), (false, 1.0), (true, 1.08), (true, 1.14)].map(|(hot, scale)| draw(Side::Right, hot, light, scale));
+            let frames = [(false, 0.3), (false, 1.0), (true, 1.08), (true, 1.14)].map(|(hot, scale)| draw(Side::Right, hot, light, scale, false));
             let (width, height) = (frames[0].width, frames[0].height);
             let mut file = format!("P6\n{} {height}\n255\n", width * 4).into_bytes();
             for y in 0..height {

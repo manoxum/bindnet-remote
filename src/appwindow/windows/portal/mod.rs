@@ -85,6 +85,13 @@ pub fn swallow() {
     post(SWALLOW);
 }
 
+/// A próxima chegada é um regresso do que se levava: a porta diz isso.
+pub(super) static RETURNING: AtomicBool = AtomicBool::new(false);
+
+pub fn returning() {
+    RETURNING.store(true, Ordering::Relaxed);
+}
+
 pub fn arrive() {
     post(ARRIVE);
 }

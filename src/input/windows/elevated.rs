@@ -61,6 +61,17 @@ fn blocked() -> bool {
     }
 }
 
+/// Para o registo: um arrasto não passa de um programa comum para um de administrador, nem o contrário.
+pub fn level() -> &'static str {
+    // SAFETY: o pseudo-identificador do próprio processo não se fecha.
+    let own = elevated(unsafe { GetCurrentProcess() }) == Some(true);
+    match (own, !own && blocked()) {
+        (true, _) => "este programa corre como administrador",
+        (false, true) => "há uma janela de administrador em foco",
+        (false, false) => "sem diferença de privilégios à vista",
+    }
+}
+
 /// `None`: não se soube. Um acesso negado é a resposta: é de quem está acima de nós.
 fn elevated(process: HANDLE) -> Option<bool> {
     let mut token = std::ptr::null_mut();

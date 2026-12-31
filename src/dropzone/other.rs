@@ -67,6 +67,8 @@ pub fn placed() -> Option<(i32, i32)> {
     None
 }
 
+pub fn returning() {}
+
 pub fn unghost() {
     #[cfg(test)]
     LANDS.take();

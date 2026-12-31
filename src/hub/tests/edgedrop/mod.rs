@@ -7,6 +7,7 @@ use tokio::time::sleep;
 mod carry;
 mod ghost;
 mod guard;
+mod home;
 mod resume;
 
 use super::*;

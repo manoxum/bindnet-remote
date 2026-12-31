@@ -37,7 +37,7 @@ impl Hub {
         self.show_preview();
     }
 
-    pub(super) fn await_spot(&mut self, node: &str, batch: u32, spot: impl Future<Output = Option<Spot>> + Send + 'static) {
+    pub(in crate::hub::edgedrop) fn await_spot(&mut self, node: &str, batch: u32, spot: impl Future<Output = Option<Spot>> + Send + 'static) {
         let (events, node) = (self.events.clone(), node.to_string());
         tokio::spawn(async move {
             let _ = events.send(Event::Landed { node, batch, spot: spot.await });

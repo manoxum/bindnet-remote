@@ -83,7 +83,7 @@ async fn an_application_gets_nothing_without_the_permission_to_act_here() {
 }
 
 #[tokio::test]
-async fn going_back_gives_up_without_sending() {
+async fn a_cancelled_capture_gives_up_without_sending() {
     let dir = tree("desiste");
     let (a, _b) = crossed(&dir).await;
     a.input(Input::Deactivated);
