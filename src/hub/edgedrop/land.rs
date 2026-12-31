@@ -69,6 +69,7 @@ impl Hub {
             return note(why);
         }
         self.hide_ghost(true);
+        note("referência à vista cá");
         // De quem é o que vai cair aqui.
         let label = self.peers.get(node).map_or_else(|| label.clone(), |peer| format!("{label} · {}", peer.node.name));
         self.carry.land.ghost = Some(Ghost { node: node.into(), batch, local, since: Instant::now(), window: false });

@@ -1,4 +1,5 @@
 //! Os gestos sobre a referência que está à vista cá.
+use super::note::note;
 use super::out::Gesture;
 use crate::dropzone;
 use crate::hub::Hub;
@@ -28,12 +29,16 @@ impl Hub {
         }
         // Deixou de mandar aqui, ou a sessão está trancada: a referência acaba e o gesto segue as regras.
         if self.refuses_now(kind) || !self.peers.get(node).is_some_and(|peer| peer.node.drives_me()) {
+            note("referência: este computador está trancado, ou o nó deixou de mandar aqui");
             self.hide_ghost(true);
             return false;
         }
         match (kind, read_code(data)) {
             (BUTTON, Some((code, false))) if code == keys::LEFT_BUTTON || code == keys::LEFT_BUTTON + 1 => dropzone::land(),
-            (KEY, Some((keys::ESCAPE, true))) => self.hide_ghost(true),
+            (KEY, Some((keys::ESCAPE, true))) => {
+                note("referência: Escape do nó");
+                self.hide_ghost(true);
+            }
             _ => return false,
         }
         true

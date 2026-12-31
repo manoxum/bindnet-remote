@@ -6,6 +6,7 @@ use tokio::time::Instant;
 use super::Ghost;
 use crate::dropzone::{self, Spot};
 use crate::hub::edgedrop::frame::{CANCEL, message, read_window};
+use crate::hub::edgedrop::note::note;
 use crate::hub::{Event, Hub};
 use crate::wire::frames::CARRY;
 
@@ -30,6 +31,7 @@ impl Hub {
         if local {
             self.come_home();
         }
+        note("esqueleto à vista cá");
         self.carry.land.ghost = Some(Ghost { node: node.into(), batch, local, since: Instant::now(), window: true });
         self.await_spot(node, batch, dropzone::ghost(label, local, Some(size)));
         self.show_preview();
@@ -47,6 +49,7 @@ impl Hub {
         let Some(ghost) = self.carry.land.ghost.take() else { return };
         dropzone::unghost();
         if let Some(peer) = self.peers.get_mut(&ghost.node).filter(|_| tell) {
+            note("referência retirada deste lado: quem a ofereceu é avisado");
             peer.links.send(CARRY, message(CANCEL, ghost.batch, ""));
         }
     }
