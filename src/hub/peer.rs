@@ -122,6 +122,8 @@ pub struct Peer {
     /// «Desfazer espelho» com o visor ainda a abrir: larga-se quando chegar, senão era aceite como
     /// «Ver ecrã». Um visor novo pedido entretanto limpa a marca.
     pub viewer_cancelled: bool,
+    /// Desde quando a Esc está premida na janela projetada dele (ver `screens/exit.rs`).
+    pub escape: Option<Instant>,
     pub greeted: Vec<u8>,
     places: Arc<Mutex<Places>>,
     _dialer: Task,
@@ -178,6 +180,7 @@ impl Peer {
             lent: false,
             borrowed: false,
             viewer_cancelled: false,
+            escape: None,
             greeted: vec![],
             places,
             _dialer: dialer,

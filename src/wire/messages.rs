@@ -86,6 +86,9 @@ pub struct ViewRequest {
     /// Quem vê desenha a sua própria seta: a imagem vai sem ela, e diz-se a forma em `cursor`.
     /// Quem não souber fazê-lo ignora o campo e a seta continua na imagem.
     pub pointer: bool,
+    /// «Projetar neste monitor»: quem mostra sabe-o e pode pará-la. Um par antigo ignora o campo.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub projected: bool,
 }
 
 impl ViewRequest {
@@ -121,6 +124,16 @@ pub struct ViewInfo {
     /// Quem estende pede o estado da janela do monitor extra; só a quem disse `window_state`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub window: String,
+    /// Só do agente para a janela local de «Projetar neste monitor»: como sair dela.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hint: String,
+    /// Idem, com a ligação caída: segundos que faltam para a projeção acabar sozinha.
+    #[serde(skip_serializing_if = "is_no_countdown")]
+    pub countdown: u32,
+}
+
+fn is_no_countdown(seconds: &u32) -> bool {
+    *seconds == 0
 }
 
 /// Serve OFFER, ANSWER e END.

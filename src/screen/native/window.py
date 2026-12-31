@@ -15,6 +15,7 @@ class Viewer(Notes, Shape):
         self.note.add_css_class('osd')
         overlay = Gtk.Overlay(child=self.picture)
         overlay.add_overlay(self.note)
+        self.exits(overlay)
         self.window.set_child(overlay)
         self.input = Input(self.link, self.window, self.picture, lambda text, gone=0: GLib.idle_add(self.say, text, gone))
         self.waiting, self.last, self.fps, self.asked = True, 0, 60, 0.0
@@ -57,6 +58,8 @@ class Viewer(Notes, Shape):
         if not key and (self.waiting or number <= self.last):
             return
         self.waiting, self.last = False, number
+        if self.leave.get_visible():
+            GLib.idle_add(self.stay)
         # Uma fila de dois segundos quer dizer que este computador não acompanha.
         if self.source.get_property('current-level-buffers') > 120:
             self.waiting, self.fps = True, max(15, self.fps // 2)
@@ -82,6 +85,10 @@ class Viewer(Notes, Shape):
             info = json.loads(data)
             if info.get('close'):
                 self.window.close()
+            elif info.get('hint'):
+                self.tell_exit(info['hint'])
+            elif info.get('countdown'):
+                self.countdown(info['countdown'])
             elif info.get('icon'):
                 show_icon(self.window, info['icon'])
             elif info.get('cursor'):

@@ -20,6 +20,8 @@ const STILL_HEARING: Duration = Duration::from_secs(3);
 pub struct Usage {
     /// Ele pediu o som deste computador com a imagem.
     pub heard: bool,
+    /// O que ele está a ver daqui é «Projetar neste monitor».
+    pub shown_projected: bool,
     /// O que a janela aberta aqui pediu; sem pedido ainda não se vê nada.
     asked: Option<ViewRequest>,
     /// Na janela aberta aqui já se mexeu nele.

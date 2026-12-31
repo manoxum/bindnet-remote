@@ -59,6 +59,10 @@ impl Pilot {
         let (from, area) = self.screen_at(x, y);
         let at = area.along(side, x, y);
         let back = area.inside(side, at);
+        // Um aviso de borda que já vinha a caminho quando o ecrã foi coberto.
+        if self.covered {
+            return self.release(Some(back), "o único ecrã está a projetar");
+        }
         // O monitor donde se sai está a projetar outro nó: é nele que se entra, nunca na grelha
         // de KVM normal para esse monitor (a projeção ganha sempre, ver `Pilot::neighbours`).
         if let Some(node) = self.projected.get(&from).cloned() {

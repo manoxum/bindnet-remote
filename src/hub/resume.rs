@@ -85,6 +85,7 @@ impl Hub {
             if let Some((_, screen)) = peer.window.take() {
                 tell(&screen, "A ligação caiu há mais de cinco minutos. Feche esta janela e volte a abrir.");
             }
+            self.unproject_lost(node);
             return;
         }
         if peer.window.is_some() {
@@ -111,6 +112,7 @@ impl Hub {
 
     /// Acabada a sessão, a janela à espera fecha-se e o visor deixa de voltar sozinho.
     pub(super) fn end_views(&mut self) {
+        let mut ended = vec![];
         for (id, peer) in &mut self.peers {
             if peer.node.screen && peer.node.is_mine_to_control() {
                 continue;
@@ -119,11 +121,15 @@ impl Hub {
                 open.view = false;
                 open.project = String::new();
             });
-            self.projected.retain(|_, owner| owner != id);
+            ended.push(id.clone());
             // A janela de um monitor deste computador vale pelo acordo do outro sentido.
             if !(peer.unseated.guest_window && peer.node.uses_mine()) && peer.dropped.take().is_some() {
                 peer.window = None;
             }
+        }
+        // O acordo que a projeção usa acabou: a janela fecha-se mesmo que outro (o ecrã externo) siga.
+        for id in ended {
+            self.unproject_node(&id);
         }
     }
 }

@@ -1,6 +1,7 @@
 //! Os monitores deste computador na grelha: onde o rato os deixa e onde o sistema os põe.
 use tokio::sync::mpsc::UnboundedSender;
 
+mod exit;
 mod project;
 mod unseat;
 
@@ -72,8 +73,9 @@ impl Hub {
     }
 
     /// Diz ao piloto que célula de cada monitor está a projetar outro nó (`self.projected`,
-    /// `hub/screens/project.rs`), pela mesma ordem de `self.monitors` que o `lay_out` já usa.
+    /// `hub/screens/project.rs`), pela ordem de `self.monitors`; coberto o único, fecham-se as bordas.
     pub(super) fn apply_projected(&mut self, cells: &[Cell]) {
+        self.pilot.covered = self.monitors.len() == 1 && !self.projected.is_empty();
         self.pilot.projected = self
             .monitors
             .iter()

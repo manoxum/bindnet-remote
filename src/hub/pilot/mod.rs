@@ -31,6 +31,8 @@ pub struct Pilot {
     /// Monitores daqui que agora mostram outro nó (`hub/screens/project.rs`): a célula de cada um
     /// e o nó que lá se vê. Ganha sempre à grelha de KVM normal, nessa célula, em qualquer lado.
     pub projected: BTreeMap<Cell, String>,
+    /// O único ecrã daqui está a projetar: nenhuma borda leva a lado nenhum.
+    pub covered: bool,
     grab: UnboundedSender<Grab>,
     edges: Borders,
     /// Só mudaram as bordas mortas: esperam que o rato volte, porque refazer a captura larga-o.
@@ -66,6 +68,7 @@ impl Pilot {
             area: None,
             home: vec![],
             projected: BTreeMap::new(),
+            covered: false,
             grab,
             edges: Borders::default(),
             late: false,
@@ -90,7 +93,7 @@ impl Pilot {
     pub fn arrange(&mut self, peers: &mut BTreeMap<String, Peer>, may_grab: bool) {
         if let Some(node) = self.target() {
             match peers.get_mut(&node) {
-                Some(peer) if peer.node.enabled && !peer.unseated.view && peer.reachable().is_some() && !peer.is_my_monitor() => {}
+                Some(peer) if !self.covered && peer.node.enabled && !peer.unseated.view && peer.reachable().is_some() && !peer.is_my_monitor() => {}
                 Some(peer) => {
                     let why = peer.unusable().unwrap_or("o nó deixou de estar disponível");
                     self.come_home(peer, None, why);

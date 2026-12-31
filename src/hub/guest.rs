@@ -133,6 +133,7 @@ impl Hub {
         }
         let (Some(peer), Ok(request)) = (self.peers.get_mut(node), serde_json::from_slice(data)) else { return };
         let mut request: ViewRequest = request;
+        peer.usage.shown_projected = request.projected && !request.extend;
         // Sair do monitor não precisa de acordo nenhum, mesmo que o pedido seguinte seja recusado.
         if peer.monitor && !request.extend {
             (peer.monitor, peer.showing) = (false, None);

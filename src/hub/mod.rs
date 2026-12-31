@@ -139,6 +139,7 @@ impl Hub {
         let gone: Vec<String> = self.peers.iter().filter(|(id, peer)| !kept(id, &peer.node.key)).map(|(id, _)| id.clone()).collect();
         for id in gone {
             eprintln!("a configuração retirou um nó ou mudou-lhe a chave");
+            self.unproject_lost(&id);
             self.lose(&id);
             self.peers.remove(&id);
         }
@@ -251,6 +252,7 @@ impl Hub {
         self.beat();
         self.announce_update();
         self.note_stuck();
+        self.exit_tick();
         self.carry_tick();
         self.check_window();
         self.greet();

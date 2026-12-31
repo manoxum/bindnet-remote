@@ -1,0 +1,31 @@
+<style>
+  #leave, #hint { position: fixed; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; padding: 14px 18px;
+    background: #1b1d21; color: #fff; border-radius: 14px; text-align: center; z-index: 5; box-shadow: 0 8px 30px #0008; }
+  #hint { top: 16px; pointer-events: none; }
+  #leave { bottom: 32px; }
+  #leave button { margin-top: 10px; }
+  #leave[hidden], #hint[hidden] { display: none; }
+</style>
+<div id="hint" role="status" hidden></div>
+<div id="leave" role="alertdialog" hidden><div id="left"></div><button type="button">Encerrar agora</button></div>
+<script>
+'use strict';
+// «Projetar neste monitor»: como sair e, com a ligação caída, quanto falta para acabar sozinha.
+{
+  let away = 0;
+  $('leave').querySelector('button').onclick = () => { socket.close(); close(); };
+  socket.addEventListener('message', ({ data }) => {
+    const kind = new DataView(data).getUint8(0);
+    if (kind === VIDEO) { $('leave').hidden = true; return; }
+    if (kind !== INFO) return;
+    const info = JSON.parse(new TextDecoder().decode(data.slice(1)));
+    if (info.hint) { $('hint').textContent = info.hint; $('hint').hidden = false; clearTimeout(away); away = setTimeout(() => { $('hint').hidden = true; }, 10000); }
+    if (info.countdown) {
+      const seconds = String(info.countdown % 60).padStart(2, '0');
+      $('left').textContent = `A ligação caiu. A projeção encerra em ${Math.floor(info.countdown / 60)}:${seconds}.`;
+      $('leave').hidden = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+  });
+}
+</script>

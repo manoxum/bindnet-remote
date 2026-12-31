@@ -64,6 +64,10 @@ pub enum Ask {
     EndAll,
     /// «Desfazer espelho de janelas»: ver `hub/unmirror.rs`.
     Unmirror,
+    /// Na bandeja de quem é mostrado: para só a projeção; o acordo continua.
+    StopProjected {
+        node: String,
+    },
 }
 
 #[derive(Clone, Deserialize)]

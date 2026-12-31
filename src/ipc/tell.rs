@@ -103,6 +103,9 @@ pub struct NodeStatus {
     pub controlled: bool,
     /// Um dos dois está a ser monitor do outro neste momento.
     pub projecting: bool,
+    /// O ecrã daqui está projetado num monitor dele: a bandeja pode parar só a projeção.
+    #[serde(rename = "projectedThere", skip_serializing_if = "std::ops::Not::not")]
+    pub projected_there: bool,
     /// Este computador está a usá-lo como monitor extra: o botão passa a «Parar».
     pub extended: bool,
     /// O monitor extra nesse nó aceita «Maximizar», «Ecrã inteiro» e «Restaurar».

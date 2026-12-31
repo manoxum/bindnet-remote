@@ -11,6 +11,9 @@ const UNDONE: &str = "Espelho desfeito neste computador.";
 impl Hub {
     pub(in crate::hub) fn unmirror(&mut self) {
         note("«Desfazer espelho» pedido neste computador");
+        for monitor in self.projected.keys().cloned().collect::<Vec<_>>() {
+            self.unproject_monitor(&monitor);
+        }
         self.return_windows();
         self.drop_offer(true);
         self.hide_ghost(true);

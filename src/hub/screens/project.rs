@@ -2,7 +2,7 @@
 //! própria célula da grelha (em vez do ladrilho «Este»), em ecrã inteiro. O rato, o teclado e o
 //! largar ficheiros no visor já funcionam como na janela solta; aqui só se liga o monitor ao nó.
 use super::super::Hub;
-use crate::wire::frames::VIEW_INFO;
+use crate::wire::frames::{LEAVE, VIEW_INFO, VIEW_STOP};
 use crate::wire::messages::{ViewInfo, encode};
 
 impl Hub {
@@ -11,9 +11,10 @@ impl Hub {
         if !self.monitors.iter().any(|found| found.name == monitor) {
             return;
         }
-        // Nunca pode ficar sem nenhum monitor seu: só com mais do que um, e sobrando pelo menos um.
+        // Com vários monitores, sobra sempre um seu. Com um só, o nó cobre-o: sai-se pelas
+        // saídas de `exit.rs`, pela janela ou pelo acordo.
         let taken = self.projected.keys().filter(|found| found.as_str() != monitor).count();
-        if self.monitors.len() <= 1 || taken + 1 >= self.monitors.len() {
+        if self.monitors.len() > 1 && taken + 1 >= self.monitors.len() {
             self.problems.network = "Este computador tem de ficar com pelo menos um monitor seu.".into();
             return;
         }
@@ -28,6 +29,7 @@ impl Hub {
                 // O piloto passa a tratar esse monitor como tendo este nó ao lado, em qualquer
                 // borda (gates de ficheiros/janelas e a navegação do rato).
                 self.refresh_projected();
+                self.arrange();
                 self.tell(true);
             }
             Err(problem) => self.problems.network = format!("Não foi possível projetar o ecrã: {problem:#}"),
@@ -40,6 +42,7 @@ impl Hub {
         self.restore.note(&node, |open| open.project = String::new());
         self.refresh_projected();
         self.close_projected_window(&node, "O monitor voltou a ser deste computador.");
+        self.arrange();
         self.tell(true);
     }
 
@@ -63,12 +66,24 @@ impl Hub {
         self.restore.note(node, |open| open.project = String::new());
         self.refresh_projected();
         self.close_projected_window(node, "A ligação a esse nó acabou: o monitor voltou a ser deste computador.");
+        self.arrange();
         self.tell(true);
     }
 
+    /// Fecha a janela da projeção e faz o que se faria se a fechassem à mão: larga o que ficou
+    /// premido do outro lado e deixa de pedir a imagem. O `Closed` dela já não a encontra.
     fn close_projected_window(&mut self, node: &str, why: &str) {
-        if let Some((_, window)) = self.peers.get_mut(node).and_then(|peer| peer.window.take()) {
-            window.send(VIEW_INFO, &encode(&ViewInfo { error: why.into(), close: true, ..ViewInfo::default() }));
-        }
+        let Some(peer) = self.peers.get_mut(node) else { return };
+        peer.escape = None;
+        let Some((_, window)) = peer.window.take() else {
+            // Ainda a abrir: fecha-se quando chegar (qualquer visor novo limpa a marca).
+            peer.viewer_cancelled = true;
+            return;
+        };
+        window.send(VIEW_INFO, &encode(&ViewInfo { error: why.into(), close: true, ..ViewInfo::default() }));
+        (peer.recording, peer.frameless, peer.borrowed) = (None, false, false);
+        peer.drive(LEAVE, vec![]);
+        peer.links.send(VIEW_STOP, vec![]);
+        peer.links.watch(peer.showing.is_some());
     }
 }

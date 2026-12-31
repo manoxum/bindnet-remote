@@ -57,6 +57,9 @@ impl Pilot {
     /// normal diga outra coisa (ou nada) para esse monitor: quem olha para o monitor está a ver
     /// esse nó, é para lá que faz sentido ir.
     pub(in crate::hub) fn neighbours(&self, peers: &BTreeMap<String, Peer>) -> Vec<(Side, String)> {
+        if self.covered {
+            return vec![];
+        }
         let found = cells(peers);
         let nodes: Vec<Cell> = found.keys().copied().collect();
         let screens: Vec<Cell> = self.screens().into_iter().map(|(cell, _)| cell).collect();
@@ -76,7 +79,7 @@ impl Pilot {
         let screens = self.screens();
         let taken: Vec<Cell> = screens.iter().map(|(cell, _)| *cell).collect();
         let mut borders = Borders::default();
-        for side in SIDES {
+        for side in SIDES.into_iter().filter(|_| !self.covered) {
             let (open, dead): (Vec<_>, Vec<_>) =
                 screens.iter().partition(|(cell, _)| self.projected.contains_key(cell) || grid::leads(&found, &taken, *cell, side));
             if !open.is_empty() {

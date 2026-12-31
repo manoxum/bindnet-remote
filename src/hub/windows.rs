@@ -89,6 +89,8 @@ impl Hub {
                 if peer.unseated.view && !peer.unseated.guest_window {
                     return;
                 }
+                self.hint_exit(&node, &screen);
+                let Some(peer) = self.peers.get_mut(&node) else { return };
                 // Um monitor extra não controla o outro: basta estar ligado.
                 if !peer.visible() && (peer.node.is_mine_to_control() || !peer.connected()) {
                     let error = super::resume::absent(peer).into();
@@ -116,6 +118,9 @@ impl Hub {
                 peer.links.watch(peer.showing.is_some());
                 peer.drive(LEAVE, vec![]);
                 peer.links.send(VIEW_STOP, vec![]);
+                // Fechada a janela de um monitor projetado, o monitor volta a ser deste computador.
+                peer.escape = None;
+                self.unproject_node(&node);
             }
             Event::Frame { node, kind, data } => self.window_frame(&node, kind, data),
             Event::Dropped(dropped) => self.dropped(*dropped),
@@ -132,6 +137,8 @@ impl Hub {
     }
 
     fn window_frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
+        let data = self.mark_projected(node, kind, data);
+        self.watch_exit(node, kind, &data);
         // O pedido de imagem passa sempre: quem mostra é que decide.
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.window.is_some() && peer.takes(kind)) else { return };
         if kind == UNLOCK {
