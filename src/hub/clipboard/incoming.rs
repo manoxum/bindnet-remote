@@ -8,7 +8,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;
 
 use super::super::Event;
-use super::News;
+use super::{ASKED, News};
 use crate::bulk::Target;
 use crate::clipboard::files::manifest::MAX_LIST;
 use crate::clipboard::files::store;
@@ -25,8 +25,8 @@ mod targets;
 use batch::Batch;
 pub use publish::{Whole, keep_at, publish};
 
-/// Quanto depois de pedir ainda se aceita a lista, que pode esperar por outro ficheiro em curso.
-const ASKED: Duration = Duration::from_secs(10);
+/// Quanto vale o lote pedido ao largar a referência (três vezes isto).
+const EXPECTED: Duration = Duration::from_secs(10);
 pub(super) const REFUSED: &str = "o outro computador não aceita estes ficheiros";
 
 #[derive(Default)]
@@ -102,7 +102,7 @@ impl Inbound {
             // Largar na borda é um gesto de quem controla este computador; um pedido nosso não o traz.
             let asked = !dropped && inner.asked.take().is_some_and(|at| at.elapsed() < ASKED);
             let drives = inner.drives;
-            let wanted = |(id, at, drive): &mut (u32, Instant, bool)| *id == batch && at.elapsed() < ASKED * 3 && (drives || !*drive);
+            let wanted = |(id, at, drive): &mut (u32, Instant, bool)| *id == batch && at.elapsed() < EXPECTED * 3 && (drives || !*drive);
             let ours = carried && inner.expected.take_if(wanted).is_some();
             if !(inner.drives || asked || ours) || notice.size == 0 || notice.size > MAX_LIST {
                 return Err(REFUSED.into());

@@ -137,8 +137,10 @@ impl Hub {
         // O pedido fica guardado: a imagem começa assim que se entrar.
         if peer.gated() && kind != LEAVE {
             peer.explain_bar(kind);
+            peer.clip.relay.window(CLIPBOARD_REQUEST, None);
             return;
         }
+        peer.clip.relay.window(kind, peer.window.as_ref().map(|(id, _)| *id));
         match (kind, peer.phone.as_ref().filter(|_| peer.by_adb().is_some())) {
             (POINTER | BUTTON | KEY | SCROLL | LEAVE, _) => peer.drive(kind, data),
             // Só a janela solta, e só a uma origem que o saiba fazer.
@@ -174,7 +176,7 @@ impl Hub {
                 peer.recording = Some(Task::spawn(screen::show_phone(serial, request, window)));
             }
             // A janela ganhou e perdeu o foco.
-            (CLIPBOARD, None) if peer.node.syncs() && !peer.node.mobile => self.copy_to(node),
+            (CLIPBOARD, None) if peer.node.syncs() && !peer.node.mobile => drop(self.copy_to(node)),
             (CLIPBOARD_REQUEST, _) => self.request_clipboard(node),
             _ => {}
         }

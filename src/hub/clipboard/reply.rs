@@ -18,7 +18,7 @@ use crate::wire::frames::{CLIPBOARD_REQUEST, MAX_CLIPBOARD};
 const WAITS: Duration = Duration::from_secs(60);
 
 /// O que está copiado. Duas imagens dizem-se iguais ao sistema: distingue-as o conteúdo.
-type Seen = (Option<Copied>, Option<u64>);
+pub(super) type Seen = (Option<Copied>, Option<u64>);
 
 pub struct Reply {
     at: Instant,
@@ -41,6 +41,11 @@ impl State {
         }
     }
 
+    /// Contra o que se compara um lote de ficheiros. `None`: já não é a resposta, não se escreve.
+    pub(super) fn baseline(&mut self) -> Option<JoinHandle<Seen>> {
+        self.answered().map(|reply| reply.map_or_else(|| tokio::spawn(seen()), |reply| reply.before))
+    }
+
     /// Chegou texto ou uma imagem. `None`: não se escreve. Senão, o pedido a que responde, se algum.
     pub(super) fn answered(&mut self) -> Option<Option<Reply>> {
         let reply = self.reply.take().filter(|reply| reply.at.elapsed() < WAITS);
@@ -58,7 +63,11 @@ impl Hub {
             let Some(reply) = peer.clip.answered() else { return };
             peer.clip.text.clone_from(&text);
             peer.clip.pictures = Default::default();
-            write_unless_changed(reply, async move { clipboard::write(&text).await });
+            let done = self.written(node);
+            write_unless_changed(reply, async move {
+                clipboard::write(&text).await;
+                done();
+            });
         }
     }
 
@@ -89,7 +98,7 @@ pub(super) fn write_unless_changed(reply: Option<Reply>, write: impl Future<Outp
     });
 }
 
-async fn seen() -> Seen {
+pub(super) async fn seen() -> Seen {
     let copied = files::read_any().await;
     let picture = match copied {
         Some(Copied::Other(_)) => image::read().await.map(|png| {

@@ -43,15 +43,16 @@ pub fn look(events: &UnboundedSender<Event>, node: &str, paths: Vec<PathBuf>) {
     });
 }
 
-pub fn offer(peer: &mut Peer, dir: &Path, paths: Vec<PathBuf>, mark: u64) {
+/// `true`: passou a seguir.
+pub fn offer(peer: &mut Peer, dir: &Path, paths: Vec<PathBuf>, mark: u64) -> bool {
     let takes = peer.connected() && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.copies_files);
     // O que veio dele não lhe volta.
     let theirs = store::of_node(dir, &peer.node.id);
     if !takes || paths.iter().all(|path| path.starts_with(&theirs)) {
-        return;
+        return false;
     }
     if *peer.clip.sent.lock().unwrap() == Some(mark) {
-        return;
+        return false;
     }
     let sent: Sent = Arc::new(Mutex::new(Some(mark)));
     peer.clip.sent = sent.clone();
@@ -75,6 +76,7 @@ pub fn offer(peer: &mut Peer, dir: &Path, paths: Vec<PathBuf>, mark: u64) {
             }
         }
     }));
+    true
 }
 
 /// Um envio explícito: repete-se se a pessoa largar outra vez, e não mexe na área de transferência.

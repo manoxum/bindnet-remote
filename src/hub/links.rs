@@ -84,6 +84,7 @@ impl Hub {
         self.session.locks.lost(node);
         self.drop_carry_of(node);
         self.cancel_landing(node, true);
+        self.forget_relay(node);
         let Some(peer) = self.peers.get_mut(node) else { return };
         if peer.by_adb().is_none() {
             self.pilot.forget(node);

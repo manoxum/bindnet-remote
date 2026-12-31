@@ -48,26 +48,37 @@ pub(super) async fn local() -> Option<Picture> {
 
 impl Hub {
     pub(super) fn picture(&mut self, node: &str, picture: Picture) {
+        let done = self.written(node);
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.node.clipboard && !peer.node.mobile) else { return };
         match picture {
-            Picture::Local(png, mark) if peer.connected() && takes(peer) => send(peer, png, mark),
+            Picture::Local(png, mark) if peer.connected() && takes(peer) => {
+                if send(peer, png, mark) {
+                    self.paid(node);
+                }
+            }
             Picture::Local(..) => {}
             Picture::Arrived(png) => {
-                let Some(reply) = peer.clip.answered() else { return };
+                // Sem pedido por responder, só a escreve quem controla este computador.
+                let drives = peer.node.drives_me();
+                let Some(reply) = peer.clip.answered().filter(|reply| drives || reply.is_some()) else { return };
                 peer.clip.pictures = Pictures { mark: Arc::new(Mutex::new(Some(mark(&png)))), sending: None };
                 // O que se copiou antes já lá não está: volta a poder seguir.
                 peer.clip.text.clear();
                 (peer.clip.sending, peer.clip.sent) = (None, Default::default());
                 eprintln!("área de transferência: imagem recebida");
-                reply::write_unless_changed(reply, async move { image::write(&png).await });
+                reply::write_unless_changed(reply, async move {
+                    image::write(&png).await;
+                    done();
+                });
             }
         }
     }
 }
 
-fn send(peer: &mut Peer, png: Vec<u8>, mark: u64) {
+/// `true`: passou a seguir.
+fn send(peer: &mut Peer, png: Vec<u8>, mark: u64) -> bool {
     if *peer.clip.pictures.mark.lock().unwrap() == Some(mark) {
-        return;
+        return false;
     }
     let sent = Arc::new(Mutex::new(Some(mark)));
     peer.clip.pictures = Pictures { mark: sent.clone(), sending: None };
@@ -86,4 +97,5 @@ fn send(peer: &mut Peer, png: Vec<u8>, mark: u64) {
             }
         }
     }));
+    true
 }

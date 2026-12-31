@@ -58,7 +58,7 @@ impl Hub {
             WINDOW_RESIZE => self.resize_window(node, &data),
             WINDOW_MOVE => self.window_move(node, &data),
             // Com a área de transferência desligada para este nó, ele também não a lê.
-            CLIPBOARD_REQUEST if peer.node.drives_me() && peer.node.syncs() => self.copy_to(node),
+            CLIPBOARD_REQUEST if peer.node.drives_me() && peer.node.syncs() => self.answer_clipboard(node),
             CLIPBOARD => self.paste(node, data),
             VIEW => self.share_with(node, &data),
             SHOW_MONITOR => self.show_monitor(node),
@@ -195,7 +195,7 @@ impl Hub {
         if let Some(node) = now
             && self.peers.get(&node).is_some_and(|peer| peer.node.syncs() && !peer.node.mobile)
         {
-            self.copy_to(&node);
+            drop(self.copy_to(&node));
         }
         self.tell(false);
     }

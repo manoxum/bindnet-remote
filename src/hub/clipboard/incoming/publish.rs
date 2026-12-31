@@ -6,9 +6,10 @@ use tokio::task::JoinHandle;
 
 use super::super::first_name;
 use crate::clipboard::files::manifest::Entry;
-use crate::clipboard::files::{self, Copied, downloads, room, store};
+use crate::clipboard::files::{self, downloads, room, store};
 use crate::dropzone::Spot;
 use crate::hub::Event;
+use crate::hub::clipboard::reply::{Seen, seen};
 use crate::ipc::{Tell, tell};
 
 /// Um lote que chegou inteiro.
@@ -76,17 +77,22 @@ async fn keep(whole: Whole, private: PathBuf, node: String, spot: Option<PathBuf
     kept
 }
 
-/// Põe o lote na área de transferência, se entretanto a pessoa não copiou outra coisa.
-pub async fn publish(whole: Whole, before: JoinHandle<Option<Copied>>) {
+/// Põe o lote na área de transferência, se entretanto a pessoa não copiou outra coisa. `true`: pôs.
+pub async fn publish(whole: Whole, before: JoinHandle<Seen>) -> bool {
+    let dropped = |root| {
+        store::remove(root);
+        false
+    };
     let Whole { root, entries, .. } = whole;
     let made = root.clone();
-    let Ok(Ok(tops)) = tokio::task::spawn_blocking(move || store::complete(&made, &entries)).await else { return store::remove(root) };
+    let Ok(Ok(tops)) = tokio::task::spawn_blocking(move || store::complete(&made, &entries)).await else { return dropped(root) };
     // Sem ter lido o que lá estava não se sabe se mudou: não se passa por cima.
-    let Ok(Some(before)) = before.await else { return store::remove(root) };
-    if files::read_any().await != Some(before) {
-        return store::remove(root);
+    let Ok(before @ (Some(_), _)) = before.await else { return dropped(root) };
+    if seen().await != before {
+        return dropped(root);
     }
     files::write(&tops).await;
     eprintln!("área de transferência: {} ficheiros e pastas recebidos", tops.len());
     let _ = tokio::task::spawn_blocking(move || store::prune(&root)).await;
+    true
 }

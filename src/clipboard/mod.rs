@@ -35,6 +35,7 @@ mod fake {
     }
 
     pub async fn write(text: &str) {
+        COPIED.set(text.into());
         PASTED.with_borrow_mut(|all| all.push(text.into()));
     }
 }

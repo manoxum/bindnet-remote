@@ -14,6 +14,7 @@ use crate::link::Set;
 use crate::wire::frames::CLIPBOARD;
 
 use first::first_name;
+pub(in crate::hub) mod chain;
 mod first;
 pub mod image;
 mod incoming;
@@ -24,8 +25,9 @@ mod thrown;
 
 pub use incoming::{Inbound, Whole};
 
-/// Só se aceita texto que se pediu há pouco.
-const ASKED: Duration = Duration::from_secs(5);
+/// Só se aceita o que se pediu há pouco. Numa cadeia a resposta passa por dois computadores (no
+/// Windows, a ler pelo PowerShell), e escrever continua a exigir que nada se tenha copiado aqui.
+const ASKED: Duration = Duration::from_secs(30);
 
 pub enum News {
     /// Ficheiros copiados aqui, para enviar.
@@ -36,12 +38,18 @@ pub enum News {
     Started(u32),
     Arrived(Whole),
     Picture(image::Picture),
+    /// O que veio do nó já está copiado aqui.
+    Written,
+    /// Acabou a espera por ele, para quem pediu o copiado aqui.
+    Overdue,
+    /// Acabou de se ler o que se lhe ia responder.
+    Answered,
 }
 
 /// O que se sabe da área de transferência em relação a um nó.
 pub struct State {
     /// O último texto trocado com ele.
-    text: String,
+    pub(in crate::hub) text: String,
     asked: Option<Instant>,
     /// O pedido por responder: o que ele trouxer não passa por cima de uma cópia mais nova.
     reply: Option<reply::Reply>,
@@ -49,9 +57,10 @@ pub struct State {
     sending: Option<Task>,
     sent: outgoing::Sent,
     pictures: image::Pictures,
+    pub(super) relay: chain::Relay,
     /// A pessoa já foi avisada de uma recusa; volta a sê-lo depois de um envio que corra bem.
     warned: outgoing::Warned,
-    before: Option<(u32, JoinHandle<Option<files::Copied>>)>,
+    before: Option<(u32, JoinHandle<reply::Seen>)>,
     pub inbound: Arc<Inbound>,
     /// Os envios largados na borda, um de cada vez (o outro lado junta um lote de cada vez).
     thrown: Vec<Task>,
@@ -70,6 +79,7 @@ impl State {
             sent,
             warned,
             pictures: Default::default(),
+            relay: Default::default(),
             before: None,
             inbound,
             thrown: vec![],
@@ -100,13 +110,13 @@ impl Drop for State {
 
 impl Hub {
     /// Lê o que está copiado aqui e oferece-o a um nó, se for novo para ele.
-    pub fn copy_to(&self, node: &str) {
-        let Some(peer) = self.peers.get(node) else { return };
+    pub fn copy_to(&self, node: &str) -> Option<JoinHandle<()>> {
+        let peer = self.peers.get(node)?;
         let texts = peer.node.clipboard;
         let takes_files = peer.node.clipboard_files && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.copies_files);
         let takes_images = image::takes(peer);
         let (node, events) = (node.to_string(), self.events.clone());
-        tokio::spawn(async move {
+        Some(tokio::spawn(async move {
             let copied = if takes_files { files::read_any().await } else { clipboard::read().await.map(files::Copied::Text) };
             let _ = events.send(match copied {
                 Some(files::Copied::Text(text)) if texts => Event::Copied { node, text },
@@ -119,7 +129,7 @@ impl Hub {
                 },
                 _ => return,
             });
-        });
+        }))
     }
 
     pub fn offer_clipboard(&mut self, node: &str, text: String) {
@@ -131,6 +141,7 @@ impl Hub {
             peer.clip.text = text;
             peer.clip.overtake();
             (peer.clip.sending, peer.clip.sent, peer.clip.pictures) = (None, Default::default(), Default::default());
+            self.paid(node);
         }
     }
 }
