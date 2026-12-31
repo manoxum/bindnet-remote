@@ -44,9 +44,34 @@ impl Owed {
     }
 }
 
+/// No Windows só o ecrã seguro (UAC, bloqueio) recusa gestos, e passa sozinho: quem avisa é
+/// `Input::Blocked`. Dizer que este computador já não se deixa controlar fazia os outros nós pararem de
+/// mandar gestos, e sem um gesto aceite nunca se voltava atrás.
+const REFUSAL_PASSES: bool = cfg!(windows);
+
+/// Se o sistema aceita os gestos: só as mudanças se registam e se contam.
+#[derive(Default)]
+struct Failing(bool);
+
+impl Failing {
+    /// Depois de cada gesto. Devolve o que há a dizer; vazio: voltou a funcionar.
+    fn after(&mut self, result: anyhow::Result<()>, passes: bool) -> Option<Input> {
+        if result.is_err() == self.0 {
+            return None;
+        }
+        self.0 = !self.0;
+        match &result {
+            Ok(()) => eprintln!("mexer neste computador voltou a funcionar"),
+            Err(problem) => eprintln!("falhou mexer neste computador: {problem:#}"),
+        }
+        let text = result.err().map(|problem| format!("Não é possível usar o rato e o teclado deste computador: {problem:#}"));
+        (!passes).then(|| Input::Problem(text.unwrap_or_default()))
+    }
+}
+
 /// Injeta neste computador, por ordem. Um gesto falhado não para os seguintes.
 pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, presence: Arc<Presence>, problems: UnboundedSender<Input>) {
-    let (mut spare, mut failing, mut owed) = (None, false, Owed::default());
+    let (mut spare, mut failing, mut owed) = (None, Failing::default(), Owed::default());
     #[cfg(target_os = "macos")]
     let _watching = tokio::spawn(host.clone().watch(problems.clone()));
     #[cfg(not(target_os = "linux"))]
@@ -75,14 +100,8 @@ pub async fn inject(host: Arc<Host>, mut acts: UnboundedReceiver<Act>, presence:
             }
         }
         presence.end();
-        if result.is_err() != failing {
-            failing = !failing;
-            match &result {
-                Ok(()) => eprintln!("mexer neste computador voltou a funcionar"),
-                Err(problem) => eprintln!("falhou mexer neste computador: {problem:#}"),
-            }
-            let text = result.err().map(|problem| format!("Não é possível usar o rato e o teclado deste computador: {problem:#}"));
-            let _ = problems.send(Input::Problem(text.unwrap_or_default()));
+        if let Some(problem) = failing.after(result, REFUSAL_PASSES) {
+            let _ = problems.send(problem);
         }
     }
 }
@@ -100,6 +119,19 @@ mod tests {
         // O A voltou a ser premido: já não se larga por conta própria.
         assert_eq!(owed.after(Act::Key(30, true), true), [Act::Key(46, false)]);
         assert!(owed.after(Act::Motion(1.0, 0.0), true).is_empty());
+    }
+
+    /// Um UAC no Windows: os outros nós têm de continuar a poder entrar quando ele sair.
+    #[test]
+    fn a_passing_refusal_does_not_close_this_computer() {
+        let refused = || Err(anyhow::anyhow!("ecrã seguro"));
+        let mut windows = Failing::default();
+        assert!(windows.after(refused(), true).is_none());
+        assert!(windows.after(Ok(()), true).is_none());
+        let mut others = Failing::default();
+        assert!(matches!(others.after(refused(), false), Some(Input::Problem(text)) if text.contains("ecrã seguro")));
+        assert!(others.after(refused(), false).is_none(), "só se diz uma vez");
+        assert!(matches!(others.after(Ok(()), false), Some(Input::Problem(text)) if text.is_empty()));
     }
 
     #[tokio::test]
