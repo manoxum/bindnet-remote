@@ -18,6 +18,8 @@ pub(in crate::hub) const PATIENCE: Duration = if cfg!(test) { Duration::from_mil
 pub struct Relay {
     /// A janela dele com o foco, pelo número: uma janela nova não o herda.
     focused: Option<u64>,
+    /// A que o perdeu há pouco, e quando: a ferramenta de captura leva o foco antes de copiar.
+    left: Option<(u64, tokio::time::Instant)>,
     /// Os nós que pediram o copiado aqui e esperam pelo deste.
     pub(in crate::hub) owed: Vec<String>,
     pub(in crate::hub) since: Option<Instant>,
@@ -36,7 +38,7 @@ impl Relay {
     pub fn window(&mut self, kind: u8, window: Option<u64>) {
         match kind {
             CLIPBOARD | KEY | BUTTON => self.focused = window,
-            CLIPBOARD_REQUEST => self.focused = None,
+            CLIPBOARD_REQUEST => self.left = self.focused.take().map(|window| (window, tokio::time::Instant::now())),
             _ => {}
         }
     }
@@ -44,6 +46,16 @@ impl Relay {
 
 fn window_of(peer: &Peer) -> Option<u64> {
     peer.window.as_ref().map(|(id, _)| *id)
+}
+
+/// Uma janela que se está a usar: com o foco, ou que o perdeu há menos disto. Esquecida ao fundo,
+/// não leva o que se copia noutro lado.
+const IN_USE: std::time::Duration = std::time::Duration::from_secs(60);
+
+pub(super) fn in_use(peer: &Peer) -> bool {
+    let relay = &peer.clip.relay;
+    let Some(window) = window_of(peer) else { return false };
+    relay.focused == Some(window) || relay.left.is_some_and(|(id, when)| id == window && when.elapsed() < IN_USE)
 }
 
 impl Hub {

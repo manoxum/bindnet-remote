@@ -1,10 +1,13 @@
 //! Uma captura de ecrã feita durante uma sessão segue logo, sem borda nem foco: o sistema só diz
 //! que a área de transferência mudou.
 use super::pictures::png;
+use std::time::Duration;
+
 use super::*;
 use crate::clipboard::image::{COPIED_IMAGE, PASTED_IMAGES};
 use crate::hub::Hub;
 use crate::screen::viewer;
+use crate::wire::frames::{CLIPBOARD, CLIPBOARD_REQUEST};
 
 async fn pasted() -> usize {
     for _ in 0..50 {
@@ -34,8 +37,14 @@ async fn watching(dir: &Path) -> (Computer, Computer, tokio::sync::mpsc::Receive
         };
         hub.peers.get_mut(ID).unwrap().showing = Some(crate::hub::Task::spawn(task));
     });
+    focus(&a, CLIPBOARD);
     settle().await;
     (a, b, shown)
+}
+
+/// O que a janela manda ao ganhar (`CLIPBOARD`) e ao perder (`CLIPBOARD_REQUEST`) o foco.
+fn focus(computer: &Computer, kind: u8) {
+    look(computer, move |hub| hub.peers.get_mut(ID).unwrap().clip.relay.window(kind, Some(1)));
 }
 
 #[tokio::test]
@@ -85,4 +94,19 @@ async fn a_closed_window_takes_no_more_captures() {
     copied(&b);
     copied(&a);
     assert_eq!(pasted().await, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_window_forgotten_in_the_background_takes_no_captures() {
+    let tree = Tree::new("captura-ao-fundo");
+    let (a, _b, _shown) = watching(&tree.0).await;
+    // A ferramenta de captura leva o foco: logo a seguir ainda conta.
+    focus(&a, CLIPBOARD_REQUEST);
+    COPIED_IMAGE.set(png(1024, 768));
+    copied(&a);
+    assert_eq!(pasted().await, 1);
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    COPIED_IMAGE.set(png(1366, 768));
+    copied(&a);
+    assert_eq!(pasted().await, 1);
 }

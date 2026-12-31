@@ -98,6 +98,8 @@ pub struct Hub {
     ready: bool,
     bluetooth: String,
     sound: sound::Sound,
+    /// O vigia da área de transferência daqui.
+    copies: crate::clipboard::watch::Watcher,
     restore: restore::Memory,
     session: session::Sessions,
     problems: Problems,
@@ -253,6 +255,7 @@ impl Hub {
         self.announce_update();
         self.note_stuck();
         self.exit_tick();
+        self.watch_copies();
         self.carry_tick();
         self.check_window();
         self.greet();

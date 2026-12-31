@@ -53,7 +53,7 @@ impl Hub {
         hub.monitors = screens::physical(input::monitors().await);
         hub.listen().await;
         hub.watch_outputs();
-        crate::clipboard::watch::start(events::forward(&hub.events, |()| Event::ClipboardChanged));
+        hub.copies.tell(events::forward(&hub.events, |()| Event::ClipboardChanged));
         hub.configure(first);
         Ok(hub)
     }
@@ -89,6 +89,7 @@ impl Hub {
             ready: false,
             bluetooth: String::new(),
             sound: Default::default(),
+            copies: Default::default(),
             restore: super::restore::Memory::load(&first.dir),
             session: Default::default(),
             problems: Problems::default(),
