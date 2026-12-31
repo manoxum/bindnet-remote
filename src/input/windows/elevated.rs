@@ -19,9 +19,21 @@ pub(super) async fn watch(inputs: UnboundedSender<Input>) {
     // Elevado, nada lhe é recusado.
     // SAFETY: o pseudo-identificador do próprio processo não se fecha.
     let own = elevated(unsafe { GetCurrentProcess() }) == Some(true);
-    let mut was = false;
+    let (mut was, mut tried) = (false, false);
     loop {
         tokio::time::sleep(EVERY).await;
+        // Um UAC que este computador deixa responder à distância não manda o ponteiro para casa.
+        // Procura-se o ajudante uma vez por cada aparecimento do ecrã seguro (o bloqueio não o tem).
+        let hidden = !own && secure();
+        tried &= hidden;
+        if hidden && !tried {
+            if super::uac::session(&inputs).await {
+                // O que foi recusado entretanto não é uma janela de administrador.
+                *super::events::REFUSED.lock().unwrap() = None;
+                continue;
+            }
+            tried = true;
+        }
         let now = !own && blocked();
         if now && super::capture::lose() && inputs.send(Input::Deactivated).is_err() {
             return;
@@ -32,6 +44,18 @@ pub(super) async fn watch(inputs: UnboundedSender<Input>) {
                 return;
             }
         }
+    }
+}
+
+/// O ecrã seguro (UAC, bloqueio) está à frente.
+fn secure() -> bool {
+    // SAFETY: o que se abre fecha-se.
+    unsafe {
+        let desktop = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
+        if !desktop.is_null() {
+            CloseDesktop(desktop);
+        }
+        desktop.is_null()
     }
 }
 

@@ -30,6 +30,8 @@ pub use presence::{Presence, Watching, watch_person};
 pub use system::elevation;
 #[cfg(all(windows, not(test)))]
 pub use system::take_system_keys;
+#[cfg(windows)]
+pub use system::uac_forward;
 pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_size};
 #[cfg(target_os = "linux")]
 pub use system::{identify, layout_notice, window_capture_allowed, window_cast};
@@ -58,6 +60,10 @@ pub enum Input {
     /// Está em foco uma janela que não aceita os gestos deste programa (de administrador, no Windows).
     #[cfg_attr(not(windows), allow(dead_code))]
     Blocked(bool),
+    /// Há um UAC que este computador deixa responder à distância (o desafio do `bindnet-uac`);
+    /// vazio: saiu.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Uac(Vec<u8>),
     /// Ecrãs deste computador, no total.
     Screen(Area),
     Motion(f32, f32),

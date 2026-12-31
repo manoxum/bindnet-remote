@@ -6,12 +6,13 @@ publish = false
 description = "Agente de controle remoto do Bindnet: rato, teclado, área de transferência, ecrã e ficheiros entre nós"
 
 [workspace]
-members = ["p2p"]
+members = ["p2p", "uac"]
 
 [dependencies]
 aes-gcm = { version = "0.11", features = ["zeroize"] }
 anyhow = "1"
 bindnet-p2p = { path = "p2p" }
+bindnet-uac = { path = "uac" }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.3"
 hkdf = "0.12"

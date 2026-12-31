@@ -23,6 +23,7 @@ RUN apple/stubs.sh /apple
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY p2p ./p2p
+COPY uac ./uac
 # Os alvos pedidos compilam em paralelo. Cada um tem a sua pasta «target»: com uma so, o cargo
 # tranca-a e um espera pelo outro. E cada cargo-zigbuild tem a sua pasta de atalhos do zig: com
 # uma so, os dois de macOS criavam-nos ao mesmo tempo e um falhava («File exists»).
@@ -41,6 +42,11 @@ build() { # build <plataforma>
   CARGO_TARGET_DIR="target/$1" CARGO_ZIGBUILD_CACHE_DIR="/tmp/zigbuild-$1" \
     cargo "$tool" --release --locked --target "$triple"
   mkdir -p "/out/${1%-*}"
+  # O ajudante dos ecrãs de UAC: executável à parte, que vai no pacote do Windows.
+  if [ "$1" = windows-amd64 ]; then
+    CARGO_TARGET_DIR="target/$1" cargo build --release --locked --target "$triple" -p bindnet-uac
+    cp "target/$1/$triple/release/bindnet-uac.exe" /out/windows/bindnet-uac.exe
+  fi
   cp "target/$1/$triple/release/bindnet-remote$suffix" "/out/${1%-*}/bindnet-remote-${1#*-}$suffix"
 }
 pids=""

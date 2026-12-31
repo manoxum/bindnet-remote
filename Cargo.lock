@@ -135,6 +135,7 @@ dependencies = [
  "anyhow",
  "ashpd",
  "bindnet-p2p",
+ "bindnet-uac",
  "block2",
  "dispatch2",
  "futures-util",
@@ -171,6 +172,14 @@ dependencies = [
  "x25519-dalek",
  "zbus",
  "zeroize",
+]
+
+[[package]]
+name = "bindnet-uac"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

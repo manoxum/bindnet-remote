@@ -128,6 +128,7 @@ impl Hub {
             return;
         };
         peer.links.respect(Rules { control: Media::theirs(&greeting.control_media), display: Media::theirs(&greeting.display_media) });
+        super::uac::met(&self.dir, peer, &greeting);
         let before = peer.meet(greeting);
         peer.find();
         if peer.unsent && peer.connected() && !peer.out_of_sight() {

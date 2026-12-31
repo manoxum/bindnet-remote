@@ -28,9 +28,9 @@ impl Pilot {
             Input::Button(code, down) => {
                 self.unshove(down);
                 self.press(code, down);
-                peer.drive(BUTTON, frames::code(code, down));
+                peer.steer(BUTTON, frames::code(code, down));
             }
-            Input::Scroll(dx, dy) => peer.drive(SCROLL, frames::scroll(dx, dy)),
+            Input::Scroll(dx, dy) => peer.steer(SCROLL, frames::scroll(dx, dy)),
             Input::Key(code, down) => {
                 let escape =
                     code == keys::HOME && self.held.contains(&[keys::LEFT_CTRL, keys::RIGHT_CTRL]) && self.held.contains(&[keys::LEFT_ALT, keys::RIGHT_ALT]);
@@ -42,7 +42,7 @@ impl Pilot {
                     return;
                 }
                 self.held.set(code, down);
-                peer.drive(KEY, frames::code(code, down));
+                peer.steer(KEY, frames::code(code, down));
             }
             Input::Deactivated => {
                 peer.drive(LEAVE, vec![]);
@@ -51,7 +51,7 @@ impl Pilot {
                 self.tell_suspended();
                 self.announce();
             }
-            Input::Motion(..) | Input::Activated { .. } | Input::Screen(_) | Input::Problem(_) | Input::Blocked(_) | Input::Note(_) => {}
+            Input::Motion(..) | Input::Activated { .. } | Input::Screen(_) | Input::Problem(_) | Input::Blocked(_) | Input::Uac(_) | Input::Note(_) => {}
         }
     }
 
@@ -91,6 +91,8 @@ impl Pilot {
         let door = side.opposite();
         // Num ladrilho largo, cada ecrã ao lado entra na sua parte.
         let at = place.span.enter(cell, door, at);
+        // Um UAC de uma visita anterior já não vale; se houver um aberto, o nó volta a dizê-lo.
+        peer.uac = None;
         peer.drive(ENTER, frames::enter(door, (at * 65535.0) as u16, place.screen));
         let visit = Visit::enter(door, place.size.0, place.size.1, at, if phone { PHONE_PUSH } else { RETURN_PUSH });
         self.unshove(true);
@@ -136,7 +138,7 @@ impl Pilot {
                 let from = self.away.as_ref().map(|away| away.from).unwrap_or_default();
                 self.visit(peers, place, there, side, at, from);
             }
-            _ => peer.drive(MOTION, frames::motion(dx, dy)),
+            _ => peer.steer(MOTION, frames::motion(dx, dy)),
         }
     }
 

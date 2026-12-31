@@ -70,6 +70,8 @@ pub struct Peer {
     /// O que ele tem premido neste computador.
     pub held: Held,
     pub entered: bool,
+    /// Há um UAC nele que este computador pode responder: os gestos da borda vão assinados.
+    pub uac: Option<Box<bindnet_uac::Signer>>,
     /// Quando foi mandado para casa: o que ainda vier dele não conta até voltar a entrar.
     pub sent_home: Option<Instant>,
     pub last_gesture: Option<Instant>,
@@ -152,6 +154,7 @@ impl Peer {
             phone_held: Held::default(),
             held: Held::default(),
             entered: false,
+            uac: None,
             sent_home: None,
             last_gesture: None,
             lost: true,

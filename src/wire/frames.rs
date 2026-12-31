@@ -51,6 +51,11 @@ pub const WINDOW_OPEN: u8 = 70;
 /// Destino → origem: o novo tamanho da janela, em píxeis (u16 largura, u16 altura). Só a quem disse
 /// `window_resizes`.
 pub const WINDOW_RESIZE: u8 = 71;
+/// Há um UAC no nó controlado e este responde-lhe (o desafio de `bindnet-uac`); vazio: saiu. Só a
+/// quem disse `signs_uac`.
+pub const UAC: u8 = 78;
+/// Um gesto assinado para esse UAC.
+pub const UAC_GESTURE: u8 = 79;
 /// Há (1) ou deixou de haver (0) em foco uma janela que recusa os gestos. Só a quem disse `hears_blocked`.
 pub const BLOCKED: u8 = 72;
 /// Um arrasto de ficheiros atravessou com o botão premido (`1`) ou foi cancelado (`0`), seguido do

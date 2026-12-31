@@ -27,6 +27,7 @@ mod start;
 mod status;
 #[cfg(test)]
 mod tests;
+mod uac;
 mod unlock;
 mod unmirror;
 mod usage;
@@ -108,6 +109,7 @@ pub struct Hub {
     /// A janela solta: a daqui que um nó mostra, e os visores que outros pedem.
     window_share: appwindow::State,
     blocked: blocked::Blocked,
+    uac: uac::Uac,
     /// O arrasto de ficheiros a atravessar, de cá para lá e de lá para cá.
     carry: edgedrop::Carry,
 }

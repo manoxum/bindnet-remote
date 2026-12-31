@@ -236,6 +236,7 @@ impl Hub {
         match input {
             Input::Problem(problem) => self.problems.capture = problem,
             Input::Blocked(on) => self.blocked_here(on),
+            Input::Uac(challenge) => self.uac_here(challenge),
             Input::Screen(area) => {
                 self.size = (area.width as u32, area.height as u32);
                 self.pilot.area = Some(area);

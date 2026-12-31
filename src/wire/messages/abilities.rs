@@ -73,6 +73,9 @@ pub struct Abilities {
     /// Entende o aviso de que o outro vai fechar para atualizar (AWAY).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub away: bool,
+    /// Assina gestos para os ecrãs de UAC de um Windows que o autorizou (UAC e UAC_GESTURE).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub signs_uac: bool,
 }
 
 impl Abilities {
@@ -100,6 +103,7 @@ impl Abilities {
         hears_blocked: true,
         confirms_held: true,
         away: true,
+        signs_uac: cfg!(any(target_os = "linux", windows)),
     };
 
     /// Lidas de um HELLO.
