@@ -26,10 +26,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
   && for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-gnu; do \
     cargo build --release --locked --target "$target" & pids="$pids $!"; done \
   && for pid in $pids; do wait "$pid" || exit 1; done \
-  && pids="" \
   && for target in x86_64-apple-darwin aarch64-apple-darwin; do \
-    cargo zigbuild --release --locked --target "$target" & pids="$pids $!"; done \
-  && for pid in $pids; do wait "$pid" || exit 1; done \
+    cargo zigbuild --release --locked --target "$target" || exit 1; done \
   && cp target/x86_64-unknown-linux-gnu/release/bindnet-remote /out/linux/bindnet-remote-amd64 \
   && cp target/aarch64-unknown-linux-gnu/release/bindnet-remote /out/linux/bindnet-remote-arm64 \
   && cp target/x86_64-pc-windows-gnu/release/bindnet-remote.exe /out/windows/bindnet-remote-amd64.exe \
