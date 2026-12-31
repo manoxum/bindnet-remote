@@ -11,16 +11,21 @@ use crate::wire::frames::Side;
 impl Hub {
     /// O rato fica cá e a faixa diz para onde vai o que se largar.
     pub(in crate::hub) fn edge_held(&mut self, side: Side) {
+        // Sem abrir faixa tem sempre de se desmarcar (`dismiss`): a camada do Windows julga-a
+        // aberta desde que a pediu, e a porta não voltava a pedir nenhuma.
         // Retomado no nó: o arrasto é lá, aqui não há nada para apanhar.
         if self.pilot.carries_back() {
-            return;
+            return dropzone::dismiss();
         }
         // Com um arrasto a atravessar não se abre outra faixa.
         if self.carry.out.is_some() {
-            return self.carried_over();
+            self.carried_over();
+            return dropzone::dismiss();
         }
         if self.carry.offer.is_some() {
-            return self.offer_crossed();
+            note("há uma travessia a meio: não se abre outra faixa");
+            self.offer_crossed();
+            return dropzone::dismiss();
         }
         if self.carry.unused.is_some_and(|at| at.elapsed() < dropzone::QUIET) {
             note("botão premido na borda logo depois de uma faixa sem arrasto: o rato passa");
