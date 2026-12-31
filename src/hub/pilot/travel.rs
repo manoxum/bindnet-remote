@@ -104,6 +104,7 @@ impl Pilot {
         let (x, y) = (f64::from(dx), f64::from(dy));
         let (x, y) = away.gain.as_mut().map_or((x, y), |gain| gain.apply(x, y));
         let before = away.visit.position();
+        away.visit.firm = !self.held.buttons();
         let out = away.visit.step(x, y);
         // Num monitor separado o movimento pára na borda: o vizinho do sistema não conta.
         let (dx, dy) = match away.screen {

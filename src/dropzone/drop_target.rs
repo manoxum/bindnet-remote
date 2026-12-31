@@ -112,6 +112,7 @@ impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, data: Ref<'_, IDataObject>, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: Effect) -> windows::core::Result<()> {
         self.state.borrow_mut().entered = true;
         self.state.borrow_mut().paths = data.as_ref().map(paths).unwrap_or_default();
+        crate::appwindow::log::note_as("borda", &format!("o arrasto entrou na faixa, com {} ficheiros no disco", self.state.borrow().paths.len()));
         if self.accepts && self.state.borrow().paths.is_empty() {
             // O sistema mostra o sinal de proibido: a faixa diz porquê.
             // SAFETY: a janela é deste fio e o texto acaba em zero.

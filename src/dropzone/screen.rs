@@ -107,8 +107,10 @@ pub fn empty_strip(strip: HWND, zone: &Zone, entered: bool, ticks: &mut u32) -> 
         super::inject::nudge(zone.side);
     }
     let empty = crate::input::edge::door::abandoned(zone.take, entered, *ticks);
-    if empty {
+    if *ticks == 1 || empty {
         under(strip);
+    }
+    if empty {
         crate::appwindow::log::note_as("borda", "faixa fechada sem arrasto lá dentro (botão dado como premido?): o rato volta a passar");
     }
     empty

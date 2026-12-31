@@ -68,6 +68,22 @@ async fn the_node_hands_the_drag_back_and_it_lands_only_on_release() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A faixa do nó apanha o arrasto mal o ponteiro toca na borda: a pessoa já não empurra mais.
+#[tokio::test]
+async fn a_short_shove_while_dragging_is_enough_to_bring_it_back() {
+    let dir = tree("empurrao-curto");
+    let (a, b) = dragging_there(&dir, false, true).await;
+    a.input(Input::Motion(600.0, 0.0));
+    a.input(Input::Motion(-605.0, 0.0));
+    settle().await;
+    // O primeiro pedido, à entrada e sem empurrão, foi recusado: o arrasto continua na mão.
+    DROPPED.set(vec![dir.join("enviar/nota.txt")]);
+    let _ = b.events.send(Event::Window(Moved::Held(Side::Left)));
+    sleep(Duration::from_millis(200)).await;
+    assert!(GHOSTS.with_borrow(|all| all.iter().any(|ghost| ghost.1)), "o que o nó apanhou tem de vir com o rato");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[tokio::test]
 async fn a_plain_click_on_the_node_does_not_let_it_hand_files_over() {
     let dir = tree("clique");
