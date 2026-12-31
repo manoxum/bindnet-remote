@@ -19,7 +19,7 @@ impl Hub {
             return;
         }
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.node.screen && peer.node.is_mine_to_control()) else { return };
-        peer.viewer_cancelled = false;
+        (peer.viewer_cancelled, peer.usage.windowless) = (false, None);
         match self.viewer.open_projected(node, &peer.node.name, monitor) {
             Ok(()) => {
                 // A posição física do monitor não muda: só o que a grelha mostra lá.

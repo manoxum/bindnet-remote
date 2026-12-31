@@ -8,6 +8,7 @@ use crate::ipc::Ask;
 use crate::wire::messages::Monitor;
 
 mod exits;
+mod window;
 
 /// O nó que se vai projetar num monitor; o nó real, mais além na grelha, que a projeção ofusca.
 const BESIDE: &str = "ffeeddcc-bbaa-9988-7766-554433221100";

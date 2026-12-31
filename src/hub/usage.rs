@@ -22,6 +22,8 @@ pub struct Usage {
     pub heard: bool,
     /// O que ele está a ver daqui é «Projetar neste monitor».
     pub shown_projected: bool,
+    /// Desde quando a projeção dele aqui está sem janela (ver `screens/exit.rs`).
+    pub windowless: Option<Instant>,
     /// O que a janela aberta aqui pediu; sem pedido ainda não se vê nada.
     asked: Option<ViewRequest>,
     /// Na janela aberta aqui já se mexeu nele.

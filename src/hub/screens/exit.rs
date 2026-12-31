@@ -15,6 +15,8 @@ const ESCAPE: u16 = 1;
 pub(in crate::hub) const HOLD: Duration = Duration::from_secs(3);
 /// Uma falha mais curta não chega a mostrar a contagem.
 pub(in crate::hub) const QUIET: Duration = Duration::from_secs(10);
+/// O tempo que a janela pedida tem para abrir: o mesmo que vale o endereço dela.
+const OPENING: Duration = Duration::from_secs(30);
 const HINT: &str = "Para sair da projeção, mantenha a tecla Esc premida durante 3 segundos.";
 
 impl Hub {
@@ -49,6 +51,21 @@ impl Hub {
         self.projected.values().any(|owner| owner == node)
     }
 
+    /// A janela abriu sem ter o que mostrar. Numa projeção devolve-se o monitor e ela fecha-se:
+    /// ficava a tapá-lo, com as bordas fechadas e sem a Esc.
+    pub(in crate::hub) fn refuse_window(&mut self, node: &str, screen: &Screen, error: String) {
+        let close = self.is_projected(node);
+        if close {
+            self.problems.network = format!("Não foi possível projetar o ecrã. {error}");
+            self.unproject_node(node);
+            // Esta é a janela que se esperava: a próxima não se fecha por causa dela.
+            if let Some(peer) = self.peers.get_mut(node) {
+                peer.viewer_cancelled = false;
+            }
+        }
+        screen.send(VIEW_INFO, &encode(&ViewInfo { error, close, ..ViewInfo::default() }));
+    }
+
     /// A janela da projeção acabou de abrir: diz logo como se sai dela.
     pub(in crate::hub) fn hint_exit(&self, node: &str, screen: &Screen) {
         if self.is_projected(node) {
@@ -72,11 +89,20 @@ impl Hub {
         }
     }
 
-    /// A cada segundo: a Esc mantida o tempo pedido, e a contagem à vista enquanto a ligação falta.
+    /// A cada segundo: a Esc mantida o tempo pedido, a janela que não chega, e a contagem à vista
+    /// enquanto a ligação falta.
     pub(in crate::hub) fn exit_tick(&mut self) {
         let nodes: Vec<String> = self.projected.values().cloned().collect();
         for node in nodes {
             let Some(peer) = self.peers.get_mut(&node) else { continue };
+            if peer.window.is_some() {
+                peer.usage.windowless = None;
+            } else if peer.usage.windowless.get_or_insert_with(Instant::now).elapsed() >= OPENING {
+                peer.usage.windowless = None;
+                self.problems.network = "A janela da projeção não abriu: o monitor voltou a ser deste computador.".into();
+                self.unproject_node(&node);
+                continue;
+            }
             if peer.escape.is_some_and(|since| since.elapsed() >= HOLD) {
                 peer.escape = None;
                 self.unproject_node(&node);

@@ -94,7 +94,7 @@ impl Hub {
                 // Um monitor extra não controla o outro: basta estar ligado.
                 if !peer.visible() && (peer.node.is_mine_to_control() || !peer.connected()) {
                     let error = super::resume::absent(peer).into();
-                    return screen.send(VIEW_INFO, &encode(&ViewInfo { error, ..ViewInfo::default() }));
+                    return self.refuse_window(&node, &screen, error);
                 }
                 peer.links.watch(true);
                 if peer.frameless {
