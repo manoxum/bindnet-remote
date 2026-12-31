@@ -15,24 +15,41 @@ ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
   CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="-L /apple -C link-arg=-F/apple" \
   MACOSX_DEPLOYMENT_TARGET=13.0
 WORKDIR /src
+# Que plataformas compilar (por omissao, todas). Cada instalador pede so as suas: com «lto» cada
+# alvo leva minutos, e um de Windows nao precisa dos de Linux nem dos de macOS.
+ARG TARGETS="linux-amd64 linux-arm64 windows-amd64 darwin-amd64 darwin-arm64"
 COPY apple ./apple
 RUN apple/stubs.sh /apple
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY p2p ./p2p
-RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
-  mkdir -p /out/linux /out/windows /out/darwin \
-  && pids="" \
-  && for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-gnu; do \
-    cargo build --release --locked --target "$target" & pids="$pids $!"; done \
-  && for pid in $pids; do wait "$pid" || exit 1; done \
-  && for target in x86_64-apple-darwin aarch64-apple-darwin; do \
-    cargo zigbuild --release --locked --target "$target" || exit 1; done \
-  && cp target/x86_64-unknown-linux-gnu/release/bindnet-remote /out/linux/bindnet-remote-amd64 \
-  && cp target/aarch64-unknown-linux-gnu/release/bindnet-remote /out/linux/bindnet-remote-arm64 \
-  && cp target/x86_64-pc-windows-gnu/release/bindnet-remote.exe /out/windows/bindnet-remote-amd64.exe \
-  && cp target/x86_64-apple-darwin/release/bindnet-remote /out/darwin/bindnet-remote-amd64 \
-  && cp target/aarch64-apple-darwin/release/bindnet-remote /out/darwin/bindnet-remote-arm64
+# Os alvos pedidos compilam em paralelo. Cada um tem a sua pasta «target»: com uma so, o cargo
+# tranca-a e um espera pelo outro. E cada cargo-zigbuild tem a sua pasta de atalhos do zig: com
+# uma so, os dois de macOS criavam-nos ao mesmo tempo e um falhava («File exists»).
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target <<'BUILD'
+set -eu
+build() { # build <plataforma>
+  tool=build suffix=
+  case "$1" in
+    linux-amd64) triple=x86_64-unknown-linux-gnu ;;
+    linux-arm64) triple=aarch64-unknown-linux-gnu ;;
+    windows-amd64) triple=x86_64-pc-windows-gnu suffix=.exe ;;
+    darwin-amd64) triple=x86_64-apple-darwin tool=zigbuild ;;
+    darwin-arm64) triple=aarch64-apple-darwin tool=zigbuild ;;
+    *) echo "[bindnet-remote] plataforma desconhecida: $1" >&2; return 1 ;;
+  esac
+  CARGO_TARGET_DIR="target/$1" CARGO_ZIGBUILD_CACHE_DIR="/tmp/zigbuild-$1" \
+    cargo "$tool" --release --locked --target "$triple"
+  mkdir -p "/out/${1%-*}"
+  cp "target/$1/$triple/release/bindnet-remote$suffix" "/out/${1%-*}/bindnet-remote-${1#*-}$suffix"
+}
+pids=""
+for platform in $TARGETS; do
+  build "$platform" & pids="$pids $!"
+done
+[ -n "$pids" ] || { echo "[bindnet-remote] TARGETS vazio" >&2; exit 1; }
+for pid in $pids; do wait "$pid"; done
+BUILD
 
 FROM scratch
 COPY --from=build /out /
