@@ -24,6 +24,9 @@ use crate::wire::messages::ViewRequest;
 const LOOK: Duration = Duration::from_millis(2);
 const REPEAT: Duration = Duration::from_millis(100);
 const AGAIN: u8 = 3;
+// Pausa fixa antes de recriar a placa gráfica depois de a perder, para não martelar o
+// controlador se falhar em rajada; não cresce a cada tentativa, o caso é raro.
+const RECOVER: Duration = Duration::from_millis(700);
 /// Mostra este computador até o futuro ser largado, a `rate` kbit/s no máximo.
 pub async fn share(host: Arc<Host>, request: ViewRequest, rate: u32, output: Output, pace: Arc<Pace>, _: Option<&Arc<Extension>>) {
     match host.screen().await {
@@ -57,6 +60,35 @@ pub async fn share_source(source: Source, request: ViewRequest, rate: u32, outpu
 
 fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pace, rooms: &Receiver<()>, sent: &UnboundedSender<()>) -> Result<()> {
     let _runtime = device::Runtime::start()?;
+    // A linha do tempo das imagens não recua nem com a placa gráfica a recriar-se a meio.
+    let start = Instant::now();
+    let mut first = true;
+    loop {
+        match play(what, &request, rate, output, pace, rooms, sent, start, first) {
+            Ok(()) => return Ok(()),
+            Err(problem) if device::is_device_lost(&problem) => {
+                eprintln!("ecra: o controlador removeu ou reiniciou a placa gráfica — a recuperar em {} ms…", RECOVER.as_millis());
+                thread::sleep(RECOVER);
+                first = false;
+            }
+            Err(problem) => return Err(problem),
+        }
+    }
+}
+
+/// Uma sessão com a placa gráfica: recriada do zero sempre que `video` recupera de a perder.
+#[allow(clippy::too_many_arguments)]
+fn play(
+    what: &str,
+    request: &ViewRequest,
+    rate: u32,
+    output: &Output,
+    pace: &Pace,
+    rooms: &Receiver<()>,
+    sent: &UnboundedSender<()>,
+    start: Instant,
+    first: bool,
+) -> Result<()> {
     let (card, context) = device::create()?;
     let mut capture = Capture::start(&card, what, !request.pointer)?;
     let fps = request.fps.clamp(5, 60);
@@ -67,12 +99,16 @@ fn video(what: &str, request: ViewRequest, rate: u32, output: &Output, pace: &Pa
     let mut converter = Converter::new(&card, &context, from, size)?;
     output.send(Media::Info { width: size.0, height: size.1 })?;
     let by = if encoder.on_card() { "placa gráfica" } else { "processador" };
-    eprintln!("ecra: {}x{} captado em {}x{}, {fps} img/s, até {} kbit/s, codificado: {by}", size.0, size.1, from.0, from.1, shape.rate);
+    if first {
+        eprintln!("ecra: {}x{} captado em {}x{}, {fps} img/s, até {} kbit/s, codificado: {by}", size.0, size.1, from.0, from.1, shape.rate);
+    } else {
+        eprintln!("ecra: recuperado depois da perda da placa gráfica, {}x{} em {}x{}, codificado: {by}", size.0, size.1, from.0, from.1);
+    }
     let (mut meter, mut veil) = (Meter::new(), Veil::new(what));
     let mut pointer = request.pointer.then(|| Pointer::new(output));
-    let (start, gap) = (Instant::now(), Duration::from_secs(1) / fps);
+    let gap = Duration::from_secs(1) / fps;
     let mut last: Option<Instant> = None;
-    let (mut held, mut again, mut shown) = (None, 0, false);
+    let (mut held, mut again, mut shown) = (None, 0, !first);
     while rooms.recv().is_ok() {
         loop {
             thread::sleep(last.map_or(Duration::ZERO, |at| gap.saturating_sub(at.elapsed())));

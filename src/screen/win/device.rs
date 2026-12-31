@@ -4,6 +4,7 @@ use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
 use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET};
 use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_FULL, MFShutdown, MFStartup};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::core::Interface;
@@ -50,4 +51,12 @@ pub fn create() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
         let _ = device.cast::<ID3D10Multithread>()?.SetMultithreadProtected(true);
     }
     Ok((device, context))
+}
+
+/// Se o controlador removeu, reiniciou ou travou a placa gráfica (troca de GPU híbrida,
+/// suspensão, atualização do controlador): recuperável recriando tudo, não um erro definitivo.
+pub fn is_device_lost(problem: &anyhow::Error) -> bool {
+    problem
+        .downcast_ref::<windows::core::Error>()
+        .is_some_and(|error| matches!(error.code(), DXGI_ERROR_DEVICE_REMOVED | DXGI_ERROR_DEVICE_RESET | DXGI_ERROR_DEVICE_HUNG))
 }
