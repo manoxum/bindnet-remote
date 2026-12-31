@@ -14,11 +14,13 @@
     box-shadow: 0 10px 28px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .05);
     transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .22s; opacity: .92; }
   #bar:hover, #bar:focus-within { transform: translate(-50%, 0); opacity: 1; }
-  button { font: inherit; font-weight: 500; font-size: 13px; letter-spacing: .1px; color: #c7c9ce; background: none; border: 0;
-    border-radius: 10px; padding: 7px 12px; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
+  button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 500; font-size: 13px; letter-spacing: .1px;
+    color: #c7c9ce; background: none; border: 0; border-radius: 10px; padding: 7px 12px; cursor: pointer; white-space: nowrap;
+    transform: scale(1); transition: background .15s, color .15s, box-shadow .15s, transform .15s cubic-bezier(.2, .8, .2, 1); }
+  button svg { width: 15px; height: 15px; fill: currentColor; flex: none; }
   button:hover { background: rgba(255, 255, 255, .08); color: #fff; }
   button:focus-visible { background: rgba(255, 255, 255, .08); color: #fff; outline: 1px solid rgba(255, 255, 255, .35); outline-offset: -1px; }
-  button[aria-pressed=true] { background: linear-gradient(180deg, #3b6cf0, #2f5bd8); color: #fff;
+  button[aria-pressed=true] { background: linear-gradient(180deg, #3b6cf0, #2f5bd8); color: #fff; transform: scale(1.06);
     box-shadow: 0 1px 2px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .18); }
   button:disabled { opacity: .35; cursor: default; }
   #extend { position: relative; margin-left: 6px; }
@@ -28,11 +30,11 @@
 </style>
 <canvas id="screen" tabindex="0" aria-label="Ecrã do outro nó"></canvas>
 <div id="bar">
-  <button id="interact" title="">Interagir</button>
-  <button id="control" aria-pressed="true">Controlar</button>
-  <button id="sound" aria-pressed="false">Som</button>
-  <button id="extend" aria-pressed="false" title="Este ecrã passa a ser um monitor a mais do outro computador">Monitor extra</button>
-  <button id="full">Ecrã inteiro</button>
+  <button id="interact" title=""><svg viewBox="0 0 24 24"><path d="M13 3 4 14h6l-1 7 9-11h-6z"/></svg>Interagir</button>
+  <button id="control" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 1 3 3v6h1a2 2 0 0 1 2 2v6a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3v-6a2 2 0 0 1 2-2h1V5a3 3 0 0 1 3-3z"/></svg>Controlar</button>
+  <button id="sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 5V4L8 9z"/><path d="M16 8a5 5 0 0 1 0 8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Som</button>
+  <button id="extend" aria-pressed="false" title="Este ecrã passa a ser um monitor a mais do outro computador"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="13" height="10" rx="1.5"/><rect x="16" y="9" width="6" height="11" rx="1.5"/></svg>Monitor extra</button>
+  <button id="full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Ecrã inteiro</button>
 </div>
 <div id="note" role="status">A ligar…</div>
 <script>
@@ -131,16 +133,19 @@ function hear(frame) {
   source.buffer = buffer; source.connect(audio.context.destination); source.start(playAt);
   playAt += buffer.duration;
 }
-$('sound').onclick = () => {
+function toggleSound() {
   if (audio) { audio.context.close(); audio.decoder.close(); audio = null; } else {
     const sound = new AudioDecoder({ output: hear, error() {} });
     sound.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 2 });
     audio = { context: new AudioContext({ latencyHint: 'interactive' }), decoder: sound };
   }
-  $('sound').setAttribute('aria-pressed', !!audio); ask(); canvas.focus();
-};
+  $('sound').setAttribute('aria-pressed', !!audio);
+}
+$('sound').onclick = () => { toggleSound(); ask(); canvas.focus(); };
 
-socket.onopen = () => { if ('VideoDecoder' in window) { if (mode === 'monitor') $('extend').onclick(); else ask(); send(20); } else note('Este navegador não consegue mostrar o ecrã. Use o Chrome, o Edge ou o Chromium.'); };
+// Som ligado por padrão: alguns motores só criam o AudioContext depois de um gesto da pessoa
+// (aqui, abrir esta janela já conta); se ficar suspenso, o primeiro toque na barra retoma-o.
+socket.onopen = () => { if ('VideoDecoder' in window) { toggleSound(); if (mode === 'monitor') $('extend').onclick(); else ask(); send(20); } else note('Este navegador não consegue mostrar o ecrã. Use o Chrome, o Edge ou o Chromium.'); };
 // O erro que o agente manda antes de fechar fica à vista: é ele que diz porquê.
 let why = '';
 // Sem erro a explicar, a janela sai sozinha: um programa reiniciado abre outra.
