@@ -24,6 +24,7 @@ pub async fn prepare(files: Vec<PathBuf>) -> bool {
     let mut program = Command::new(PYTHON);
     program.args(["-I", "-c", SCRIPT]).stdin(Stdio::null()).stdout(Stdio::piped()).kill_on_drop(true);
     program.env("BINDNET_SOURCE", serde_json::to_string(&files).unwrap_or_default());
+    program.env("BINDNET_SOURCE_OWN", if crate::clipboard::files::store::own(&files) { "1" } else { "0" });
     let Ok(mut child) = program.spawn() else { return false };
     let (Some(pid), Some(said)) = (child.id(), child.stdout.take()) else { return false };
     strip::under_pointer(pid);

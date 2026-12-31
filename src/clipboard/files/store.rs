@@ -20,6 +20,16 @@ pub fn clear(dir: &Path) {
     remove(drops(dir));
 }
 
+/// Nenhum veio de outro computador: são os ficheiros desta pessoa, e um arrasto deles pode mover,
+/// como qualquer arrasto. Só a copiar, largar na própria pasta criava uma cópia.
+pub fn own(files: &[PathBuf]) -> bool {
+    let received = |part: std::path::Component| {
+        let part = part.as_os_str();
+        part == "remote-clipboard" || part == "remote-drops"
+    };
+    !files.iter().any(|file| file.components().any(received))
+}
+
 /// Apaga sem atrasar o fio de quem chama.
 pub fn remove(path: PathBuf) {
     std::thread::spawn(move || std::fs::remove_dir_all(path));
@@ -109,5 +119,13 @@ mod tests {
         prune(&new);
         assert!(dropped.exists() && new.exists() && !old.exists());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_files_that_never_left_here_may_be_moved() {
+        let data = Path::new("/dados");
+        assert!(super::own(&["/home/ana/relatorio.db".into()]));
+        assert!(!super::own(&[super::batch(data, "node", true).unwrap().join("a.db")]));
+        assert!(!super::own(&[super::batch(data, "node", false).unwrap().join("a.db")]));
     }
 }

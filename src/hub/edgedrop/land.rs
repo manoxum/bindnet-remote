@@ -70,6 +70,10 @@ impl Hub {
         }
         self.hide_ghost(true);
         note("referência à vista cá");
+        // Trazido de volta pelo rato daqui: a porta mostra o regresso.
+        if local {
+            dropzone::returning();
+        }
         // De quem é o que vai cair aqui.
         let label = self.peers.get(node).map_or_else(|| label.clone(), |peer| format!("{label} · {}", peer.node.name));
         self.carry.land.ghost = Some(Ghost { node: node.into(), batch, local, since: Instant::now(), window: false });

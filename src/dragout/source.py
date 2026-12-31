@@ -28,7 +28,11 @@ def run(app):
     window.set_default_size(64, 64)
     window.set_child(Gtk.Image.new_from_icon_name('text-x-generic'))
     files = Gdk.FileList.new_from_list([Gio.File.new_for_path(path) for path in json.loads(os.environ['BINDNET_SOURCE'])])
-    source = Gtk.DragSource(actions=Gdk.DragAction.COPY)
+    # Os ficheiros daqui podem ser movidos: na própria pasta não se faz nada, em vez de uma cópia.
+    actions = Gdk.DragAction.COPY
+    if os.environ.get('BINDNET_SOURCE_OWN') == '1':
+        actions |= Gdk.DragAction.MOVE
+    source = Gtk.DragSource(actions=actions)
     source.set_content(Gdk.ContentProvider.new_for_value(files))
     started, said = [False], [False]
 

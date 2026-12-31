@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use tokio::sync::oneshot;
 use windows::Win32::Foundation::HWND as ShellWindow;
-use windows::Win32::System::Ole::{DROPEFFECT_COPY, IDropSource, OleInitialize, OleUninitialize};
+use windows::Win32::System::Ole::{DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_MOVE, IDropSource, OleInitialize, OleUninitialize};
 use windows::Win32::UI::Shell::SHDoDragDrop;
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, DESKTOP_SWITCHDESKTOP, OpenInputDesktop};
@@ -99,12 +99,14 @@ fn run(files: &[PathBuf], aim: Aim) -> Result<(), &'static str> {
             return Err("o botão injetado não chegou à janela do arrasto");
         }
         let mover = carry(window as usize, aim);
-        // SAFETY: janela e objeto vivos até ao fim da chamada; só se permite copiar.
-        let ended = unsafe { SHDoDragDrop(Some(ShellWindow(window)), &data, None::<&IDropSource>, DROPEFFECT_COPY) };
+        // SAFETY: janela e objeto vivos até ao fim da chamada; só se move o que já era daqui.
+        let allowed = allowed(&files);
+        let ended = unsafe { SHDoDragDrop(Some(ShellWindow(window)), &data, None::<&IDropSource>, allowed) };
         let good = mover.join().unwrap_or(false);
         drop(held);
         match ended {
-            Ok(effect) if good && effect == DROPEFFECT_COPY => Ok(()),
+            // Um mover feito pelo próprio Explorador acaba com o efeito 0.
+            Ok(effect) if good && (effect == DROPEFFECT_COPY || allowed != DROPEFFECT_COPY) => Ok(()),
             _ => Err("a aplicação não aceitou os ficheiros, ou o arrasto foi cancelado: ficam nas Transferências"),
         }
     })();
@@ -130,4 +132,9 @@ pub fn deliver(files: Vec<PathBuf>, aim: Aim) -> impl Future<Output = Result<(),
         let _ = done.send(result);
     });
     async move { told.await.unwrap_or(Err("o arrasto acabou sem resposta")) }
+}
+
+/// Os ficheiros desta pessoa podem ser movidos; os recebidos só se copiam.
+pub(super) fn allowed(files: &[std::path::PathBuf]) -> DROPEFFECT {
+    if crate::clipboard::files::store::own(files) { DROPEFFECT_COPY | DROPEFFECT_MOVE } else { DROPEFFECT_COPY }
 }

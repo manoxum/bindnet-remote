@@ -102,8 +102,9 @@ pub fn offer(files: &[PathBuf], at: (i32, i32), ready: tokio::sync::oneshot::Sen
     let ours = super::live::settle(window);
     super::live::publish(window as usize);
     let _ = ready.send(ours);
-    // SAFETY: janela e objeto vivos até ao fim da chamada; só se permite copiar.
-    let run = || unsafe { SHDoDragDrop(Some(ShellWindow(window)), &data, None::<&IDropSource>, DROPEFFECT_COPY) };
+    // SAFETY: janela e objeto vivos até ao fim da chamada; só se move o que já era daqui.
+    let allowed = super::app::allowed(files);
+    let run = || unsafe { SHDoDragDrop(Some(ShellWindow(window)), &data, None::<&IDropSource>, allowed) };
     let ended = (ours && clicked(window)).then(run).ok_or_else(|| buttons::missed(ours, at, pointer::position()));
     // SAFETY: criada acima.
     unsafe { DestroyWindow(window) };
