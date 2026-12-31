@@ -6,7 +6,7 @@ use super::speed::factor;
 use super::{Away, Pilot, cells};
 use crate::hub::Peer;
 use crate::input::Input;
-use crate::input::edge::Visit;
+use crate::input::edge::{RETURN_PUSH, Visit};
 use crate::input::grid::{self, Cell};
 use crate::input::keys;
 use crate::phone::Gain;
@@ -92,7 +92,7 @@ impl Pilot {
         // Num ladrilho largo, cada ecrã ao lado entra na sua parte.
         let at = place.span.enter(cell, door, at);
         peer.drive(ENTER, frames::enter(door, (at * 65535.0) as u16, place.screen));
-        let visit = Visit::enter(door, place.size.0, place.size.1, at, if phone { PHONE_PUSH } else { 0.0 });
+        let visit = Visit::enter(door, place.size.0, place.size.1, at, if phone { PHONE_PUSH } else { RETURN_PUSH });
         self.shoved = None;
         self.away = Some(Away { node: place.node, span: place.span, screen: place.screen, visit, gain: phone.then(Gain::new), from });
     }

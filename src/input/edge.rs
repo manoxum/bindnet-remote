@@ -55,6 +55,10 @@ impl Area {
     }
 }
 
+/// Num computador também se empurra um pouco: sem folga, um tremor da mão à entrada fazia o rato
+/// ir e voltar várias vezes por segundo.
+pub const RETURN_PUSH: f64 = 24.0;
+
 /// O cursor dentro do outro nó, seguido deste lado.
 #[derive(Debug)]
 pub struct Visit {
@@ -113,6 +117,15 @@ mod tests {
         visit.step(0.0, 60.0);
         visit.step(0.0, -5.0);
         assert_eq!(visit.step(0.0, 60.0), None);
+    }
+
+    #[test]
+    fn a_shaky_hand_at_the_door_does_not_bounce_back() {
+        let mut visit = Visit::enter(Side::Left, 1920.0, 1080.0, 0.5, RETURN_PUSH);
+        for dx in [-6.0, 4.0, -9.0, 3.0, -12.0, 1.0] {
+            assert_eq!(visit.step(dx, 0.0), None, "{dx}");
+        }
+        assert_eq!(visit.step(-40.0, 0.0).map(|out| out.0), Some(Side::Left));
     }
 
     #[test]
