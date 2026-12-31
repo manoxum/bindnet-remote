@@ -108,3 +108,28 @@ async fn the_window_brought_by_the_other_mouse_can_go_and_come_again() {
     assert_eq!(PUT.get(), WINDOW, "largada em `b`, fica onde foi largada");
     assert!(!look(&a, |hub| hub.peers[ID].frameless).await);
 }
+
+#[tokio::test]
+async fn brought_taken_back_and_shoved_again_the_window_comes_again() {
+    TAKES.set(true);
+    let (a, b) = entered().await;
+    a.input(Input::Button(272, true));
+    a.input(Input::Motion(-5000.0, 0.0));
+    settle().await;
+    window(&b, Moved::Started { injected: true });
+    window(&b, Moved::Pushed { window: WINDOW, side: Side::Left, injected: true });
+    settle().await;
+    a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+    settle().await;
+    // Em `b` não há botão no sistema: só o caminho do rato diz que empurrou a borda.
+    for round in 0..2 {
+        a.input(Input::Motion(600.0, 0.0));
+        a.input(Input::Motion(-5000.0, 0.0));
+        settle().await;
+        let ghosts = GHOSTS.with_borrow(|all| all.iter().map(|ghost| ghost.1).collect::<Vec<_>>());
+        assert_eq!(ghosts.len(), 3 + 2 * round, "{ghosts:?}");
+        assert_eq!(ghosts.last(), Some(&true), "o esqueleto volta a casa com o rato");
+        a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+        settle().await;
+    }
+}

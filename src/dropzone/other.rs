@@ -18,12 +18,16 @@ thread_local! {
     /// Atravessa por referência; as referências mostradas, os largares forçados e a pasta.
     pub static TAKES: std::cell::Cell<bool> = Default::default();
     pub static GHOSTS: std::cell::RefCell<Vec<(String, bool)>> = Default::default();
-    pub static LANDS: std::cell::RefCell<Option<tokio::sync::oneshot::Sender<Option<Spot>>>> = Default::default();
+    /// Uma referência por computador: nos ensaios todos correm na mesma thread, cada um na sua tarefa.
+    pub static LANDS: std::cell::RefCell<Vec<Land>> = Default::default();
     pub static SPOT: std::cell::RefCell<Spot> = Default::default();
     pub static PREVIEWS: std::cell::Cell<u32> = Default::default();
     /// As bordas por onde se perguntou pelo botão.
     pub static ASKED: std::cell::RefCell<Vec<Side>> = Default::default();
 }
+
+#[cfg(test)]
+type Land = (Option<tokio::task::Id>, tokio::sync::oneshot::Sender<Option<Spot>>);
 
 pub fn can_take() -> bool {
     #[cfg(test)]
@@ -38,7 +42,11 @@ pub fn ghost(label: String, local: bool, _size: Option<(u16, u16)>) -> impl Futu
     #[cfg(test)]
     {
         GHOSTS.with_borrow_mut(|all| all.push((label, local)));
-        LANDS.set(Some(done));
+        let me = tokio::task::try_id();
+        LANDS.with_borrow_mut(|all| {
+            all.retain(|(id, _)| *id != me);
+            all.push((me, done));
+        });
     }
     #[cfg(not(test))]
     {
@@ -54,8 +62,16 @@ pub fn preview(_picture: crate::preview::Preview) {
 
 pub fn land() {
     #[cfg(test)]
-    if let Some(done) = LANDS.take() {
-        let _ = done.send(Some(SPOT.with_borrow(Clone::clone)));
+    {
+        // A do próprio computador; chamado pelo ensaio, que não é nenhum, a mais recente.
+        let me = tokio::task::try_id();
+        let done = LANDS.with_borrow_mut(|all| {
+            let at = all.iter().rposition(|(id, _)| me.is_none() || *id == me)?;
+            Some(all.remove(at).1)
+        });
+        if let Some(done) = done {
+            let _ = done.send(Some(SPOT.with_borrow(Clone::clone)));
+        }
     }
 }
 
@@ -71,7 +87,10 @@ pub fn returning() {}
 
 pub fn unghost() {
     #[cfg(test)]
-    LANDS.take();
+    {
+        let me = tokio::task::try_id();
+        LANDS.with_borrow_mut(|all| all.retain(|(id, _)| *id != me));
+    }
 }
 
 pub fn aim(_sides: impl IntoIterator<Item = Side>) {}

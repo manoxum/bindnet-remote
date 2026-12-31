@@ -104,6 +104,13 @@ async fn a_window_forgotten_in_the_background_takes_no_captures() {
     focus(&a, CLIPBOARD_REQUEST);
     COPIED_IMAGE.set(png(1024, 768));
     copied(&a);
+    // O relógio parado avança mais depressa do que o disco do outro lado: espera-se pela imagem.
+    for _ in 0..3000 {
+        if PASTED_IMAGES.with_borrow(|all| !all.is_empty()) {
+            break;
+        }
+        sleep(Duration::from_millis(20)).await;
+    }
     assert_eq!(pasted().await, 1);
     tokio::time::sleep(Duration::from_secs(120)).await;
     COPIED_IMAGE.set(png(1366, 768));

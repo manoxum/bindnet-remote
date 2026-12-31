@@ -13,7 +13,7 @@ use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
 use windows::core::{Ref, implement};
 use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowTextW;
 
-use super::screen::{from_edge, paths};
+use super::screen::{entered, from_edge, paths};
 use super::{Given, Zone, past};
 use crate::wire::frames::Side;
 
@@ -112,7 +112,7 @@ impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, data: Ref<'_, IDataObject>, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: Effect) -> windows::core::Result<()> {
         self.state.borrow_mut().entered = true;
         self.state.borrow_mut().paths = data.as_ref().map(paths).unwrap_or_default();
-        crate::appwindow::log::note_as("borda", &format!("o arrasto entrou na faixa, com {} ficheiros no disco", self.state.borrow().paths.len()));
+        entered(self.state.borrow().paths.len());
         if self.accepts && self.state.borrow().paths.is_empty() {
             // O sistema mostra o sinal de proibido: a faixa diz porquê.
             // SAFETY: a janela é deste fio e o texto acaba em zero.

@@ -12,11 +12,11 @@ use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_LBUTTONUP,
-    WM_RBUTTONUP, WindowFromPoint,
+    GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_LBUTTONUP, WM_RBUTTONUP,
 };
 
 use super::Zone;
+use crate::appwindow::windows::buttons;
 use crate::wire::frames::Side;
 
 /// Quando fechou a última faixa em que nada entrou.
@@ -96,7 +96,7 @@ pub fn report(entered: bool, cancelled: bool, released: bool, away: bool) {
         _ if away => "o ponteiro saiu da faixa e o arrasto não se deu por cancelado",
         _ => "o Escape não cancelou o arrasto",
     };
-    crate::appwindow::log::note_as("atravessar ficheiros", why);
+    crate::appwindow::log::note_as("atravessar ficheiros", &format!("{why}; {}", buttons::state()));
 }
 
 /// A faixa que cobre a borda ficou sem arrasto nenhum lá dentro: fecha-se, e diz-se porquê.
@@ -107,9 +107,10 @@ pub fn empty_strip(strip: HWND, zone: &Zone, entered: bool, ticks: &mut u32) -> 
         super::inject::nudge(zone.side);
     }
     let empty = crate::input::edge::door::abandoned(zone.take, entered, *ticks);
-    if *ticks == 1 || empty {
-        under(strip);
+    if *ticks == 1 {
+        buttons::strip_opened(strip);
     }
+    (*ticks == 1 || empty).then(under);
     if empty {
         crate::appwindow::log::note_as("borda", "faixa fechada sem arrasto lá dentro (botão dado como premido?): o rato volta a passar");
     }
@@ -117,18 +118,17 @@ pub fn empty_strip(strip: HWND, zone: &Zone, entered: bool, ticks: &mut u32) -> 
 }
 
 /// Para se provar porque o arrasto não entrou: o que estava debaixo do ponteiro e quem está acima.
-fn under(strip: HWND) {
+fn under() {
     let mut at = POINT { x: 0, y: 0 };
-    let mut class = [0u16; 64];
-    // SAFETY: perguntas, com os textos do tamanho dito.
-    let (ours, length) = unsafe {
-        GetCursorPos(&mut at);
-        let window = WindowFromPoint(at);
-        (window == strip, GetClassNameW(window, class.as_mut_ptr(), class.len() as i32).max(0) as usize)
-    };
-    let class = if ours { "a própria faixa".into() } else { String::from_utf16_lossy(&class[..length]) };
-    let level = crate::input::elevation();
-    crate::appwindow::log::note_as("borda", &format!("debaixo do ponteiro: {class}; {level}"));
+    // SAFETY: `at` é nosso.
+    unsafe { GetCursorPos(&mut at) };
+    let (found, level, rat) = (buttons::describe((at.x, at.y)), crate::input::elevation(), buttons::state());
+    crate::appwindow::log::note_as("borda", &format!("debaixo do ponteiro: {found}; {level}; {rat}"));
+}
+
+/// Um arrasto chegou à faixa.
+pub fn entered(files: usize) {
+    crate::appwindow::log::note_as("borda", &format!("o arrasto entrou na faixa, com {files} ficheiros no disco; {}", buttons::state()));
 }
 
 /// Os ficheiros que o arrasto traz.

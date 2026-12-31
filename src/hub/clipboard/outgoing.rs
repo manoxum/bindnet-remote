@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -34,7 +34,7 @@ fn warns(warned: &AtomicBool, problem: &str) -> bool {
 /// Lê o tamanho e a data do que se copiou, longe do fio do rato e do teclado.
 pub fn look(events: &UnboundedSender<Event>, node: &str, paths: Vec<PathBuf>) {
     if paths.len() > MAX_ENTRIES {
-        return;
+        return eprintln!("a área de transferência de ficheiros não seguiu: mais de {MAX_ENTRIES} coisas copiadas");
     }
     let (events, node) = (events.clone(), node.to_string());
     tokio::task::spawn_blocking(move || {
@@ -130,7 +130,7 @@ async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>, (dropped, carry
     sender.send_part(&mut Cursor::new(list), Clip { batch, entry: 0, dropped, carried, image: false }, size).await?;
     for (at, (entry, source)) in found.entries.iter().zip(&found.sources).enumerate() {
         if entry.size > 0 {
-            let mut file = scan::open(source, entry.size).await?;
+            let mut file = scan::open(source, entry.size).await.with_context(|| format!("não se leu o ficheiro {} da lista", at + 1))?;
             sender.send_part(&mut file, Clip { batch, entry: at as u32 + 1, dropped, carried, image: false }, entry.size).await?;
         }
     }

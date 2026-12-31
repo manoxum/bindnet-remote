@@ -23,7 +23,12 @@ pub fn still_over() -> bool {
     let (x, y) = pointer::position();
     // SAFETY: só uma pergunta.
     let under = unsafe { WindowFromPoint(POINT { x, y }) } as usize;
-    under != 0 && under == WINDOW.load(Ordering::SeqCst)
+    let over = under != 0 && under == WINDOW.load(Ordering::SeqCst);
+    if !over {
+        let found = crate::appwindow::windows::buttons::describe((x, y));
+        crate::appwindow::log::note_as("atravessar ficheiros", &format!("no ponto do clique está {found}, não a janela própria"));
+    }
+    over
 }
 
 /// O botão principal, em código evdev: com os botões trocados é o direito do aparelho.

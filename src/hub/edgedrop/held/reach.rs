@@ -64,7 +64,7 @@ impl Reach {
 impl Hub {
     /// Cada gesto de quem controla este computador; num movimento é só uma soma.
     pub(in crate::hub) fn reach_follows(&mut self, node: &str, kind: u8, data: &[u8]) {
-        if !cfg!(target_os = "linux") || !matches!(kind, ENTER | MOTION) {
+        if !matches!(kind, ENTER | MOTION) {
             return;
         }
         if kind == ENTER {
@@ -79,8 +79,19 @@ impl Hub {
         let holding = self.peers.get(node).is_some_and(|peer| peer.node.drives_me() && peer.held.contains(&[keys::LEFT_BUTTON, keys::LEFT_BUTTON + 1]));
         if reach.motion(f64::from(dx), f64::from(dy), holding) {
             let side = reach.door;
+            // O esqueleto parado aqui não tem botão nenhum no sistema para perguntar: o centro é que
+            // sabe que o rato dele o leva premido. No Windows é o único aviso da borda para isto.
+            if self.window_goes_back(node) {
+                return;
+            }
+            // O resto, fora do GNOME, avisa-o o próprio sistema.
+            if !cfg!(target_os = "linux") {
+                return;
+            }
             #[cfg(target_os = "linux")]
-            if crate::appwindow::doors::file_drag() && !reach.in_door() {
+            if crate::appwindow::doors::file_drag()
+                && let Some((_, reach)) = self.carry.reach.as_mut().filter(|(_, reach)| !reach.in_door())
+            {
                 reach.asked = None;
                 return;
             }

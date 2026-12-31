@@ -60,6 +60,11 @@ impl Hub {
         true
     }
 
+    /// O rato de `node` empurrou a borda com o esqueleto que trouxe para aqui: volta com ele.
+    pub(in crate::hub::edgedrop) fn window_goes_back(&mut self, node: &str) -> bool {
+        self.carry.offer.as_ref().is_some_and(|offer| offer.node == node) && self.crossed_again()
+    }
+
     /// Em casa não se segue nada pelos gestos captados, salvo o rato ir parar a outro lado.
     pub(super) fn follows_from_home(&mut self, gesture: Gesture) -> bool {
         let target = self.pilot.target();

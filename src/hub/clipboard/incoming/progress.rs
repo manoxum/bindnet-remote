@@ -5,10 +5,17 @@ use crate::clipboard::files::{manifest, room, store};
 impl Inbound {
     /// Chegou a lista inteira.
     pub(super) fn listed(&self, id: u32, data: &[u8]) -> std::io::Result<()> {
-        let entries = manifest::read(data, cfg!(windows)).map_err(std::io::Error::other)?;
+        let refused = |why: &'static str| {
+            eprintln!("ficheiros recebidos recusados: {why}");
+            std::io::Error::other(why)
+        };
+        let entries = manifest::read(data, cfg!(windows)).map_err(refused)?;
         let (total, dir) = (room::total(&entries), self.dir.lock().unwrap().clone());
-        if total > room::limit(&self.links) || !room::fits(&dir, total) {
-            return Err(std::io::Error::other("os ficheiros não cabem"));
+        if total > room::limit(&self.links) {
+            return Err(refused("passam do limite para o canal que há agora"));
+        }
+        if !room::fits(&dir, total) {
+            return Err(refused("não há espaço no disco"));
         }
         let mut inner = self.inner.lock().unwrap();
         let batch = inner.slot(id).and_then(Option::as_mut).ok_or_else(|| std::io::Error::other(REFUSED))?;

@@ -14,6 +14,8 @@ pub struct Scan {
     pub entries: Vec<Entry>,
     pub sources: Vec<PathBuf>,
     seen: usize,
+    /// O que ficou de fora: ligações, especiais, sem se poder ler, nomes que não são texto.
+    skipped: usize,
 }
 
 /// Lê o disco: corre fora do fio do controle.
@@ -21,6 +23,12 @@ pub fn scan(roots: &[PathBuf]) -> Result<Scan, &'static str> {
     let mut found = Scan::default();
     for root in roots {
         found.add(root, "", 1)?;
+    }
+    if found.skipped > 0 {
+        eprintln!("ficheiros a enviar: {} ficaram de fora (ligação, ficheiro especial, sem permissão ou nome que não é texto)", found.skipped);
+    }
+    if found.entries.is_empty() {
+        return Err("não há nada que se possa enviar (ligação simbólica, ficheiro especial, sem permissão ou nome que não é texto)");
     }
     check(&found.entries, false)?;
     Ok(found)
@@ -33,8 +41,12 @@ impl Scan {
             return Err(TOO_MANY);
         }
         // Um nome que não é texto não se consegue dizer ao outro lado.
-        let (Some(name), Ok(data)) = (source.file_name().and_then(|name| name.to_str()), source.symlink_metadata()) else { return Ok(()) };
+        let (Some(name), Ok(data)) = (source.file_name().and_then(|name| name.to_str()), source.symlink_metadata()) else {
+            self.skipped += 1;
+            return Ok(());
+        };
         if !plain(&data) {
+            self.skipped += 1;
             return Ok(());
         }
         if self.entries.len() >= MAX_ENTRIES {
@@ -70,7 +82,7 @@ pub async fn open(path: &Path, size: u64) -> std::io::Result<tokio::fs::File> {
     let file = options.open(path).await?;
     let data = file.metadata().await?;
     if !data.is_file() || data.len() != size {
-        return Err(std::io::Error::other("o ficheiro mudou"));
+        return Err(std::io::Error::other("o ficheiro mudou de tamanho depois de listado (outro programa está a escrever nele)"));
     }
     Ok(file)
 }
@@ -93,6 +105,20 @@ mod tests {
         assert!(open(&dir.join("p/a"), 3).await.is_ok());
         assert!(open(&dir.join("p/a"), 2).await.is_err());
         assert!(open(&dir.join("p/fora"), 3).await.is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_file_open_elsewhere_goes_but_not_one_that_grew() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("bindnet-scan-aberto-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("base.db"), [0, 1, 2]).unwrap();
+        let mut writer = std::fs::OpenOptions::new().append(true).open(dir.join("base.db")).unwrap();
+        let found = scan(&[dir.join("base.db")]).unwrap();
+        assert!(open(&found.sources[0], 3).await.is_ok(), "aberto por outro programa, sem mudar");
+        writer.write_all(&[3]).unwrap();
+        assert!(open(&found.sources[0], 3).await.unwrap_err().to_string().contains("mudou de tamanho"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

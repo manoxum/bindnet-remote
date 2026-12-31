@@ -86,7 +86,10 @@ impl Core {
             *now = None;
             match (self.open)(&notice) {
                 Ok(target) => *now = Some((notice.id, Incoming { target: Some(target), size: notice.size, received: HashSet::new(), total: 0 })),
-                Err(problem) => return self.tell(ANSWER, notice.id, &problem),
+                Err(problem) => {
+                    eprintln!("um envio recebido foi recusado: {problem}");
+                    return self.tell(ANSWER, notice.id, &problem);
+                }
             }
         }
         self.tell(ANSWER, notice.id, "");

@@ -35,8 +35,14 @@ impl Hub {
             return;
         }
         // Só se carrega com o cursor ainda por cima da nossa janela: noutra era um clique a sério.
-        if !ready || !self.may_carry(node) || !dragout::still_over() {
-            eprintln!("atravessar o arrasto: não foi possível começá-lo aqui; nada foi largado");
+        let why = match () {
+            _ if !ready => Some("a origem não ficou pronta debaixo do ponteiro"),
+            _ if !self.may_carry(node) => Some("o acordo, a permissão ou quem controla já não o deixam"),
+            _ if !dragout::still_over() => Some("o ponteiro já não está sobre a janela própria"),
+            _ => None,
+        };
+        if let Some(why) = why {
+            note(&format!("o arrasto não se começou aqui, nada foi largado: {why}"));
             return self.cancel_any_landing();
         }
         let button = dragout::primary();

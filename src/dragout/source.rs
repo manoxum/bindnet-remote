@@ -16,6 +16,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
 use super::pointer::{self, Held};
+use crate::appwindow::windows::buttons;
 
 const NOTIFY: u32 = 0x100;
 const STEPS: i32 = 30;
@@ -104,10 +105,10 @@ pub fn offer(files: &[PathBuf], at: (i32, i32), ready: tokio::sync::oneshot::Sen
     let _ = ready.send(ours);
     // SAFETY: janela e objeto vivos até ao fim da chamada; só se permite copiar.
     let run = || unsafe { SHDoDragDrop(Some(ShellWindow(window)), &data, None::<&IDropSource>, DROPEFFECT_COPY) };
-    let ended = (ours && clicked(window)).then(run).ok_or("o clique injetado não chegou à janela própria".to_string());
+    let ended = (ours && clicked(window)).then(run).ok_or_else(|| buttons::missed(ours, at, pointer::position()));
     // SAFETY: criada acima.
     unsafe { DestroyWindow(window) };
-    ended?.map(|_| ()).map_err(|problem| problem.to_string())
+    ended?.map(drop).map_err(|problem| problem.to_string())
 }
 
 pub(super) fn own_window(at: (i32, i32)) -> Result<HWND, String> {

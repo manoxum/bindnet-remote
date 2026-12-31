@@ -13,11 +13,20 @@ impl Hub {
     /// Do lado que controla: o rato voltou ao nó de onde a referência veio. `false`: não se retoma.
     pub(in crate::hub::edgedrop) fn resume_there(&mut self) -> bool {
         let target = self.pilot.target();
-        let Some(ghost) = self.carry.land.ghost.as_ref().filter(|ghost| target.as_ref() == Some(&ghost.node)) else { return false };
+        let Some(ghost) = self.carry.land.ghost.as_ref() else { return false };
+        if target.as_ref() != Some(&ghost.node) {
+            note("retoma recusada: o rato foi para outro computador");
+            return false;
+        }
         let (node, batch, window) = (ghost.node.clone(), ghost.batch, ghost.window);
         let can = |greeting: &crate::wire::messages::Greeting| if window { greeting.can.window_resumes } else { greeting.can.drag_resumes };
         let able = self.peers.get(&node).is_some_and(|peer| peer.greeting.as_ref().is_some_and(can));
         if !able {
+            note(if window {
+                "retoma recusada: o outro nó não sabe retomar janelas (versão)"
+            } else {
+                "retoma recusada: o outro nó não sabe retomar arrastos (versão)"
+            });
             return false;
         }
         self.hide_ghost(false);
@@ -31,6 +40,16 @@ impl Hub {
 
     /// Do lado controlado: o lote é um que daqui se ofereceu a quem agora volta com ele.
     pub(in crate::hub::edgedrop) fn resume_here(&mut self, node: &str, batch: u32) -> bool {
+        let why = match self.carry.offer.as_ref() {
+            None => Some("retoma recusada: já não há oferta (expirou, largou-se ou desistiu-se)"),
+            Some(offer) if offer.node != node || offer.batch != batch => Some("retoma recusada: o pedido é de outra travessia"),
+            Some(offer) if !offer.shown || offer.carried => Some("retoma recusada: o que há aqui não é um arrasto daqui à vista lá"),
+            Some(_) => None,
+        };
+        if let Some(why) = why {
+            note(why);
+            return false;
+        }
         let mine = |offer: &mut super::Offer| offer.node == node && offer.batch == batch && offer.shown && !offer.carried;
         if self.carry.offer.as_mut().is_some_and(|offer| mine(offer) && matches!(offer.load, Load::Window(..))) {
             // A janela não recomeça um arrasto do sistema: o esqueleto segue o ponteiro dele aqui.
