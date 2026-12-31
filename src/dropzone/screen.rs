@@ -106,7 +106,7 @@ pub fn empty_strip(strip: HWND, zone: &Zone, entered: bool, ticks: &mut u32) -> 
     if zone.take && !entered && (*ticks).is_multiple_of(5) {
         super::inject::nudge(zone.side);
     }
-    let empty = crate::input::edge::door::abandoned(zone.take, entered, *ticks, crate::appwindow::windows::portal::files());
+    let empty = crate::input::edge::door::abandoned(zone.take, entered, *ticks);
     if *ticks == 1 {
         buttons::strip_opened(strip);
     }
@@ -128,7 +128,7 @@ fn under() {
 
 /// Um arrasto chegou à faixa.
 pub fn entered(files: usize) {
-    crate::appwindow::log::note_as("borda", &format!("o arrasto entrou na faixa, com {files} ficheiros no disco; {}", buttons::state()));
+    crate::appwindow::log::note_as("borda", &format!("o arrasto entrou no destino, com {files} ficheiros no disco; {}", buttons::state()));
 }
 
 /// Os ficheiros que o arrasto traz.

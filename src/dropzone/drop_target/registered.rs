@@ -24,12 +24,22 @@ impl Registered {
         let mut state = self.state.borrow_mut();
         (state.left && !state.paths.is_empty()).then(|| std::mem::take(&mut state.paths))
     }
-    /// O arrasto chegou ao extremo na faixa da porta: daqui em diante só se apanha.
+    /// O arrasto chegou ao extremo na zona da porta: daqui em diante só se apanha.
     pub fn begin_take(&self) {
         self.state.borrow_mut().take = true;
     }
     pub fn entered(&self) -> bool {
         self.state.borrow().entered
+    }
+    /// `(dentro, com ficheiros, saiu)`.
+    pub fn seen(&self) -> (bool, bool, bool) {
+        let state = self.state.borrow();
+        (state.over, !state.paths.is_empty(), state.left)
+    }
+    /// O centro respondeu; apanhar só começa com `begin_take`.
+    pub fn allow(&self, accepts: bool, carries: bool) {
+        let mut state = self.state.borrow_mut();
+        (state.accepts, state.carries) = (accepts, carries);
     }
 }
 impl Drop for Registered {

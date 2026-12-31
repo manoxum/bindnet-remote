@@ -3,6 +3,9 @@
 use super::Area;
 use crate::wire::frames::Side;
 
+#[cfg(any(windows, test))]
+pub mod life;
+
 /// Comprimento ao longo da borda; para dentro é metade.
 pub const LONG: f64 = 240.0;
 
@@ -32,13 +35,6 @@ pub fn rect(screen: Area, side: Side) -> [i32; 4] {
     }
 }
 
-/// A caminho da porta: a faixa abre-se antes de o ponteiro lá chegar, para já lá estar.
-#[cfg(any(windows, test))]
-pub fn near(screen: Area, side: Side, x: f64, y: f64) -> bool {
-    let [left, top, right, bottom] = rect(screen, side).map(f64::from);
-    x >= left - LONG && x < right + LONG && y >= top - LONG && y < bottom + LONG
-}
-
 /// No último píxel desse lado: já não é passar perto, é empurrar para o outro computador.
 #[cfg(any(windows, test))]
 pub fn at_edge(screen: Area, side: Side, x: f64, y: f64) -> bool {
@@ -57,22 +53,16 @@ pub fn holds_back(button_down: bool, window: bool, files: bool, inside: bool) ->
     button_down && (window || files) && !inside
 }
 
-/// Uma faixa marcada como aberta só prende a borda enquanto o botão está premido.
-#[cfg(any(windows, test))]
-pub fn strip_holds(shown: u8, bit: u8, button_down: bool) -> Option<bool> {
-    (shown != 0 && button_down).then_some(shown & bit != 0)
-}
-
 /// Passos (50 ms) que uma faixa de apanhar espera que um arrasto entre nela.
 #[cfg(any(windows, test))]
 pub const PATIENCE: u32 = 30;
 
-/// A faixa que cobre a borda está debaixo do ponteiro: um arrasto de verdade entra logo. Sem entrar
-/// nenhum, o «premido» era falso (rato vazio) ou não são ficheiros, e a faixa não pode prender o rato.
+/// A faixa aberta por empurrão está debaixo do ponteiro: um arrasto de verdade entra logo. Sem
+/// entrar nenhum, o «premido» era falso (rato vazio) ou não são ficheiros, e não pode prender o rato.
+/// A zona da porta não tem prazo: vive com o círculo (ver `life`).
 #[cfg(any(windows, test))]
-pub fn abandoned(take: bool, entered: bool, ticks: u32, dragging: bool) -> bool {
-    // Com um arrasto de ficheiros à vista o «premido» é verdadeiro: espera-se bem mais por ele.
-    take && !entered && ticks >= if dragging { PATIENCE * 5 } else { PATIENCE }
+pub fn abandoned(take: bool, entered: bool, ticks: u32) -> bool {
+    take && !entered && ticks >= PATIENCE
 }
 
 /// Uma barreira de borda (x1, y1, x2, y2) encurtada ao vão da porta.
@@ -101,18 +91,14 @@ mod tests {
         assert!(!holds_back(true, true, false, true), "na porta passa");
         assert!(!holds_back(false, true, true, false), "um arrasto cujo fim nunca chegou");
         assert!(!holds_back(true, false, false, false), "o botão premido sem arrasto visto");
-        assert_eq!(strip_holds(2, 2, true), Some(true));
-        assert_eq!(strip_holds(2, 2, false), None, "a faixa que ninguém fechou");
     }
 
     #[test]
     fn a_strip_nobody_dragged_into_lets_the_rat_go() {
-        assert!(!abandoned(true, false, PATIENCE - 1, false), "um arrasto ainda pode estar a chegar");
-        assert!(abandoned(true, false, PATIENCE, false), "rato vazio com um botão dado como premido");
-        assert!(!abandoned(true, true, PATIENCE * 100, false), "com o arrasto lá dentro espera-se por ele");
-        assert!(!abandoned(false, false, PATIENCE * 100, false), "o cartão tem o seu próprio prazo");
-        assert!(!abandoned(true, false, PATIENCE * 2, true), "o arrasto ainda em curso não se larga aos 2 s");
-        assert!(abandoned(true, false, PATIENCE * 5, true), "mas também não prende o rato para sempre");
+        assert!(!abandoned(true, false, PATIENCE - 1), "um arrasto ainda pode estar a chegar");
+        assert!(abandoned(true, false, PATIENCE), "rato vazio com um botão dado como premido");
+        assert!(!abandoned(true, true, PATIENCE * 100), "com o arrasto lá dentro espera-se por ele");
+        assert!(!abandoned(false, false, PATIENCE * 100), "o cartão tem o seu próprio prazo");
     }
 
     #[test]
@@ -123,11 +109,7 @@ mod tests {
             assert!(within(screen, side, left.into(), top.into()) && within(screen, side, f64::from(right - 1), f64::from(bottom - 1)));
             assert!((right - left) * (bottom - top) == 240 * 120, "não tapa o resto do ecrã");
         }
-        // O que se viu no vídeo: a 15 e a 55 píxeis da borda, sem empurrar.
-        for x in [1905.0, 1865.0] {
-            assert!(near(screen, Side::Right, x, 540.0) && !at_edge(screen, Side::Right, x, 540.0));
-        }
-        assert!(at_edge(screen, Side::Right, 1919.0, 540.0) && !near(screen, Side::Right, 900.0, 540.0));
+        assert!(at_edge(screen, Side::Right, 1919.0, 540.0) && !at_edge(screen, Side::Right, 1905.0, 540.0));
     }
 
     #[test]

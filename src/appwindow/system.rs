@@ -36,6 +36,9 @@ pub enum Moved {
     Lost(isize),
     /// O rato empurra uma borda com um botão premido: pode ser um arrasto de ficheiros.
     Held(Side),
+    /// Ficheiros largados no círculo «Enviar para» desse lado.
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    Files { side: Side, paths: Vec<std::path::PathBuf> },
     /// Mudou de tamanho: a imagem tem de recomeçar.
     Resized(isize),
     /// A janela a ser arrastada empurra uma borda por onde pode atravessar como esqueleto.

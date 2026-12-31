@@ -1,8 +1,8 @@
-//! No Windows: o gancho do rato vê o botão premido ao bater na borda, e a faixa é uma janela à
-//! frente de tudo que recebe o arrasto (`IDropTarget`), num fio próprio enquanto existir.
+//! No Windows o destino de um arrasto é sempre uma janela nossa registada como `IDropTarget`. Com o
+//! círculo «Enviar para» à vista é a zona dele (`door`, do fio da porta). A faixa daqui é a do
+//! empurrão sem porta: abre quando o rato empurra uma borda com o botão premido, em fio próprio.
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStrExt;
-use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use tokio::sync::oneshot;
@@ -24,27 +24,27 @@ const AWAY: u32 = 24;
 
 mod door;
 mod held;
-pub use door::hover;
-use held::SHOWN;
+pub use door::Catch;
 pub use held::{aim, ask, can_carry, carrying, dismiss, holds};
 
 pub fn show(zone: Zone) -> impl Future<Output = Given> + Send + 'static {
     let (done, files) = oneshot::channel();
-    std::thread::spawn(move || {
-        let given = run(&zone);
-        SHOWN.store(0, Ordering::Relaxed);
-        let _ = done.send(given);
-    });
+    // Com a zona da porta aberta, a resposta é para ela; senão abre-se a faixa.
+    if let Some(done) = door::hand(&zone, done) {
+        let open = held::Open::new(zone.side);
+        std::thread::spawn(move || {
+            let given = run(&zone);
+            drop(open);
+            let _ = done.send(given);
+        });
+    }
     async move { files.await.unwrap_or(Given::Nothing) }
 }
 
 fn run(zone: &Zone) -> Given {
     let text: Vec<u16> = OsString::from(&zone.text).encode_wide().chain(Some(0)).collect();
     // A apanhar cobre a borda toda, para estar debaixo do ponteiro, e não se vê; senão é um cartão.
-    let door = door::claim(zone.side);
-    let catch = zone.take || door.is_some();
-    let beside = || if zone.take { place(zone.side) } else { super::screen::beside(zone.side) };
-    let area = door.map_or_else(beside, |screen| door::area(screen, zone.side));
+    let area = if zone.take { place(zone.side) } else { super::screen::beside(zone.side) };
     let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
     // SAFETY: a janela é deste fio, que atende as mensagens até a fechar; os textos acabam em zero.
     unsafe {
@@ -55,15 +55,14 @@ fn run(zone: &Zone) -> Given {
         if strip.is_null() {
             return Given::Nothing;
         }
-        let mut shade: u8 = if catch { 1 } else { 60 };
+        let mut shade: u8 = if zone.take { 1 } else { 60 };
         SetLayeredWindowAttributes(strip, 0, shade, LWA_ALPHA);
-        if !catch {
+        if !zone.take {
             card::dress(strip);
         }
         SetTimer(strip, 1, 50, None);
-        let target = drop_target::register(strip, &Zone { take: zone.take && door.is_none(), ..zone.clone() });
-        // Só se mostra já registada: o programa que arrasta guarda o que viu da janela à primeira, e
-        // uma que aparecesse sem destino ficava assim até o ponteiro sair dela e voltar.
+        let target = drop_target::register(strip, zone);
+        // Só se mostra já registada: o programa que arrasta guarda o que viu da janela à primeira.
         ShowWindow(strip, SW_SHOWNOACTIVATE);
         let (mut released, mut away, mut age, mut given, mut cancelled) = (0, 0, 0, Given::Nothing, false);
         let mut message: MSG = std::mem::zeroed();
@@ -72,7 +71,7 @@ fn run(zone: &Zone) -> Given {
                 let mut at = POINT { x: 0, y: 0 };
                 GetCursorPos(&mut at);
                 let inside = at.x >= area.left && at.x < area.right && at.y >= area.top && at.y < area.bottom;
-                if !catch {
+                if !zone.take {
                     // Entra a desvanecer e realça-se com o ponteiro por cima.
                     shade = shade.saturating_add(60);
                     SetLayeredWindowAttributes(strip, 0, shade.min(245), LWA_ALPHA);
@@ -80,17 +79,13 @@ fn run(zone: &Zone) -> Given {
                 }
                 released = if button_down() { 0 } else { released + 1 };
                 away = if inside { 0 } else { away + 1 };
-                if let Some(screen) = door {
-                    door::step(screen, zone.side, &mut age, &mut away);
-                }
-                door::insist(strip, target.as_ref().is_some_and(drop_target::Registered::entered), age);
                 if target.as_ref().is_some_and(|target| empty_strip(strip, zone, target.entered(), &mut age)) || released >= RELEASED || away >= AWAY {
                     break;
                 }
             }
             DispatchMessageW(&message);
             if let Some(target) = target.as_ref().filter(|_| zone.take) {
-                if !cancelled && target.has_paths() && door::takes(door, zone.side, target) {
+                if !cancelled && target.has_paths() {
                     cancelled = true;
                     super::inject::cancel_drag();
                 }
@@ -105,13 +100,11 @@ fn run(zone: &Zone) -> Given {
                 break;
             }
         }
-        if door.is_some() {
-            door::closed(target.as_ref().is_some_and(drop_target::Registered::entered));
-        } else if zone.take && !matches!(given, Given::Caught(_)) {
+        if zone.take && !matches!(given, Given::Caught(_)) {
             report(target.as_ref().is_some_and(drop_target::Registered::entered), cancelled, released >= RELEASED, away >= AWAY);
         }
-        // A da porta só conta como sem arrasto se prendeu o rato no extremo até se perder a paciência.
-        if target.as_ref().is_some_and(|target| !target.entered()) && (door.is_none() || age >= crate::input::edge::door::PATIENCE) {
+        // Com um arrasto de ficheiros à vista há a porta: a faixa vazia não diz nada sobre o rato.
+        if target.as_ref().is_some_and(|target| !target.entered()) && !crate::appwindow::windows::portal::files() {
             given = Given::Unused;
             *unused() = Some(Instant::now());
         }

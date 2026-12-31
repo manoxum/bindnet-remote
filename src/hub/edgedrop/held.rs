@@ -1,5 +1,7 @@
 //! Um botão premido junto à borda: decide se se abre a faixa, ou se se apanha o arrasto para o
 //! outro lado, e regista o que o impede.
+use std::path::PathBuf;
+
 use super::note::note;
 
 pub(super) mod reach;
@@ -9,10 +11,27 @@ use crate::hub::{Event, Hub};
 use crate::wire::frames::Side;
 
 impl Hub {
+    /// Largados no círculo sem o rato ter chegado ao extremo.
+    pub(in crate::hub) fn edge_dropped(&mut self, side: Side, paths: Vec<PathBuf>) {
+        let dragger = Dragger::of(false, &self.hands());
+        let found = self.drop_sides().into_iter().find(|(at, node)| *at == side && dragger.allows(node));
+        let busy = self.pilot.carries_back() || self.carry.out.is_some() || self.carry.offer.is_some();
+        let Some((_, node)) = found.filter(|_| !busy) else {
+            return note("largado na porta, mas esse lado não recebe este arrasto (ou há uma travessia a meio)");
+        };
+        let peer = &self.peers[&node];
+        // Pela borda de entrada só se volta para quem arrasta, ou larga-se em quem já mandava.
+        let beyond = self.pilot.neighbours(&self.peers).iter().any(|(at, id)| *at == side && *id == node);
+        let entry = !beyond && dragger != Dragger::Node(node.clone()) && !matches!(peer.node.mode.as_str(), "send" | "both");
+        let off = peer.greeting.as_ref().and_then(|greeting| greeting.takes_files) == Some(false) || !peer.node.clipboard_files;
+        if entry || off {
+            return note("largado na porta, mas o envio de ficheiros para lá não está permitido");
+        }
+        self.throw_files(&node, paths);
+    }
+
     /// O rato fica cá e a faixa diz para onde vai o que se largar.
     pub(in crate::hub) fn edge_held(&mut self, side: Side) {
-        // Sem abrir faixa tem sempre de se desmarcar (`dismiss`): a camada do Windows julga-a
-        // aberta desde que a pediu, e a porta não voltava a pedir nenhuma.
         // Retomado no nó: o arrasto é lá, aqui não há nada para apanhar.
         if self.pilot.carries_back() {
             return dropzone::dismiss();

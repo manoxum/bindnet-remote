@@ -26,6 +26,11 @@ struct State {
     /// Só se apanha; o arrasto já saiu.
     take: bool,
     left: bool,
+    /// Está dentro da janela agora.
+    over: bool,
+    /// O que o centro deixa: copiar, e levar o arrasto no extremo.
+    accepts: bool,
+    carries: bool,
 }
 
 mod registered;
@@ -35,8 +40,6 @@ type Effect = *mut DROPEFFECT;
 #[implement(IDropTarget)]
 struct Target {
     state: Rc<RefCell<State>>,
-    accepts: bool,
-    carries: bool,
     side: Side,
     window: windows_sys::Win32::Foundation::HWND,
     /// Os lados do retângulo da janela, em píxeis do ecrã.
@@ -47,9 +50,9 @@ pub fn register(window: windows_sys::Win32::Foundation::HWND, zone: &Zone) -> Op
     // SAFETY: `rect` é nosso e a janela existe.
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(window.0, &mut rect) };
     let (state, area): (Rc<RefCell<State>>, _) = (Rc::default(), [rect.left, rect.top, rect.right, rect.bottom]);
-    let (accepts, carries, side) = (zone.accepts, zone.carries, zone.side);
     state.borrow_mut().take = zone.take;
-    let target: IDropTarget = Target { state: state.clone(), accepts, carries, side, window: window.0, area }.into();
+    (state.borrow_mut().accepts, state.borrow_mut().carries) = (zone.accepts, zone.carries);
+    let target: IDropTarget = Target { state: state.clone(), side: zone.side, window: window.0, area }.into();
     // SAFETY: a janela é deste fio; o registo desfaz-se ao largar o valor.
     unsafe {
         OleInitialize(None).ok()?;
@@ -65,7 +68,7 @@ impl Target_Impl {
     fn effect(&self) -> DROPEFFECT {
         // A apanhar também se mostra «copiar»: o proibido por cima da borda parecia uma recusa.
         let state = self.state.borrow();
-        if self.accepts && !state.paths.is_empty() { DROPEFFECT_COPY } else { DROPEFFECT_NONE }
+        if state.accepts && !state.paths.is_empty() { DROPEFFECT_COPY } else { DROPEFFECT_NONE }
     }
 
     /// Responde ao sistema e, no extremo, dá o arrasto como levado.
@@ -75,7 +78,7 @@ impl Target_Impl {
         let mut state = self.state.borrow_mut();
         // Só o botão principal: um arrasto com o direito nunca atravessa.
         let past = past(&mut state.armed, from_edge(self.side, self.area, at)) && keys.0 & MK_LBUTTON.0 != 0;
-        if past && self.carries && !state.paths.is_empty() {
+        if past && state.carries && !state.paths.is_empty() {
             state.given = Some(Given::Carry(std::mem::take(&mut state.paths)));
         }
     }
@@ -86,9 +89,10 @@ impl IDropTarget_Impl for Target_Impl {
         // Saiu e voltou a entrar: a saída anterior já não conta.
         self.state.borrow_mut().left = false;
         self.state.borrow_mut().entered = true;
+        self.state.borrow_mut().over = true;
         self.state.borrow_mut().paths = data.as_ref().map(paths).unwrap_or_default();
         entered(self.state.borrow().paths.len());
-        if self.accepts && self.state.borrow().paths.is_empty() {
+        if self.state.borrow().accepts && self.state.borrow().paths.is_empty() {
             // O sistema mostra o sinal de proibido: a faixa diz porquê.
             // SAFETY: a janela é deste fio e o texto acaba em zero.
             unsafe { SetWindowTextW(self.window, windows_sys::w!("Só se enviam ficheiros e pastas guardados neste computador")) };
@@ -103,6 +107,7 @@ impl IDropTarget_Impl for Target_Impl {
     }
     fn DragLeave(&self) -> windows::core::Result<()> {
         let mut state = self.state.borrow_mut();
+        state.over = false;
         if state.take {
             state.left = true;
         } else {
@@ -119,7 +124,8 @@ impl IDropTarget_Impl for Target_Impl {
         let mut state = self.state.borrow_mut();
         let paths = std::mem::take(&mut state.paths);
         let paths = if state.take { vec![] } else { paths };
-        state.given = (self.accepts && !paths.is_empty()).then_some(Given::Drop(paths));
+        state.over = false;
+        state.given = (state.accepts && !paths.is_empty()).then_some(Given::Drop(paths));
         Ok(())
     }
 }

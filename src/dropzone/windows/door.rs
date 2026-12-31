@@ -1,104 +1,150 @@
-//! A faixa por baixo da porta: enquanto o círculo «Enviar para» está à vista e o arrasto anda perto,
-//! há lá um destino do tamanho dele. Largar em cima envia; só no último píxel é que o arrasto se
-//! apanha para atravessar, e por isso um arrasto local que passe perto não fica preso.
-use std::sync::Mutex;
+//! A zona da porta: nasce com o círculo «Enviar para», registada antes de ele se ver, e morre com
+//! ele. É do fio da porta: o centro só responde quando ela pergunta, e não a fecha.
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, MutexGuard};
 
-use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow};
+use tokio::sync::oneshot;
+use windows_sys::Win32::Foundation::{HWND, POINT};
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+use windows_sys::w;
 
-use super::drop_target;
-use super::held::{CARRYING, SHOWN};
+use super::{CENTRED, NOTIFY, held};
 use crate::appwindow::log::note_as;
 use crate::appwindow::system::Moved;
-use crate::appwindow::windows::buttons;
-use crate::input::edge::{Area, door};
+use crate::appwindow::windows::{buttons, tell};
+use crate::dropzone::{Given, Zone, drop_target};
+use crate::input::edge::{Area, door, door::life};
 use crate::wire::frames::Side;
 
-/// O lado cuja faixa se pediu pela porta (um bit), e o ecrã onde ela está.
-static ASKED: AtomicU8 = AtomicU8::new(0);
-static SCREEN: Mutex<(Option<Area>, Option<Instant>)> = Mutex::new((None, None));
-/// O centro pode recusar a faixa: não se volta a pedir a cada passo da porta.
-const AGAIN: Duration = Duration::from_millis(500);
+type Answer = Option<(Zone, oneshot::Sender<Given>)>;
+/// Os lados com zona, e a resposta do centro à espera de que o fio da porta a leia.
+static OPEN: AtomicU8 = AtomicU8::new(0);
+static MAIL: Mutex<Answer> = Mutex::new(None);
 
-fn cursor() -> (f64, f64) {
-    let mut at = POINT { x: 0, y: 0 };
-    // SAFETY: `at` é nosso.
-    unsafe { GetCursorPos(&mut at) };
-    (at.x.into(), at.y.into())
+fn mail() -> MutexGuard<'static, Answer> {
+    MAIL.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Chamado pela porta a cada passo com um arrasto de ficheiros; sem faixa aberta, pede-a.
-pub fn hover(side: Side, screen: Area, entering: bool) {
-    let (x, y) = cursor();
-    if entering {
-        note_as("borda", &format!("ponteiro na porta {side:?}; por baixo está {}", buttons::describe((x as i32, y as i32))));
+pub fn is_open(side: Side) -> bool {
+    OPEN.load(Ordering::Relaxed) & (1 << side as u8) != 0
+}
+
+/// Entrega a resposta à zona desse lado; sem zona, devolve o canal.
+pub fn hand(zone: &Zone, done: oneshot::Sender<Given>) -> Option<oneshot::Sender<Given>> {
+    let mut mail = mail();
+    if !is_open(zone.side) {
+        return Some(done);
     }
-    if CARRYING.load(Ordering::Relaxed) || SHOWN.load(Ordering::Relaxed) != 0 || !door::near(screen, side, x, y) {
-        return;
+    *mail = Some((zone.clone(), done));
+    None
+}
+
+pub struct Catch {
+    window: HWND,
+    target: Option<drop_target::Registered>, // `None` só depois de destruída
+    side: Side,
+    screen: Area,
+    life: life::Life,
+    take: Option<bool>,
+    reply: Option<oneshot::Sender<Given>>,
+}
+
+impl Catch {
+    /// No fio da porta, que atende as mensagens dela.
+    pub fn open(side: Side, screen: Area) -> Option<Catch> {
+        let [left, top, right, bottom] = door::rect(screen, side);
+        let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
+        let (none, menu) = (std::ptr::null_mut(), std::ptr::null_mut());
+        // SAFETY: a janela é deste fio, que fica com ela até a destruir; os textos acabam em zero.
+        let (window, target) = unsafe {
+            let flags = WS_POPUP | CENTRED | NOTIFY;
+            let window = CreateWindowExW(style, w!("STATIC"), w!(""), flags, left, top, right - left, bottom - top, none, menu, none, std::ptr::null());
+            if window.is_null() {
+                return None;
+            }
+            SetLayeredWindowAttributes(window, 0, 1, LWA_ALPHA);
+            let zone = Zone { side, text: String::new(), accepts: true, carries: false, take: false };
+            let Some(target) = drop_target::register(window, &zone) else {
+                note_as("borda", "zona de largar não registada como destino");
+                DestroyWindow(window);
+                return None;
+            };
+            ShowWindow(window, SW_SHOWNOACTIVATE);
+            (window, target)
+        };
+        buttons::strip_opened(window);
+        OPEN.fetch_or(1 << side as u8, Ordering::Relaxed);
+        note_as("borda", &format!("zona de largar criada na borda {side:?}; {}", buttons::state()));
+        Some(Catch { window, target: Some(target), side, screen, life: life::Life::default(), take: None, reply: None })
     }
-    let mut last = SCREEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if last.1.is_some_and(|at| at.elapsed() < AGAIN) {
-        return;
+
+    /// Um passo do relógio; `false`: pode ir, com o círculo.
+    pub fn step(&mut self, wanted: bool) -> bool {
+        self.answered();
+        let Some(target) = self.target.as_ref() else { return wanted };
+        let (over, files, left) = target.seen();
+        let mut at = POINT { x: 0, y: 0 };
+        // SAFETY: `at` é nosso.
+        unsafe { GetCursorPos(&mut at) };
+        let at_edge = door::at_edge(self.screen, self.side, at.x.into(), at.y.into());
+        let seen = life::Seen { over, files, left, at_edge, carrying: held::is_carrying(), answer: self.take };
+        match self.life.step(seen) {
+            life::Act::Nothing => (),
+            life::Act::Ask => tell(Moved::Held(self.side)),
+            life::Act::Cancel => {
+                target.begin_take();
+                crate::dropzone::cancel_drag();
+            }
+            life::Act::Caught => {
+                if let Some(paths) = target.gone() {
+                    note_as("borda", &format!("arrasto apanhado na zona: {} ficheiros", paths.len()));
+                    self.give(Given::Caught(paths));
+                }
+            }
+        }
+        self.dropped();
+        self.life.stays(wanted)
     }
-    *last = (Some(screen), Some(Instant::now()));
-    ASKED.store(1 << side as u8, Ordering::Relaxed);
-    SHOWN.store(1 << side as u8, Ordering::Relaxed);
-    note_as("borda", &format!("porta à vista na borda {side:?} sem faixa por baixo: pede-se; {}", buttons::state()));
-    crate::appwindow::windows::tell(Moved::Held(side));
-}
 
-/// Uma faixa aberta por empurrão não é a da porta.
-pub fn forget() {
-    ASKED.store(0, Ordering::Relaxed);
-}
-
-/// O ecrã, se a faixa que vai abrir é a da porta.
-pub fn claim(side: Side) -> Option<Area> {
-    (ASKED.swap(0, Ordering::Relaxed) == 1 << side as u8).then(|| SCREEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).0).flatten()
-}
-
-pub fn area(screen: Area, side: Side) -> RECT {
-    let [left, top, right, bottom] = door::rect(screen, side);
-    RECT { left, top, right, bottom }
-}
-
-/// Um passo do relógio: longe da porta conta para fechar; e a paciência de uma faixa sem arrasto
-/// só corre com o ponteiro no extremo, que é quando ela prende o rato.
-pub fn step(screen: Area, side: Side, age: &mut u32, away: &mut u32) {
-    let (x, y) = cursor();
-    *away = if door::near(screen, side, x, y) { 0 } else { *away + 1 };
-    if !door::at_edge(screen, side, x, y) {
-        *age = (*age).min(1);
+    fn answered(&mut self) {
+        let mut mail = mail();
+        if mail.as_ref().is_none_or(|(zone, _)| zone.side != self.side) {
+            return;
+        }
+        let Some((zone, reply)) = mail.take() else { return };
+        self.target.iter().for_each(|target| target.allow(zone.accepts, zone.carries));
+        (self.take, self.reply) = (Some(zone.take), Some(reply));
     }
-}
 
-/// Pode cancelar-se o arrasto e levá-lo? Na faixa da porta, só no extremo.
-pub fn takes(screen: Option<Area>, side: Side, target: &drop_target::Registered) -> bool {
-    let Some(screen) = screen else { return true };
-    let (x, y) = cursor();
-    let there = door::at_edge(screen, side, x, y);
-    if there {
-        target.begin_take();
+    /// O que o sistema entregou desde o último passo: largado, ou levado pelo extremo.
+    fn dropped(&mut self) {
+        let Some(given) = self.target.as_ref().and_then(drop_target::Registered::take) else { return };
+        if let Given::Drop(paths) | Given::Carry(paths) = &given {
+            note_as("borda", &format!("largado na zona, ou levado por ela: {} ficheiros", paths.len()));
+        }
+        self.life.finish();
+        self.give(given);
     }
-    there
-}
 
-/// Há um arrasto de ficheiros à vista e nada entrou: esconde-se e mostra-se, para o programa que
-/// arrasta voltar a perguntar quem está debaixo do ponteiro.
-pub fn insist(strip: HWND, entered: bool, age: u32) {
-    if entered || !(age + 1).is_multiple_of(20) || !crate::appwindow::windows::portal::files() {
-        return;
-    }
-    note_as("borda", &format!("nada entrou ainda na faixa: mostra-se outra vez; {}", buttons::state()));
-    // SAFETY: a janela é deste fio.
-    unsafe {
-        ShowWindow(strip, SW_HIDE);
-        ShowWindow(strip, SW_SHOWNOACTIVATE);
+    fn give(&mut self, given: Given) {
+        match (self.reply.take(), given) {
+            (Some(reply), given) => drop(reply.send(given)),
+            (None, Given::Drop(paths)) => tell(Moved::Files { side: self.side, paths }),
+            _ => {}
+        }
     }
 }
 
-pub fn closed(entered: bool) {
-    note_as("borda", &format!("faixa da porta fechada; o arrasto {}; {}", if entered { "entrou nela" } else { "nunca entrou" }, buttons::state()));
+impl Drop for Catch {
+    fn drop(&mut self) {
+        let mut mail = mail();
+        OPEN.fetch_and(!(1 << self.side as u8), Ordering::Relaxed);
+        mail.take_if(|(zone, _)| zone.side == self.side);
+        drop(mail);
+        self.dropped();
+        self.target = None;
+        // SAFETY: a janela é do fio da porta, o mesmo que a larga.
+        unsafe { DestroyWindow(self.window) };
+        note_as("borda", &format!("zona de largar destruída na borda {:?}: {}; {}", self.side, self.life.why(), buttons::state()));
+    }
 }

@@ -9,6 +9,7 @@ use super::{FILE, detect, snap};
 use crate::appwindow::log::note_as;
 use crate::appwindow::windows::watch::{MOVING, button_down};
 use crate::appwindow::windows::window::screen_at;
+use crate::dropzone::Catch;
 use crate::input::edge::{Area, door};
 use crate::wire::frames::Side;
 
@@ -29,6 +30,8 @@ struct Gate {
     phase: Phase,
     age: u32,
     hot: bool,
+    /// Com um arrasto de ficheiros: o destino do tamanho do círculo, que vive com ele.
+    catch: Option<Catch>,
 }
 
 #[derive(Default)]
@@ -49,7 +52,10 @@ fn open(doors: &[(Side, String)], phase: fn() -> Phase, verb: &str) -> Vec<Gate>
     let Some(screen) = screen_at(cursor()) else { return vec![] };
     let made = |(side, name): &(Side, String)| {
         let middle = outer(screen, *side)?;
-        Some(Gate { side: *side, window: Window::new(*side, middle, verb, name)?, phase: phase(), age: 0, hot: false })
+        // O destino regista-se antes de o círculo se ver.
+        let files = matches!(phase(), Phase::Open) && FILE.load(Ordering::Relaxed);
+        let catch = files.then(|| Catch::open(*side, screen)).flatten();
+        Some(Gate { side: *side, window: Window::new(*side, middle, verb, name)?, phase: phase(), age: 0, hot: false, catch })
     };
     doors.iter().filter_map(made).collect()
 }
@@ -81,19 +87,17 @@ impl Show {
                 Phase::Open => {
                     let hot = screen.is_some_and(|screen| door::within(screen, gate.side, x, y));
                     inside |= hot;
-                    if let Some(screen) = screen.filter(|_| dragging && FILE.load(Ordering::Relaxed)) {
-                        crate::dropzone::hover(gate.side, screen, hot && !gate.hot);
-                    }
                     gate.hot = hot;
                     let entering = (age / f64::from(ENTER)).min(1.0);
                     let pulse = if hot { 1.11 + 0.03 * (age * 0.45).sin() } else { 1.0 };
                     gate.window.show(hot, (0.3 + 0.7 * entering) * pulse, (entering * 255.0) as u8);
-                    dragging
+                    gate.catch.as_mut().map_or(dragging, |catch| catch.step(dragging))
                 }
                 Phase::Swallowed => {
                     let part = age / f64::from(SWALLOW);
                     gate.window.show(true, 1.08 + 0.32 * part, ((1.0 - part).max(0.0) * 255.0) as u8);
-                    gate.age < SWALLOW
+                    let owed = gate.catch.as_mut().is_some_and(|catch| catch.step(false));
+                    gate.age < SWALLOW || owed
                 }
                 Phase::Arriving => {
                     let left = ARRIVE.saturating_sub(gate.age);

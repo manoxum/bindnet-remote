@@ -71,6 +71,17 @@ async fn what_is_dropped_on_the_edge_lands_in_downloads() {
 }
 
 #[tokio::test]
+async fn what_is_dropped_on_the_circle_goes_without_the_rat_reaching_the_edge() {
+    let dir = tree("circulo");
+    let (a, _b) = ready(&dir, true).await;
+    let paths = vec![dir.join("enviar/pasta")];
+    let _ = a.events.send(Event::Window(Moved::Files { side: Side::Right, paths }));
+    assert!(arrives(&dir.join("downloads/pasta/dentro")).await);
+    assert!(SHOWN.with_borrow(Vec::is_empty), "não se abre faixa nenhuma");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
 async fn without_the_switch_the_strip_says_why_and_nothing_goes() {
     let dir = tree("desligado");
     let (a, _b) = ready(&dir, false).await;
