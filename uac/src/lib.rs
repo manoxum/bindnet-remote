@@ -8,6 +8,7 @@ mod helper;
 mod identity;
 mod mode;
 mod policy;
+pub mod view;
 
 pub use controller::Signer;
 pub use gesture::{Gesture, Key, refuses};
@@ -33,6 +34,8 @@ pub(crate) const GESTURE: u8 = 2;
 pub enum Refused {
     Malformed,
     Signature,
+    /// O ajudante não é o que se fixou ao ligar: não se mostra nada, nem se oferece aceitar o novo.
+    Identity,
     Session,
     /// Autorizado, mas outro já controla esta sessão.
     Busy,
