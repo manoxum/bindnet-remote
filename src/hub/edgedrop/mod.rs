@@ -50,6 +50,12 @@ impl Peer {
         self.connected() && !self.node.mobile && self.greeting.as_ref().is_some_and(|greeting| greeting.can.drops)
     }
 
+    /// O ecrã que se vê quando se mostra este nó, em píxeis: o principal.
+    pub(super) fn shown_size(&self) -> (u32, u32) {
+        let Some(greeting) = &self.greeting else { return (0, 0) };
+        greeting.screens.iter().find(|screen| screen.primary).map_or((greeting.width, greeting.height), |screen| (screen.width, screen.height))
+    }
+
     /// Atravessa por referência.
     pub(super) fn takes_ghost(&self) -> bool {
         self.takes_drops() && self.greeting.as_ref().is_some_and(|greeting| greeting.can.ghost)

@@ -11,13 +11,18 @@ pub const LONG: f64 = 240.0;
 
 /// O ponto está dentro da porta desse lado do ecrã (o extremo do ecrã conta).
 pub fn within(screen: Area, side: Side, x: f64, y: f64) -> bool {
+    within_by(screen, side, (x, y), 0.0)
+}
+
+/// O mesmo, com uma folga à volta da porta.
+pub fn within_by(screen: Area, side: Side, (x, y): (f64, f64), slack: f64) -> bool {
     let (depth, along) = match side {
         Side::Left => (x - screen.x, y - screen.y - screen.height / 2.0),
         Side::Right => (screen.x + screen.width - x, y - screen.y - screen.height / 2.0),
         Side::Top => (y - screen.y, x - screen.x - screen.width / 2.0),
         Side::Bottom => (screen.y + screen.height - y, x - screen.x - screen.width / 2.0),
     };
-    depth <= LONG / 2.0 && along.abs() <= LONG / 2.0
+    depth <= LONG / 2.0 + slack && along.abs() <= LONG / 2.0 + slack
 }
 
 /// O retângulo (esquerda, topo, direita, fundo) que a porta desse lado ocupa: é onde se apanha.

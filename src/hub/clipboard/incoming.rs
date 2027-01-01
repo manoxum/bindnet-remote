@@ -18,16 +18,16 @@ use crate::link::Set;
 use crate::wire::messages::{Abilities, Clip, FileNotice};
 
 mod batch;
+mod expected;
 mod picture;
 mod progress;
 mod publish;
 mod targets;
 
 use batch::Batch;
+use expected::Expected;
 pub use publish::{Whole, keep_at, publish};
 
-/// Quanto vale o lote pedido ao largar a referência (três vezes isto).
-const EXPECTED: Duration = Duration::from_secs(10);
 pub(super) const REFUSED: &str = "o outro computador não aceita estes ficheiros";
 
 #[derive(Default)]
@@ -43,8 +43,7 @@ struct Inner {
     /// O ecrã dele está aberto aqui: a imagem que copiar lá chega sem se pedir.
     viewing: bool,
     asked: Option<Instant>,
-    /// O lote que se pediu ao largar a referência, quando, e se exige que o nó ainda mande aqui.
-    expected: Option<(u32, Instant, bool)>,
+    expected: Expected,
     /// Um de copiar e colar, um largado na borda e um que atravessou: nenhum deita fora o outro.
     batches: [Option<Batch>; 3],
 }
@@ -80,10 +79,6 @@ impl Inbound {
         self.inner.lock().unwrap().asked = Some(Instant::now());
     }
 
-    pub fn expect(&self, batch: u32, needs_drive: bool) {
-        self.inner.lock().unwrap().expected = Some((batch, Instant::now(), needs_drive));
-    }
-
     pub fn holds(&self, batch: u32) -> bool {
         self.inner.lock().unwrap().batch(batch).is_some()
     }
@@ -91,7 +86,7 @@ impl Inbound {
     /// Deita fora o lote a meio.
     pub fn revoke(&self) {
         let mut inner = self.inner.lock().unwrap();
-        (inner.allowed, inner.images, inner.asked, inner.expected) = (false, false, None, None);
+        (inner.allowed, inner.images, inner.asked, inner.expected) = (false, false, None, Expected::default());
         for batch in std::mem::take(&mut inner.batches).into_iter().flatten() {
             store::remove(batch.root);
         }
@@ -111,8 +106,7 @@ impl Inbound {
             // Largar na borda é um gesto de quem controla este computador; um pedido nosso não o traz.
             let asked = !dropped && inner.asked.take().is_some_and(|at| at.elapsed() < ASKED);
             let drives = inner.drives;
-            let wanted = |(id, at, drive): &mut (u32, Instant, bool)| *id == batch && at.elapsed() < EXPECTED * 3 && (drives || !*drive);
-            let ours = carried && inner.expected.take_if(wanted).is_some();
+            let ours = carried && inner.expected.take(batch, drives);
             // O que ninguém pediu e quem não manda aqui envia tem um limite apertado.
             let pushed = !(drives || asked || ours);
             if pushed && (dropped || carried || !inner.shares) || notice.size == 0 || notice.size > MAX_LIST {

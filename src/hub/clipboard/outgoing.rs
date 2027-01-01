@@ -79,34 +79,6 @@ pub fn offer(peer: &mut Peer, dir: &Path, paths: Vec<PathBuf>, mark: u64) -> boo
     true
 }
 
-/// Um envio explícito: repete-se se a pessoa largar outra vez, e não mexe na área de transferência.
-pub fn throw(peer: &mut Peer, paths: Vec<PathBuf>, carried: Option<u32>, confirm: bool) {
-    let (sender, links, turn) = (peer.sender.clone(), peer.links.clone(), peer.clip.turn.clone());
-    let node = peer.node.id.clone();
-    peer.clip.thrown.push(Task::spawn(async move {
-        let _turn = turn.lock().await;
-        let (name, items) = (super::first_name(&paths), paths.len());
-        let told = |error: String, size| tell(&Tell::Dropped { node: &node, sent: true, error, path: String::new(), name: name.clone(), items, size });
-        match send(&sender, &links, paths, (true, carried)).await {
-            Ok((count, size)) => {
-                eprintln!("largar na borda: {count} ficheiros e pastas enviados");
-                // Levado a atravessar, quem o mostra é o programa onde se largar.
-                if confirm {
-                    told(String::new(), size);
-                }
-            }
-            Err(problem) => {
-                if problem.to_string() == REFUSED {
-                    tell(&Tell::Refused { node: &node });
-                } else {
-                    told(problem.to_string(), 0);
-                }
-                eprintln!("largar na borda: os ficheiros não seguiram: {problem:#}");
-            }
-        }
-    }));
-}
-
 /// Os caminhos copiados, com o tamanho e a data de cada um.
 fn mark(paths: &[PathBuf]) -> u64 {
     let mut hash = DefaultHasher::new();
@@ -117,7 +89,7 @@ fn mark(paths: &[PathBuf]) -> u64 {
     hash.finish()
 }
 
-async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>, (dropped, carry): (bool, Option<u32>)) -> Result<(usize, u64)> {
+pub(super) async fn send(sender: &Sender, links: &Set, paths: Vec<PathBuf>, (dropped, carry): (bool, Option<u32>)) -> Result<(usize, u64)> {
     let found = tokio::task::spawn_blocking(move || scan::scan(&paths)).await?.map_err(|problem| anyhow!(problem))?;
     ensure!(room::total(&found.entries) <= room::limit(links), "pelo canal que há agora os ficheiros passam do limite");
     let list = encode(&found.entries);

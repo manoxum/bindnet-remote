@@ -89,7 +89,8 @@ pub fn complete(root: &Path, entries: &[Entry]) -> Result<Vec<PathBuf>> {
     for entry in entries {
         if entry.dir {
             folder(&root.join(&entry.path))?;
-        } else if entry.size == 0 {
+        // Repetir não estraga: um lote que não seguiu completa-se outra vez ao guardar-se.
+        } else if entry.size == 0 && !root.join(&entry.path).exists() {
             create(root, &entry.path)?;
         }
     }

@@ -13,7 +13,7 @@ use crate::screen::viewer;
 use crate::wire::frames::{BUTTON, POINTER};
 
 /// O portátil mostra o nó no HDMI, com a janela aberta, e cada um guarda na sua pasta.
-async fn within(dir: &Path) -> (Computer, Computer, Computer) {
+pub(super) async fn within(dir: &Path) -> (Computer, Computer, Computer) {
     let (a, shown, neighbour) = row().await;
     for (computer, name) in [(&a, "a"), (&shown, "no"), (&neighbour, "vizinho")] {
         let (own, id) = (dir.join(name), computer.node.id.clone());
@@ -42,7 +42,7 @@ async fn within(dir: &Path) -> (Computer, Computer, Computer) {
     (a, shown, neighbour)
 }
 
-fn mouse(a: &Computer, kind: u8, data: Vec<u8>) {
+pub(super) fn mouse(a: &Computer, kind: u8, data: Vec<u8>) {
     let _ = a.events.send(Event::Viewer(viewer::Event::Frame { node: ID.into(), kind, data }));
 }
 
@@ -50,12 +50,12 @@ fn point(a: &Computer, x: u16) {
     mouse(a, POINTER, [x.to_be_bytes(), 32768u16.to_be_bytes()].concat());
 }
 
-fn button(a: &Computer, down: bool) {
+pub(super) fn button(a: &Computer, down: bool) {
     mouse(a, BUTTON, vec![1, 16, u8::from(down)]);
 }
 
 /// Com o rato de `a`: pega a meio do ecrã e larga em `to`.
-async fn drag(a: &Computer, to: u16) {
+pub(super) async fn drag(a: &Computer, to: u16) {
     point(a, 32768);
     button(a, true);
     point(a, to);
@@ -63,7 +63,7 @@ async fn drag(a: &Computer, to: u16) {
     settle().await;
 }
 
-fn dropped(shown: &Computer, side: Side, dir: &Path) {
+pub(super) fn dropped(shown: &Computer, side: Side, dir: &Path) {
     let _ = shown.events.send(Event::Window(Moved::Files { side, paths: vec![dir.join("enviar/nota.txt")] }));
 }
 
@@ -71,7 +71,7 @@ async fn doors(shown: &Computer) -> Vec<(Side, String)> {
     look(shown, |hub| hub.doors().into_iter().map(|door| (door.side, door.name)).collect()).await
 }
 
-async fn arrives(path: PathBuf) -> bool {
+pub(super) async fn arrives(path: PathBuf) -> bool {
     for _ in 0..100 {
         if path.exists() {
             return true;
@@ -81,7 +81,7 @@ async fn arrives(path: PathBuf) -> bool {
     false
 }
 
-fn at(dir: &Path, who: &str) -> PathBuf {
+pub(super) fn at(dir: &Path, who: &str) -> PathBuf {
     dir.join(who).join("downloads/nota.txt")
 }
 

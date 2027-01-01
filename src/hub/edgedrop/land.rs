@@ -106,7 +106,7 @@ impl Hub {
         let kind = match spot {
             Some(spot) if allowed && ghost.since.elapsed() >= SEEN => {
                 peer.clip.inbound.expect(batch, !ghost.local);
-                self.carry.land.waiting = Some((node.into(), batch, spot.taken_by(ghost.local), Instant::now()));
+                self.carry.awaits(node, batch, spot.taken_by(ghost.local));
                 note("referência largada: pedem-se os ficheiros");
                 SEND
             }
@@ -125,10 +125,7 @@ impl Hub {
     /// A lista pedida que não veio, e a referência esquecida, acabam.
     pub(super) fn land_tick(&mut self) {
         self.view_tick();
-        let coming = |node: &str, batch| self.peers.get(node).is_some_and(|peer| peer.clip.inbound.holds(batch));
-        if self.carry.land.waiting.take_if(|(node, batch, _, since)| since.elapsed() > LIST && !coming(node, *batch)).is_some() {
-            note("os ficheiros pedidos não chegaram a começar em 30 s");
-        }
+        self.waiting_tick();
         if self.carry.land.ghost.as_ref().is_some_and(|ghost| ghost.since.elapsed() > SHOWN_FOR) {
             note("referência à vista há 90 s sem se largar: retirada");
             self.hide_ghost(true);
@@ -140,7 +137,7 @@ impl Hub {
         if self.carry.land.ghost.as_ref().is_some_and(|ghost| ghost.node == node) {
             self.hide_ghost(false);
         }
-        self.carry.land.waiting.take_if(|waiting| waiting.0 == node);
+        self.carry.land.waiting.retain(|waiting| waiting.0 != node);
         self.view_gone(node);
         self.shown_gone(node);
         self.offer_gone(node);

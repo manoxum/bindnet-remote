@@ -2,8 +2,6 @@
 //! daqui e, quando este rato larga ficheiros numa, recebe-os ou passa-os ao computador que lá está.
 use std::collections::BTreeMap;
 
-use tokio::time::Instant;
-
 use super::pull::Pull;
 use crate::dropzone::Spot;
 use crate::hub::Hub;
@@ -68,16 +66,17 @@ impl Hub {
     }
 
     /// O nó diz que este rato lá largou ficheiros numa porta. Só se acredita se daqui se largou mesmo um
-    /// arrasto junto a essa borda: senão um nó controlado punha cá, ou noutro, o que quisesse.
+    /// arrasto nessa porta: senão um nó controlado punha cá, ou noutro, o que quisesse.
     pub(in crate::hub::edgedrop) fn onwards_asked(&mut self, node: &str, kind: u8, data: &[u8]) -> bool {
         if kind != ONWARDS {
             return false;
         }
         let Some((batch, &[side])) = data.split_at_checked(4) else { return true };
         let (batch, side) = (u32::from_be_bytes(batch.try_into().unwrap_or_default()), Side::from_byte(side));
-        let dragged = side.is_some_and(|side| self.carry.shown.pull.as_mut().is_some_and(|(from, pull)| from == node && pull.dropped_at(side)));
+        let size = self.peers.get(node).map_or((0, 0), |peer| peer.shown_size());
+        let dragged = side.is_some_and(|side| self.carry.shown.pull.as_mut().is_some_and(|(from, pull)| from == node && pull.dropped_at(side, size)));
         let way = self.around_shown(node).into_iter().find(|way| Some(way.0) == side);
-        let busy = self.carry.land.waiting.is_some() || self.carry.land.ghost.is_some();
+        let busy = !self.carry.land.waiting.is_empty() || self.carry.land.ghost.is_some();
         let open = self.peers.get(node).is_some_and(|peer| peer.window.is_some() && peer.node.is_mine_to_control() && peer.node.clipboard_files);
         let Some(peer) = self.peers.get_mut(node) else { return true };
         let Some((_, _, to)) = way.filter(|_| dragged && open && !busy) else {
@@ -91,7 +90,7 @@ impl Hub {
             "largado num nó que aqui se mostra: recebe-se"
         });
         peer.clip.inbound.expect(batch, false);
-        self.carry.land.waiting = Some((node.into(), batch, Spot::Folder(None), Instant::now()));
+        self.carry.awaits(node, batch, Spot::Folder(None));
         self.carry.shown.onward = to.map(|to| (node.into(), batch, to));
         peer.links.send(CARRY, message(SEND, batch, ""));
         true
@@ -105,7 +104,7 @@ impl Hub {
             note("o destino já não recebe ficheiros: ficam neste computador");
             return Some(whole);
         }
-        self.forward_files(&to, whole);
+        self.forward_files(node, &to, whole);
         None
     }
 
