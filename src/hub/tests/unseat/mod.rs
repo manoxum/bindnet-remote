@@ -68,6 +68,7 @@ fn closed(shown: &mut Receiver<Message>) -> bool {
 }
 
 #[tokio::test(start_paused = true)]
+#[cfg_attr(not(target_os = "linux"), ignore = "só o Linux cria o monitor extra")]
 async fn a_node_without_a_cell_keeps_nothing_open() {
     let (mut a, mut b, mut shown) = busy().await;
     a.change(|node| (node.monitor_side, node.monitor_x) = ("right".into(), 2));
@@ -108,6 +109,7 @@ async fn removing_the_cell_while_driving_gives_the_mouse_back() {
 
 /// «Trocar» de controlar para estender, e ao contrário: só sai o que era da célula retirada.
 #[tokio::test(start_paused = true)]
+#[cfg_attr(not(target_os = "linux"), ignore = "só o Linux cria o monitor extra")]
 async fn each_kind_of_cell_takes_only_its_own() {
     let (mut a, _b, mut shown) = busy().await;
     a.change(no_control_cell);
