@@ -12,6 +12,8 @@ use crate::link::{Carry, Link, Progress, Session};
 use crate::wire::frames::{BUTTON, KEY, POINTER, SCROLL, VIEW};
 use crate::wire::messages::ViewRequest;
 
+mod path;
+
 /// Sem som durante este tempo, já não está a chegar.
 const STILL_HEARING: Duration = Duration::from_secs(3);
 

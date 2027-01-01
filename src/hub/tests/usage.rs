@@ -137,3 +137,31 @@ async fn a_session_is_told_the_moment_it_starts_and_ends() {
     gesture(crate::wire::frames::LEAVE, vec![]);
     assert!(!told(&b.events).await.0);
 }
+
+/// A janela sabe por onde vem a imagem, e só ouve falar disso quando muda.
+#[tokio::test(start_paused = true)]
+async fn the_window_hears_how_the_image_arrives_once() {
+    use crate::screen::viewer::Screen;
+    let (a, _b) = pair(("send", "receive")).await;
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let look = move |hub: &mut Hub| {
+        let peer = hub.peers.get_mut(ID).unwrap();
+        let (screen, mut shown) = Screen::blank();
+        peer.window = Some((1, screen));
+        peer.tell_path();
+        let first = shown.try_recv().unwrap().into_data();
+        peer.tell_path();
+        let again = shown.try_recv().is_ok();
+        let (screen, mut shown) = Screen::blank();
+        peer.window = Some((2, screen));
+        peer.tell_path();
+        let _ = send.send((first, again, shown.try_recv().is_ok()));
+    };
+    let _ = a.events.send(Event::Look(Box::new(look)));
+    let (first, again, reopened) = receive.await.unwrap();
+    assert_eq!(first[0], crate::wire::frames::PATH);
+    let told: serde_json::Value = serde_json::from_slice(&first[1..]).unwrap();
+    assert!(told["by"].is_string(), "{told}");
+    assert!(!again, "repetido sem mudar nada");
+    assert!(reopened, "uma janela nova ainda não sabe");
+}

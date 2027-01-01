@@ -98,6 +98,10 @@ class Viewer(Notes, Shape, Pin):
                 self.follow(info['width'], info['height'])
         elif kind == UAC_REFUSE and data:
             self.may_refuse(bool(data[0]))
+        elif kind == PATH:
+            self.on_path(json.loads(data))
+        elif kind == CROWD:
+            self.on_crowd(json.loads(data))
         elif kind == DROP_KEY:
             self.input.key = data.decode()
         elif kind == DROP_SENT and data:
