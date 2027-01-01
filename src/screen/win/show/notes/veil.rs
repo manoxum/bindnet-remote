@@ -46,9 +46,9 @@ impl Veil {
     }
 }
 
-/// Com a ligação caída, ou à espera de que a imagem volte, o que se vê já passou.
+/// Com a ligação caída, ou à espera de que a imagem volte, o que se vê já passou; com um pedido de UAC, o que conta está na doca.
 pub fn darkens(scene: &Scene) -> bool {
-    scene.still || scene.ring == Some(Ring::Spin)
+    scene.still || scene.ask.is_some() || scene.ring == Some(Ring::Spin)
 }
 
 #[cfg(test)]

@@ -3,10 +3,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
 use super::super::input::Input;
 use super::super::link::Link;
-use super::{BACK, BACK_TIMER, BUSY, BUSY_TIMER, LATE_TIMER, Notes, TEXT_TIMER};
+use super::Notes;
+use super::timing::{BACK, BACK_TIMER, BUSY, BUSY_TIMER, LATE_TIMER, TEXT_TIMER};
 use crate::screen::win::pointer;
-use crate::wire::frames::{CROWD, LOCKED, PATH, UAC_REFUSE, VIEW_INFO};
+use crate::wire::frames::{CROWD, LOCKED, PATH, UAC_REFUSE, UAC_SEEN, VIEW_INFO};
 use crate::wire::messages::ViewInfo;
+use crate::wire::pane::Pane;
 
 const WANTS_PIN: &str = "O outro computador pede o PIN ou a senha: abra «Ver ecrã».";
 
@@ -21,6 +23,9 @@ impl Notes {
             self.say(if data.first().is_some_and(|locked| *locked != 0) { WANTS_PIN } else { "" }, 0);
         } else if kind == UAC_REFUSE {
             self.may_refuse(data.first().is_some_and(|may| *may != 0));
+        } else if kind == UAC_SEEN {
+            // O que não se percebe não pode deixar o anterior à vista.
+            self.asked(Pane::read(&data).unwrap_or(Pane::Gone));
         } else if kind == PATH {
             self.company.path(&data);
         } else if kind == CROWD && self.company.crowd(&data) {

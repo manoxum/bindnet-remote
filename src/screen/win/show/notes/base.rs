@@ -4,8 +4,9 @@ use std::sync::atomic::Ordering;
 use windows_sys::Win32::Foundation::LPARAM;
 use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
+use super::Notes;
 use super::scene::Press;
-use super::{BASE_TIMER, HINT, HINT_TIMER, LATE_AFTER, LATE_TIMER, Notes};
+use super::timing::{BASE_TIMER, HINT, HINT_TIMER, LATE_AFTER, LATE_TIMER};
 use crate::screen::win::show::link::Link;
 use crate::screen::win::show::sound::MUTED;
 
@@ -35,7 +36,8 @@ impl Notes {
                 self.start(LATE_TIMER, LATE_AFTER);
                 link.view(Some("pedido na doca"));
             }
-            None => return,
+            // Os de um pedido de UAC tratam-se em `ask/heard.rs`.
+            Some(Press::Answer | Press::There) | None => return,
         }
         self.show();
     }

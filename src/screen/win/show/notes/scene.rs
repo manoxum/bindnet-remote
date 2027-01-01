@@ -1,4 +1,6 @@
 //! O que a doca diz em cada caso: puro, sem janelas. O desenho é o da proposta C, a Doca.
+use super::ask::Sheet;
+pub use super::dock::Press;
 use super::wall::Wall;
 
 /// O tempo de uma ligação caída até a projeção acabar (ver `hub/resume.rs`): o anel cheio.
@@ -25,21 +27,6 @@ pub enum Tone {
     Plain,
     Good,
     Warn,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Press {
-    End = 1,
-    Refuse,
-    Sound,
-    How,
-    Again,
-}
-
-impl Press {
-    pub fn of(code: usize) -> Option<Press> {
-        [Press::End, Press::Refuse, Press::Sound, Press::How, Press::Again].into_iter().find(|press| *press as usize == code)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,6 +60,8 @@ pub struct Scene {
     pub title: String,
     pub note: String,
     pub buttons: Vec<Button>,
+    /// A imagem de um pedido de UAC, a que se responde daqui.
+    pub ask: Option<Sheet>,
 }
 
 fn button(label: &'static str, press: Press, look: Look) -> Button {
@@ -80,7 +69,19 @@ fn button(label: &'static str, press: Press, look: Look) -> Button {
 }
 
 fn scene(size: Size, title: &str, note: &str) -> Scene {
-    Scene { size, ring: None, tone: Tone::Plain, still: false, alone: false, badge: None, clock: None, title: title.into(), note: note.into(), buttons: vec![] }
+    Scene {
+        size,
+        ring: None,
+        tone: Tone::Plain,
+        still: false,
+        alone: false,
+        badge: None,
+        clock: None,
+        title: title.into(),
+        note: note.into(),
+        buttons: vec![],
+        ask: None,
+    }
 }
 
 pub fn deck(name: &str, note: &str, sound: bool) -> Scene {

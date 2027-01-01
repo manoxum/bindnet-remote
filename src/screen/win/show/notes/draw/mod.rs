@@ -2,6 +2,7 @@
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::w;
 
+use super::ask;
 use super::layout::{CLOCK, LINE, NAME, PUSH, Place, Plan, SMALL, TEXT, TITLE};
 use super::scene::{Button, Look, Scene, Size, clock};
 pub use letters::measure;
@@ -11,6 +12,8 @@ use orb::{BADGE, CARD, DIM, INK, Mood, PRIMARY, Rgb, WARN, rgb};
 mod letters;
 mod logo;
 pub mod orb;
+#[cfg(test)]
+mod shots;
 
 const MUTED: Rgb = rgb(0x1d2534);
 const EDGE: Rgb = rgb(0x2a3448);
@@ -58,6 +61,10 @@ impl View<'_> {
             write(dc, &scene.title, plan.title, font(self.dots, title, face), INK, one);
             let how = if scene.size == Size::Sheet { DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS } else { one };
             write(dc, &scene.note, plan.note, font(self.dots, note, face), DIM, how);
+            if let Some(sheet) = &scene.ask {
+                ask::paint::picture(dc, &sheet.shot, plan.picture);
+                write(dc, &sheet.proof(), plan.proof, font(self.dots, NAME, face), PRIMARY, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+            }
             for (at, (button, place)) in scene.buttons.iter().zip(&plan.buttons).enumerate() {
                 self.button(dc, button, *place, self.hover == Some(at) && button.ready);
             }

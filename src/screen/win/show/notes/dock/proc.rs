@@ -5,7 +5,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::super::draw::View;
 use super::motion::Shown;
-use super::{PRESSED, SHOWN, beat};
+use super::{PAINTED, SHOWN, beat, hand};
 
 /// Desenha-se à parte e copia-se de uma vez, para não piscar.
 unsafe fn paint(window: HWND) {
@@ -13,9 +13,9 @@ unsafe fn paint(window: HWND) {
     unsafe {
         let mut about: PAINTSTRUCT = std::mem::zeroed();
         let dc = BeginPaint(window, &mut about);
-        SHOWN.with_borrow(|shown| {
-            let Some((area, shown)) = shown else { return };
-            let Shown { scene, plan, dots, hover, since, .. } = shown;
+        let whole = SHOWN.with_borrow_mut(|shown| {
+            let Some((area, shown)) = shown else { return None };
+            let Shown { scene, plan, dots, hover, since, .. } = &*shown;
             // Parado, as ondas ficam sempre no mesmo sítio.
             let seconds = if shown.moves() { since.elapsed().as_secs_f64() } else { 1.0 };
             let back = CreateCompatibleDC(dc);
@@ -29,8 +29,13 @@ unsafe fn paint(window: HWND) {
             SelectObject(back, old);
             DeleteObject(map);
             DeleteDC(back);
+            let whole = left <= 0 && top <= 0 && right >= area.2 && bottom >= plan.height;
+            shown.untold().filter(|_| whole).inspect(|id| shown.told = *id)
         });
         EndPaint(window, &about);
+        if let Some(id) = whole {
+            PostMessageW(GetWindow(window, GW_OWNER), PAINTED, id, 0);
+        }
     }
 }
 
@@ -41,18 +46,7 @@ pub unsafe extern "system" fn proc(window: HWND, message: u32, first: WPARAM, se
         WM_TIMER => beat(window),
         WM_ERASEBKGND => return 1,
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
-        WM_LBUTTONUP => {
-            let (x, y) = (i32::from(second as i16), i32::from((second >> 16) as i16));
-            let pressed = SHOWN.with_borrow(|shown| {
-                let (_, shown) = shown.as_ref()?;
-                let at = shown.plan.button((x, y))?;
-                shown.scene.buttons.get(at).filter(|button| button.ready).map(|button| button.press)
-            });
-            if let Some(press) = pressed {
-                // SAFETY: só põe uma mensagem na fila da dona.
-                unsafe { PostMessageW(GetWindow(window, GW_OWNER), PRESSED, press as usize, 0) };
-            }
-        }
+        WM_LBUTTONDOWN | WM_LBUTTONUP => hand::mouse(window, message, second),
         // SAFETY: o resto é do sistema.
         _ => return unsafe { DefWindowProcW(window, message, first, second) },
     }

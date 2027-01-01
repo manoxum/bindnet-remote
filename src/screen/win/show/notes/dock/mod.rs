@@ -15,12 +15,19 @@ use super::scene::{Scene, Size};
 pub use motion::Area;
 use motion::{Shown, Step};
 
+pub mod hand;
 pub mod motion;
+mod press;
 mod proc;
+
+pub use press::Press;
 
 /// Ditos à janela da projeção: carregou-se num botão, e o rato saiu dos comandos.
 pub const PRESSED: u32 = WM_APP + 4;
 pub const LEFT: u32 = WM_APP + 5;
+/// Um pedido de UAC está à vista, inteiro; e carregou-se nele, neste ponto.
+pub const PAINTED: u32 = WM_APP + 6;
+pub const CLICKED: u32 = WM_APP + 7;
 /// De quanto em quanto se anima.
 const BEAT: u32 = 33;
 
@@ -53,11 +60,11 @@ impl Dock {
             return 0;
         };
         let before = SHOWN.take().map(|(_, shown)| shown);
-        let (tall, since) = before.as_ref().map_or((0, Instant::now()), |shown| (shown.tall, shown.since));
-        let plan = self.plan(&scene, area.2, dots);
+        let (tall, since, told) = before.as_ref().map_or((0, Instant::now(), 0), |shown| (shown.tall, shown.since, shown.told));
+        let plan = self.plan(&scene, (area.2, area.3), dots);
         let kept = if scene.size == Size::Deck { 0 } else { plan.height as u32 };
         let calm = calm();
-        let shown = Shown { wanted: plan.height, scene, plan, dots, hover: None, tall: if calm { 0 } else { tall }, away: 0, since, calm };
+        let shown = Shown { wanted: plan.height, scene, plan, dots, hover: None, tall: if calm { 0 } else { tall }, away: 0, since, calm, told };
         SHOWN.set(Some((area, shown)));
         // SAFETY: a janela e o relógio são deste fio.
         unsafe {
@@ -73,11 +80,11 @@ impl Dock {
         unsafe { GetDpiForWindow(GetWindow(self.window, GW_OWNER)) }.max(96) as i32
     }
 
-    fn plan(&self, scene: &Scene, width: i32, dots: i32) -> Plan {
+    fn plan(&self, scene: &Scene, size: (i32, i32), dots: i32) -> Plan {
         // SAFETY: o contexto devolve-se a seguir.
         unsafe {
             let dc = GetDC(self.window);
-            let plan = plan(scene, width, dots, |text, letter| measure(dc, dots, text, letter));
+            let plan = plan(scene, size, dots, |text, letter| measure(dc, dots, text, letter));
             ReleaseDC(self.window, dc);
             plan
         }
@@ -98,9 +105,10 @@ fn beat(window: HWND) {
     let moved = SHOWN.with_borrow_mut(|shown| {
         let (area, shown) = shown.as_mut()?;
         let step = shown.step(*area, (at.x, at.y));
-        Some((step, shown.moves().then_some(shown.plan.orb)))
+        let fresh = shown.untold().is_some();
+        Some((step, fresh, shown.moves().then_some(shown.plan.orb)))
     });
-    let Some((Step { place: [x, y, width, tall], grew, changed, leaves }, orb)) = moved else { return };
+    let Some((Step { place: [x, y, width, tall], grew, changed, leaves }, fresh, orb)) = moved else { return };
     // SAFETY: a janela é deste fio; à dona só se põe uma mensagem na fila.
     unsafe {
         if tall == 0 {
@@ -111,7 +119,7 @@ fn beat(window: HWND) {
         if grew {
             SetWindowPos(window, HWND_TOP, x, y, width, tall, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
-        if changed {
+        if changed || fresh {
             InvalidateRect(window, std::ptr::null(), 0);
         } else if let Some([left, top, side]) = orb {
             InvalidateRect(window, &RECT { left, top, right: left + side, bottom: top + side }, 0);

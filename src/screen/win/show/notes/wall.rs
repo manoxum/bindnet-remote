@@ -1,5 +1,6 @@
 //! O outro tem um UAC ou o bloqueio à frente: o que a faixa diz e o que daqui se pode fazer.
-use super::{Notes, WALL_READY_TIMER, WALL_TIMER};
+use super::Notes;
+use super::timing::{WALL_READY_TIMER, WALL_TIMER};
 use crate::screen::win::show::link::Link;
 use crate::wire::frames::UAC_REFUSE;
 

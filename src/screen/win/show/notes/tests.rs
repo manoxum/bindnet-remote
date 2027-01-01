@@ -1,20 +1,32 @@
 //! A doca sem abrir janelas: o que diz, onde põe cada coisa e como se vê.
 use std::time::Instant;
 
-use windows_sys::Win32::Graphics::Gdi::*;
-
+use super::ask::Ask;
+use super::ask::tests::{armed, picture};
 use super::base::opens;
 use super::dock::motion::Shown;
-use super::draw::{View, measure, orb};
+use super::draw::orb;
 use super::layout::{Plan, plan};
 use super::scene::{self, Press, Scene};
 use super::wall::{Say, Wall};
 
-fn all() -> Vec<(&'static str, Scene)> {
+pub fn all() -> Vec<(&'static str, Scene)> {
     let name = "Portátil da Oficina";
     let mut asked = Wall::new(name);
     (asked.say, asked.refusable, asked.ready) = (Say::Asked, true, true);
+    let now = Instant::now();
+    let mut seen = Ask::default();
+    seen.take(picture(1, (456, 376)), now);
+    seen.painted(1, now);
+    let (shown, ready) = (seen.scene(name, now), armed(now).scene(name, now));
+    seen.arm();
+    let mut large = Ask::default();
+    large.take(picture(1, (912, 1400)), now);
     vec![
+        ("pedido", shown.unwrap()),
+        ("pedido-espera", seen.scene(name, now).unwrap()),
+        ("pedido-pronto", ready.unwrap()),
+        ("pedido-grande", large.scene(name, now).unwrap()),
         ("comandos", scene::deck(name, "Rede local · 12 ms · 3 pessoas", true)),
         ("contagem", scene::countdown(299)),
         ("uac", scene::wall(&asked)),
@@ -36,11 +48,13 @@ fn rough(dots: i32) -> impl Fn(&str, (i32, i32)) -> i32 {
 fn nothing_leaves_the_dock_or_covers_something_else() {
     for (width, dots) in [(1280, 96), (1920, 96), (1920, 144), (3840, 192), (1080, 96)] {
         for (name, scene) in all() {
-            let Plan { height, orb, clock, title, note, buttons } = plan(&scene, width, dots, rough(dots));
+            let Plan { height, orb, clock, title, note, buttons, picture, proof } = plan(&scene, (width, 1080), dots, rough(dots));
             let orb = [orb[0], orb[1], orb[0] + orb[2], orb[1] + orb[2]];
             let mut parts = vec![orb, title, note];
             parts.extend(scene.clock.map(|_| clock));
             parts.extend(&buttons);
+            parts.extend(scene.ask.iter().flat_map(|_| [picture, proof]));
+            assert!(height <= 620 * dots / 96, "{name}: fica projeção à vista");
             for (at, one) in parts.iter().enumerate() {
                 assert!(one[0] >= 0 && one[1] >= 0 && one[2] <= width && one[3] <= height, "{name} {width}x{dots}: {one:?}");
                 let over = |other: &[i32; 4]| one[0] < other[2] && other[0] < one[2] && one[1] < other[3] && other[1] < one[3];
@@ -64,9 +78,9 @@ fn a_press_survives_the_trip_to_the_window() {
 #[test]
 fn it_rises_from_the_base_of_its_own_monitor_and_goes_when_the_mouse_leaves() {
     let scene = scene::deck("nó", "", true);
-    let plan = plan(&scene, 1920, 96, rough(96));
+    let plan = plan(&scene, (1920, 1080), 96, rough(96));
     let tall = plan.height;
-    let mut shown = Shown { scene, plan, dots: 96, hover: None, tall: 0, wanted: tall, away: 0, since: Instant::now(), calm: false };
+    let mut shown = Shown { scene, plan, dots: 96, hover: None, tall: 0, wanted: tall, away: 0, since: Instant::now(), calm: false, told: 0 };
     let area = (100, 50, 1920, 1080);
     let (base, out) = ((1060, 1129), (1060, 400));
     for _ in 0..20 {
@@ -91,44 +105,9 @@ fn only_the_middle_of_the_last_line_opens_the_commands() {
 #[test]
 fn the_orb_only_moves_while_no_image_comes() {
     for (name, scene) in all() {
-        let plan = plan(&scene, 1920, 96, rough(96));
-        let shown = Shown { scene, plan, dots: 96, hover: None, tall: 0, wanted: 0, away: 0, since: Instant::now(), calm: false };
-        assert_eq!(shown.moves(), ["sem-imagem", "parada"].contains(&name), "{name}");
-    }
-}
-
-/// Com `BINDNET_DOCK_SHOTS=<pasta>`, escreve cada cena como se vê no monitor.
-#[test]
-fn shots_when_asked() {
-    let Ok(folder) = std::env::var("BINDNET_DOCK_SHOTS") else { return };
-    let (width, dots) = (1280, 96);
-    for (name, scene) in all() {
-        // SAFETY: desenho em memória; tudo se apaga no fim.
-        let (height, pixels) = unsafe {
-            let dc = CreateCompatibleDC(std::ptr::null_mut());
-            let plan = plan(&scene, width, dots, |text, letter| measure(dc, dots, text, letter));
-            let mut about: BITMAPINFO = std::mem::zeroed();
-            about.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
-            (about.bmiHeader.biWidth, about.bmiHeader.biHeight) = (width, -plan.height);
-            (about.bmiHeader.biPlanes, about.bmiHeader.biBitCount) = (1, 32);
-            let mut bits = std::ptr::null_mut();
-            let map = CreateDIBSection(dc, &about, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
-            let old = SelectObject(dc, map);
-            View { scene: &scene, plan: &plan, width, dots, hover: None, seconds: 1.0 }.paint(dc);
-            GdiFlush();
-            let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), (width * plan.height * 4) as usize).to_vec();
-            SelectObject(dc, old);
-            DeleteObject(map);
-            DeleteDC(dc);
-            (plan.height, pixels)
-        };
-        let mut file = b"BM".to_vec();
-        file.extend((54 + pixels.len() as u32).to_le_bytes());
-        for part in [0u32, 54, 40, width as u32, -height as u32, 0x0020_0001, 0, pixels.len() as u32, 0, 0, 0, 0] {
-            file.extend(part.to_le_bytes());
-        }
-        file.extend(pixels);
-        std::fs::write(format!("{folder}/{name}.bmp"), file).expect("a pasta existe");
+        let plan = plan(&scene, (1920, 1080), 96, rough(96));
+        let shown = Shown { scene, plan, dots: 96, hover: None, tall: 0, wanted: 0, away: 0, since: Instant::now(), calm: false, told: 0 };
+        assert_eq!(shown.moves(), ["sem-imagem", "parada", "pedido-espera"].contains(&name), "{name}");
     }
 }
 

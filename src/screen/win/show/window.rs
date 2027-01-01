@@ -13,9 +13,10 @@ use super::frame::{attend, attend_all, create, pump};
 use super::image::{self, Sight};
 use super::input::Input;
 use super::link::{Link, Target};
-use super::notes::{LEFT, Notes, PRESSED};
+use super::notes::Notes;
 use super::reading::{self, GONE, TOLD};
 use super::{pin::Pin, sound};
+use crate::wire::{frames::UAC_REPLY, pane::READY};
 
 /// A imagem chegou (com o tamanho dela) ou parou.
 const SEEN: u32 = WM_APP + 2;
@@ -74,6 +75,7 @@ pub fn run(target: Target) -> Result<()> {
     if let Some(pin) = with(|state| state.pin.clone()) {
         pin.place(window);
     }
+    link.send(UAC_REPLY, READY);
     link.view(None);
     attend_all();
     link.close();
@@ -116,14 +118,7 @@ unsafe extern "system" fn proc(window: HWND, message: u32, first: WPARAM, second
             with(|state| state.notes.stopped());
             return 0;
         }
-        PRESSED => {
-            with(|state| state.notes.pressed(first, &state.link));
-            return 0;
-        }
-        LEFT => {
-            with(|state| state.notes.left());
-            return 0;
-        }
+        _ if with(|state| state.notes.hear(message, first, second, &mut state.input, &state.link)) == Some(true) => return 0,
         WM_TIMER if Pin::owns(first) => {
             if let Some(pin) = with(|state| state.pin.settle(window).then(|| state.pin.clone())).flatten() {
                 pin.place(window);

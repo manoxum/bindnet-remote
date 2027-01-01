@@ -3,17 +3,19 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use windows_sys::Win32::Foundation::HWND;
-use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 use super::image::Size;
 use super::link::Link;
 use super::sound::MUTED;
+use ask::Ask;
 use company::Company;
 use dock::{Area, Dock};
 use scene::Scene;
+use timing::*;
 use veil::{Veil, darkens};
 use wall::Wall;
 
+mod ask;
 mod base;
 mod company;
 mod dock;
@@ -22,25 +24,10 @@ mod layout;
 mod scene;
 #[cfg(test)]
 mod tests;
+mod timing;
 mod told;
 mod veil;
 pub mod wall;
-
-pub use dock::{LEFT, PRESSED};
-
-const LATE_TIMER: usize = 10;
-const TEXT_TIMER: usize = 11;
-const HINT_TIMER: usize = 12;
-const WALL_TIMER: usize = 13;
-const WALL_READY_TIMER: usize = 14;
-const BACK_TIMER: usize = 15;
-const BASE_TIMER: usize = 16;
-const BUSY_TIMER: usize = 17;
-/// Sem imagem durante isto, diz-se; e quanto dura a explicação de como sair.
-const LATE_AFTER: u32 = 5000;
-const HINT: u32 = 10_000;
-const BACK: u32 = 2600;
-const BUSY: u32 = 4000;
 
 pub struct Notes {
     window: HWND,
@@ -52,6 +39,7 @@ pub struct Notes {
     /// Segundos que faltam, com a ligação caída.
     countdown: u32,
     wall: Wall,
+    ask: Ask,
     text: String,
     company: Company,
     /// A explicar como se sai; a dizer que a ligação voltou; e os comandos abertos.
@@ -77,6 +65,7 @@ impl Notes {
             room,
             countdown: 0,
             wall: Wall::new(title),
+            ask: Ask::default(),
             text: String::new(),
             company: Company::default(),
             exit: false,
@@ -89,16 +78,6 @@ impl Notes {
         };
         notes.start(LATE_TIMER, LATE_AFTER);
         notes
-    }
-
-    fn start(&self, timer: usize, millis: u32) {
-        // SAFETY: a janela é deste fio; o mesmo número recomeça a espera.
-        unsafe { SetTimer(self.window, timer, millis, None) };
-    }
-
-    fn stop(&self, timer: usize) {
-        // SAFETY: a janela é deste fio; parar um relógio que não existe não faz nada.
-        unsafe { KillTimer(self.window, timer) };
     }
 
     pub fn cover(&mut self, area: Area) {
@@ -117,6 +96,7 @@ impl Notes {
     fn now(&self) -> Option<Scene> {
         let found = match () {
             () if self.countdown > 0 => scene::countdown(self.countdown),
+            () if self.ask.open() => return self.ask.scene(self.wall.there(), Instant::now()),
             () if self.wall.open => scene::wall(&self.wall),
             () if !self.text.is_empty() => scene::told(&self.text),
             () if !self.company.busy.is_empty() => self.company.scene(),
@@ -139,6 +119,7 @@ impl Notes {
             HINT_TIMER => self.exit = false,
             BACK_TIMER => self.back = false,
             BASE_TIMER => self.deck = self.touching,
+            ASK_TIMER | ARM_TIMER => self.ask_timer(timer),
             WALL_TIMER => self.unseen(0, link),
             WALL_READY_TIMER => self.may_press(),
             _ => return,

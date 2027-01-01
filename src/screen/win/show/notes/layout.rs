@@ -1,4 +1,5 @@
 //! Onde fica cada coisa na doca, em píxeis do monitor. Puro: o tamanho do texto vem de quem o mede.
+use super::ask;
 use super::scene::{Look, Scene, Size, clock};
 
 /// Esquerda, cima, direita e fundo.
@@ -22,6 +23,9 @@ pub struct Plan {
     pub title: Place,
     pub note: Place,
     pub buttons: Vec<Place>,
+    /// A imagem de um pedido de UAC e, fora dela, a prova.
+    pub picture: Place,
+    pub proof: Place,
 }
 
 impl Plan {
@@ -39,9 +43,13 @@ pub fn height(size: Size) -> i32 {
     }
 }
 
-pub fn plan(scene: &Scene, width: i32, dots: i32, measure: impl Fn(&str, (i32, i32)) -> i32) -> Plan {
+/// `size`: o monitor.
+pub fn plan(scene: &Scene, size: (i32, i32), dots: i32, measure: impl Fn(&str, (i32, i32)) -> i32) -> Plan {
     let unit = |size: i32| size * dots / 96;
-    let tall = unit(height(scene.size));
+    if let Some(sheet) = &scene.ask {
+        return ask::layout::plan(scene, sheet, size, &unit, &measure);
+    }
+    let (width, tall) = (size.0, unit(height(scene.size)));
     let room = Room { width, tall, unit: &unit };
     match scene.size {
         Size::Deck => room.deck(scene),
@@ -112,6 +120,6 @@ impl Room<'_> {
         // O apoio tem lugar para três linhas: os nomes dos computadores podem ser longos.
         let lines = (measure(&scene.note, TEXT) / (end - text - time).max(1) + 1).min(3);
         let (title, note) = self.words(text + time, end, (34, 21 * lines), true);
-        Plan { height: self.tall, orb: [left, (self.tall - orb) / 2, orb], clock: [text, 0, text + time, self.tall], title, note, buttons }
+        Plan { height: self.tall, orb: [left, (self.tall - orb) / 2, orb], clock: [text, 0, text + time, self.tall], title, note, buttons, ..Plan::default() }
     }
 }

@@ -24,6 +24,8 @@ pub struct Shown {
     pub since: Instant,
     /// A pessoa pediu ao Windows que nada se mexa.
     pub calm: bool,
+    /// O último pedido de UAC que se disse estar à vista.
+    pub told: usize,
 }
 
 #[derive(Debug, PartialEq)]
@@ -38,6 +40,12 @@ pub struct Step {
 }
 
 impl Shown {
+    /// O pedido que já cabe todo à vista e ainda não se disse.
+    pub fn untold(&self) -> Option<usize> {
+        let id = self.scene.ask.as_ref()?.shot.id;
+        (self.tall == self.wanted && id != self.told).then_some(id)
+    }
+
     /// Se o orbe se mexe: as ondas, ou o anel à procura. Com imagem a chegar fica quieto: cada passo obrigava o
     /// Windows a compor o ecrã outra vez, e a imagem atrasava-se.
     pub fn moves(&self) -> bool {
