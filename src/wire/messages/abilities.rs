@@ -40,6 +40,9 @@ pub struct Abilities {
     /// Mostra as portas por onde o que lá está à vista pode seguir (CARRY 8).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ways: bool,
+    /// Mostrado num monitor de outro, mostra as portas que esse monitor tem na grelha dele (CARRY 9 e 10).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shown_ways: bool,
     /// Mostra o esqueleto de uma janela que atravessa e põe o visor onde for largado (CARRY 5 e 6).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_ghost: bool,
@@ -73,8 +76,7 @@ pub struct Abilities {
     /// Mostra o aviso de janela de administrador do outro (BLOCKED).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hears_blocked: bool,
-    /// As janelas dele mostram que há um UAC ou o bloqueio à frente (`ViewInfo::unseen`). O celular não o diz:
-    /// tomava o aviso por uma imagem sem tamanho.
+    /// Mostra que há um UAC ou o bloqueio à frente (`ViewInfo::unseen`). O celular não o diz: tomava-o por uma imagem sem tamanho.
     pub shows_unseen: bool,
     /// Enquanto tem teclas ou botões premidos num nó, confirma-os (HELD): sem confirmação, o nó larga-os.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -110,6 +112,7 @@ impl Abilities {
         ghost: cfg!(any(target_os = "linux", windows)),
         previews: cfg!(any(target_os = "linux", windows, test)),
         ways: cfg!(any(windows, test)),
+        shown_ways: cfg!(any(windows, test)),
         window_ghost: cfg!(any(target_os = "linux", windows, test)),
         drag_resumes: cfg!(any(target_os = "linux", windows)),
         window_resumes: cfg!(any(target_os = "linux", windows, test)),

@@ -11,6 +11,7 @@ mod exits;
 mod onto;
 mod order;
 mod window;
+mod within;
 
 /// O nó que se vai projetar num monitor; o nó real, mais além na grelha, que a projeção ofusca.
 const BESIDE: &str = "ffeeddcc-bbaa-9988-7766-554433221100";

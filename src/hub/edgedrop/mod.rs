@@ -33,6 +33,9 @@ pub struct Carry {
     /// Por referência: o que daqui se oferece e o que de lá se mostra cá.
     offer: Option<offer::Offer>,
     land: land::Land,
+    /// Um nó mostrado num monitor: o que sabe o mostrado e o que sabe quem o mostra.
+    view: held::view::View,
+    shown: land::Shown,
     /// O nó cujos ficheiros se arrastam agora para uma aplicação daqui.
     delivering: Option<String>,
     /// Quando fechou a última faixa em que nada entrou.
@@ -80,6 +83,8 @@ impl Hub {
 
     pub(super) fn aim_drops(&mut self) {
         self.recheck_carry();
+        self.tell_shown_ways();
+        self.note_viewer();
         dropzone::aim(self.drop_sides().into_iter().map(|(side, _)| side));
         self.aim_doors();
     }
@@ -106,7 +111,7 @@ impl Hub {
             let on: Vec<_> = if entry { vec![None] } else { on.collect() };
             on.into_iter().map(move |on| crate::appwindow::doors::Door { side, name: name.clone(), on })
         });
-        doors.collect()
+        doors.chain(self.view_doors()).collect()
     }
 
     #[cfg(not(target_os = "macos"))]

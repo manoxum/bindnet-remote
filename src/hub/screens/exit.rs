@@ -78,6 +78,7 @@ impl Hub {
         if !self.is_projected(node) {
             return;
         }
+        self.pull_follows(node, kind, data);
         let Some(peer) = self.peers.get_mut(node) else { return };
         match (kind, data) {
             (KEY, &[high, low, down]) if u16::from_be_bytes([high, low]) == ESCAPE => {

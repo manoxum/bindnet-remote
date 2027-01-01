@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use super::note::{fresh, note};
 
 pub(super) mod reach;
+pub(super) mod view;
+use crate::appwindow::doors;
 use crate::appwindow::drag::Dragger;
 use crate::dropzone::{self, Given, Zone};
 use crate::hub::{Event, Hub};
@@ -15,6 +17,10 @@ impl Hub {
     pub(in crate::hub) fn edge_dropped(&mut self, side: Side, paths: Vec<PathBuf>) {
         let dragger = Dragger::of(false, &self.hands());
         let found = self.drop_sides().into_iter().find(|(at, node)| *at == side && dragger.allows(node));
+        // Numa projeção manda a grelha de quem mostra, mesmo que aqui haja alguém desse lado.
+        if self.dropped_in_view(side, &dragger, &paths) {
+            return;
+        }
         let busy = self.pilot.carries_back() || self.carry.out.is_some() || self.carry.offer.is_some();
         let Some((_, node)) = found.filter(|_| !busy) else {
             return note("largado na porta, mas esse lado não recebe este arrasto (ou há uma travessia a meio)");
@@ -45,7 +51,8 @@ impl Hub {
             self.offer_crossed();
             return dropzone::dismiss();
         }
-        if self.carry.unused.is_some_and(|at| at.elapsed() < dropzone::QUIET) {
+        // Um arrasto de ficheiros que o sistema confirma não é o «premido» falso que isto trava.
+        if self.carry.unused.is_some_and(|at| at.elapsed() < dropzone::QUIET) && !doors::dragging() {
             note("botão premido na borda logo depois de uma faixa sem arrasto: o rato passa");
             return dropzone::dismiss();
         }

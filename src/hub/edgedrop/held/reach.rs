@@ -65,6 +65,7 @@ impl Reach {
 impl Hub {
     /// Cada gesto de quem controla este computador; num movimento é só uma soma.
     pub(in crate::hub) fn reach_follows(&mut self, node: &str, kind: u8, data: &[u8]) {
+        self.view_moves(node);
         if !matches!(kind, ENTER | MOTION) {
             return;
         }

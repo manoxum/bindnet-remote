@@ -68,6 +68,24 @@ pub fn ways(doors: Vec<Door>) {
     drop(doors);
 }
 
+#[cfg(test)]
+thread_local! {
+    /// O sistema confirma um arrasto de ficheiros.
+    pub static DRAGGING: std::cell::Cell<bool> = Default::default();
+}
+
+/// O sistema vê agora um arrasto de ficheiros em curso.
+pub fn dragging() -> bool {
+    #[cfg(test)]
+    return DRAGGING.get();
+    #[cfg(all(target_os = "linux", not(test)))]
+    return gnome::file_drag();
+    #[cfg(all(windows, not(test)))]
+    return crate::appwindow::windows::portal::files();
+    #[cfg(not(any(windows, target_os = "linux", test)))]
+    false
+}
+
 pub fn tell(doors: Vec<Door>) {
     let _doors = one_per_side(doors);
     #[cfg(all(target_os = "linux", not(test)))]

@@ -17,6 +17,11 @@ pub const PREVIEW: u8 = 7;
 /// Para onde o que está à vista lá pode seguir: o monitor (255: o conjunto) e, por cada lado, o lado, o
 /// tamanho do nome e o nome. Só a quem disse `ways`.
 pub const WAYS: u8 = 8;
+/// As portas à volta do monitor que mostra este nó, na grelha de quem o mostra: como `WAYS`, sem lote.
+/// Só a quem disse `shown_ways`.
+pub const SHOWN_WAYS: u8 = 9;
+/// Largado numa dessas portas, com o rato de quem mostra: o lote e o lado. Só a quem mandou `SHOWN_WAYS`.
+pub const ONWARDS: u8 = 10;
 
 pub(super) fn ways_message(batch: u32, screen: Option<u8>, ways: &[(Side, String)]) -> Vec<u8> {
     let mut data = message(WAYS, batch, "");
