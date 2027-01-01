@@ -96,6 +96,8 @@ class Viewer(Notes, Shape, Pin):
             elif info.get('width') and info.get('height'):
                 self.say('', 0)
                 self.follow(info['width'], info['height'])
+        elif kind == UAC_REFUSE and data:
+            self.may_refuse(bool(data[0]))
         elif kind == DROP_KEY:
             self.input.key = data.decode()
         elif kind == DROP_SENT and data:

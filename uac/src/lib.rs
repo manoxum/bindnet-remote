@@ -10,7 +10,7 @@ mod mode;
 mod policy;
 
 pub use controller::Signer;
-pub use gesture::{Gesture, Key};
+pub use gesture::{Gesture, Key, refuses};
 pub use held::{Held, SILENCE};
 pub use helper::{Helper, MAX_CONTROLLERS, signed_by};
 pub use identity::{Identity, PublicKey, fingerprint, parse_key};

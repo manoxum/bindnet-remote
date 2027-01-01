@@ -3,10 +3,10 @@ use super::*;
 use crate::screen::viewer::Screen;
 use crate::wire::frames::VIEW_INFO;
 
-type Shown = tokio::sync::mpsc::Receiver<tokio_tungstenite::tungstenite::Message>;
+pub type Shown = tokio::sync::mpsc::Receiver<tokio_tungstenite::tungstenite::Message>;
 
 /// `a` tem a janela aberta e `b` está a mostrar-lhe o ecrã; ninguém controla.
-async fn watching() -> (Computer, Computer, Shown) {
+pub async fn watching() -> (Computer, Computer, Shown) {
     let (a, b) = pair(("send", "receive")).await;
     let (screen, shown) = Screen::blank();
     let _ = a.events.send(Event::Look(Box::new(|hub| hub.peers.get_mut(ID).unwrap().window = Some((1, screen)))));

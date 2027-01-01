@@ -9,7 +9,9 @@ mod withdraw;
 use crate::appwindow::protocol;
 use crate::phone::adb;
 use crate::screen::{self, viewer::Event};
-use crate::wire::frames::{BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, UNLOCK, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_RESIZE};
+use crate::wire::frames::{
+    BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, UAC_REFUSE, UNLOCK, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_RESIZE,
+};
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
 impl Hub {
@@ -191,6 +193,7 @@ impl Hub {
             // A janela ganhou e perdeu o foco.
             (CLIPBOARD, None) if peer.node.syncs() && !peer.node.mobile => drop(self.copy_to(node)),
             (CLIPBOARD_REQUEST, _) => self.request_clipboard(node),
+            (UAC_REFUSE, _) => peer.refuse_prompt(),
             _ => {}
         }
     }

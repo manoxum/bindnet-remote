@@ -7,7 +7,9 @@ use crate::hub::Hub;
 impl Hub {
     pub(in crate::hub) fn uac_gesture(&mut self, node: &str, message: Vec<u8>) {
         // Quem só vê não mexe, seja qual for o ecrã.
-        if !self.peers.get(node).is_some_and(|peer| peer.node.drives_me()) {
+        let Some(peer) = self.peers.get(node).filter(|peer| peer.node.drives_me()) else { return };
+        // Sem o rato dele cá, só pode recusar um UAC.
+        if !peer.entered && !self.only_refuses(node, &message) {
             return;
         }
         if let Some(mode @ (Mode::Window | Mode::Lock)) = self.uac_mode() {
@@ -56,7 +58,9 @@ impl Hub {
 }
 
 #[cfg(all(windows, not(test)))]
-use crate::input::{uac_allows as allows, uac_knows_lock};
+pub(super) use crate::input::uac_allows as allows;
+#[cfg(all(windows, not(test)))]
+use crate::input::uac_knows_lock;
 
 /// Se esta chave está autorizada para o ecrã bloqueado daqui.
 pub(super) fn knows_lock(key: &PublicKey) -> bool {
@@ -73,7 +77,7 @@ pub(super) fn knows_lock(key: &PublicKey) -> bool {
 
 /// Fora do Windows não há ajudante; os testes, em qualquer sistema, dizem a chave que ele autorizava.
 #[cfg(any(not(windows), test))]
-fn allows(mode: Mode, message: &[u8]) -> Option<bool> {
+pub(super) fn allows(mode: Mode, message: &[u8]) -> Option<bool> {
     #[cfg(test)]
     return Some(bindnet_uac::signed_by(mode, &AUTHORIZED.with_borrow(Clone::clone), message));
     #[cfg(not(test))]

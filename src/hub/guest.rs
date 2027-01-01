@@ -52,7 +52,7 @@ impl Hub {
             }
             BLOCKED => self.node_blocked(node, &data),
             UAC => self.node_uac(node, &data),
-            UAC_GESTURE if peer.node.controls_me() && peer.entered => self.uac_gesture(node, data),
+            UAC_GESTURE if peer.node.controls_me() => self.uac_gesture(node, data),
             AWAY => {
                 if let Some(peer) = self.peers.get_mut(node) {
                     peer.away = Some(tokio::time::Instant::now());
@@ -103,6 +103,10 @@ impl Hub {
                         record_picture(&data);
                     }
                     window.send(kind, &data);
+                    // Repetido com o aviso do UAC: uma janela aberta a meio também fica a saber.
+                    if kind == VIEW_INFO {
+                        peer.tell_refusal();
+                    }
                     if kind == AUDIO && peer.usage.hear() {
                         self.tell(false);
                     }

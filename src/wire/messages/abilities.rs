@@ -85,6 +85,9 @@ pub struct Abilities {
     /// E no ecrã bloqueado, onde o que escreve é o PIN ou a senha.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub signs_lock: bool,
+    /// Num UAC daqui, aceita de quem só vê o ecrã um Escape assinado: recusar, nunca aprovar.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub uac_refusals: bool,
 }
 
 impl Abilities {
@@ -116,6 +119,7 @@ impl Abilities {
         signs_uac: cfg!(any(target_os = "linux", windows)),
         signs_windows: cfg!(any(target_os = "linux", windows)),
         signs_lock: cfg!(any(target_os = "linux", windows)),
+        uac_refusals: cfg!(any(windows, test)),
     };
 
     /// Lidas de um HELLO.

@@ -13,6 +13,7 @@ use crate::wire::frames::UAC;
 mod gate;
 pub(super) mod keys;
 mod offer;
+mod refuse;
 mod steering;
 
 #[cfg(test)]
@@ -30,11 +31,14 @@ pub struct Uac {
     refused: BTreeSet<String>,
     /// Autorizados que chegaram com outro já a controlar: nesta sessão não assinam.
     late: BTreeSet<String>,
+    /// Quem só vê o ecrã e já sabe deste UAC, para o poder recusar.
+    told: BTreeSet<String>,
 }
 
 impl Hub {
     pub(super) fn uac_here(&mut self, challenge: Vec<u8>) {
         self.uac.here = challenge;
+        self.uac.told.clear();
         self.tell_unseen();
         self.uac.proven.clear();
         self.uac.late.clear();
@@ -109,6 +113,7 @@ impl Hub {
         if let Some(steering) = peer.uac.as_mut().filter(|steering| steering.signer.answers(challenge)) {
             steering.open = true;
             peer.links.forget_held();
+            peer.tell_refusal();
             return;
         }
         let signer = keys::identity(&self.dir, node).and_then(|identity| Signer::answer(identity, challenge).ok());
@@ -116,5 +121,6 @@ impl Hub {
         if peer.uac.is_some() {
             peer.links.forget_held();
         }
+        peer.tell_refusal();
     }
 }

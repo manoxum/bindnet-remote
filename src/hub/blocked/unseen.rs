@@ -27,6 +27,7 @@ impl Hub {
         for peer in self.peers.values().filter(reads) {
             peer.links.send(VIEW_INFO, note.clone());
         }
+        self.offer_refusal();
     }
 
     /// Repete a quem controla este computador que o ecrã seguro continua à frente. Dito só a quem batia na

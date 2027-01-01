@@ -25,6 +25,13 @@ pub enum Gesture {
     Hold,
 }
 
+/// Se a mensagem só pode recusar um UAC: premir ou largar Escape. Não confere a assinatura; isso é do ajudante.
+pub fn refuses(message: &[u8]) -> bool {
+    message.len() == crate::GESTURE_SIZE
+        && message[0] == crate::GESTURE
+        && matches!(Gesture::decode(&message[1 + 16 + 8 + 8..][..SIZE]), Some(Gesture::Key(Key::Escape, _)))
+}
+
 impl Gesture {
     /// Um gesto que aciona: premir um botão ou uma tecla.
     pub(crate) fn presses(&self) -> bool {

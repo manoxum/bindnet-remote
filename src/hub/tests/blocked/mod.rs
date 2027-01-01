@@ -4,6 +4,7 @@ use crate::hub::Event;
 use crate::input::Barrier;
 
 mod locked;
+mod refuse;
 mod signed;
 mod unseen;
 mod wall;

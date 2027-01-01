@@ -14,6 +14,7 @@ const SCRIPT: &str = concat!(
     include_str!("link.py"),
     include_str!("input.py"),
     include_str!("icon.py"),
+    include_str!("wall.py"),
     include_str!("notes.py"),
     include_str!("shape.py"),
     include_str!("pin.py"),
