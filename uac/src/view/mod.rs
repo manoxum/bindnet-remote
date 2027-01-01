@@ -1,16 +1,20 @@
-//! Ver um UAC dentro da projeção: desenho e ameaças em `docs/SoT/uac-view.md`. Aqui só há as chaves, a
-//! apresentação e a cifra; captar e mostrar vêm depois. O agente só transporta, e é ele o adversário.
+//! Ver um UAC dentro da projeção: desenho e ameaças em `docs/SoT/uac-view.md`. Aqui há as chaves, a
+//! apresentação, a cifra, a imagem e quando conta um clique; captar e mostrar é de cada sistema. O agente só transporta, e é ele o adversário.
+mod answer;
 mod channel;
 mod enrol;
 mod keys;
 mod offer;
+mod picture;
 mod pulse;
 mod tries;
 mod viewer;
 
+pub use answer::{Act, Desk, Reply};
 pub use channel::{Channel, MAX_PIECE, MAX_REPLY, VIEW_SILENCE};
 pub use enrol::{Asked, Enrol, Opened, REPLY_SIZE, REVEAL_SIZE};
 pub use offer::Offer;
+pub use picture::{Board, Look, MAX_SIDE, Picture, Prompt, Seen, Watch, over, refused, whole};
 pub use tries::{TRIES_SIZE, Tries};
 pub use viewer::view;
 
