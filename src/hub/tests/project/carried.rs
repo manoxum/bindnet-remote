@@ -62,7 +62,8 @@ async fn dropped_on_the_monitor_that_shows_a_node_it_goes_straight_to_it() {
     settle().await;
     assert!(GHOSTS.with_borrow(|all| all.last().is_some_and(|ghost| ghost.1)), "a referência segue o rato no HDMI");
     let shows = Aim::shown_by(&format!("{VIEWER_MARK}nó"));
-    SPOT.set(Spot::App(Aim { window: 7, x: 0, y: 0, since: Instant::now(), local: true, shows }));
+    // `local: false`, como o Windows o diz sempre; no GNOME já vem certo.
+    SPOT.set(Spot::App(Aim { window: 7, x: 0, y: 0, since: Instant::now(), local: false, shows }));
     crate::dropzone::land();
     let took = arrives(dir.join("downloads/nota (2).txt")).await;
     assert!(took.is_some(), "tem de chegar às Transferências do nó que o monitor mostra");

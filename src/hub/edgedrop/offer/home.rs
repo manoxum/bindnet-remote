@@ -95,7 +95,8 @@ impl Hub {
         let Some(offer) = self.carry.offer.take_if(mine) else { return false };
         dropzone::carrying(false);
         note("largado deste lado: a travessia acabou");
-        match (spot, offer.load) {
+        // No Windows a referência não sabe de quem é o botão: quem o sabe é a travessia.
+        match (spot.map(|spot| spot.taken_by(offer.carried)), offer.load) {
             (None, _) => note("desistiu-se já em casa (Escape, ou a referência não se pôde mostrar)"),
             (Some(_), Load::Window(window, _)) => system::put(window),
             (Some(Spot::App(aim)), Load::Files(paths)) => self.deliver(Some((offer.node, aim, paths))),
