@@ -27,6 +27,8 @@ pub struct Offered {
     offer: Vec<u8>,
     /// A quem se ofereceu, quando, e se já respondeu.
     to: Option<(String, Instant, bool)>,
+    /// O ajudante aceitou a resposta: já mandou algo.
+    begun: bool,
     /// Não quiseram ou não puderam, neste mesmo pedido: uma oferta nova não volta a passar por eles.
     declined: BTreeSet<String>,
     /// O pedido a que se referem.
@@ -55,6 +57,7 @@ impl Hub {
         if let Some((node, _, true)) = &seen.to
             && let Some(peer) = self.peers.get(node)
         {
+            seen.begun = true;
             peer.links.send(UAC_VIEW, message);
         }
     }
@@ -62,8 +65,14 @@ impl Hub {
     fn view_over(&mut self) {
         let seen = &mut self.uac.seen;
         (seen.offer, seen.closing) = (vec![], false);
-        if let Some(peer) = seen.to.take().and_then(|(node, ..)| self.peers.get(&node)) {
+        let begun = std::mem::take(&mut seen.begun);
+        let Some((node, _, answered)) = seen.to.take() else { return };
+        if let Some(peer) = self.peers.get(&node) {
             peer.links.send(UAC_VIEW, vec![]);
+        }
+        // O ajudante não aceitou a resposta: a oferta seguinte é para outro.
+        if answered && !begun {
+            seen.declined.insert(node);
         }
     }
 
@@ -72,16 +81,18 @@ impl Hub {
         if self.uac.seen.to.is_some() || self.uac.seen.offer.len() != OFFERED || Mode::of(&self.uac.seen.offer) != Some(Mode::Prompt) {
             return;
         }
-        let Some((node, peer)) = self.peers.iter().find(|(id, peer)| peer.may_view() && !self.uac.seen.declined.contains(*id)) else { return };
+        let Some((node, peer)) = self.peers.iter().find(|(id, _)| self.may_view(id) && !self.uac.seen.declined.contains(*id)) else { return };
         peer.links.send(UAC_VIEW, self.uac.seen.offer.clone());
         self.uac.seen.to = Some((node.clone(), Instant::now(), false));
     }
 
     /// De quem vê; vazio: não pode, ou já não quer.
     pub(in crate::hub) fn uac_view_answered(&mut self, node: &str, message: Vec<u8>) {
-        let may = self.peers.get(node).is_some_and(Peer::may_view);
+        let may = self.may_view(node);
         let Some((_, _, answered)) = self.uac.seen.to.as_mut().filter(|(to, ..)| to == node) else { return };
-        if message.is_empty() || !may {
+        // A primeira é a resposta à oferta, que tem um só tamanho; as outras são mais pequenas.
+        let fits = if *answered { message.len() <= HELLO_SIZE } else { message.len() == HELLO_SIZE };
+        if message.is_empty() || !fits || !may {
             return self.uac_view_left(node);
         }
         *answered = true;
@@ -92,7 +103,7 @@ impl Hub {
     pub(in crate::hub) fn uac_view_left(&mut self, node: &str) {
         let Some((_, _, answered)) = self.uac.seen.to.take_if(|(to, ..)| to == node) else { return };
         if answered {
-            (self.uac.seen.offer, self.uac.seen.closing) = (vec![], true);
+            (self.uac.seen.offer, self.uac.seen.closing, self.uac.seen.begun) = (vec![], true, false);
             gate::view_close();
             if let Some(peer) = self.peers.get(node) {
                 peer.links.send(UAC_VIEW, vec![]);
@@ -103,11 +114,16 @@ impl Hub {
         }
     }
 
+    /// Um nó trancado aqui não vê nada, mesmo a meio.
+    fn may_view(&self, node: &str) -> bool {
+        !self.session.locks.held(node) && self.peers.get(node).is_some_and(Peer::may_view)
+    }
+
     /// Várias vezes por segundo: dos dois lados, larga-se o que deixou de valer.
     pub(in crate::hub) fn uac_view_tick(&mut self) {
         self.peers.values_mut().for_each(Peer::view_alive);
         let Some((node, since, answered)) = self.uac.seen.to.clone() else { return self.offer_view() };
-        if !self.peers.get(&node).is_some_and(Peer::may_view) || !answered && since.elapsed() >= ANSWERS {
+        if !self.may_view(&node) || !answered && since.elapsed() >= ANSWERS {
             self.uac_view_left(&node);
         }
     }
@@ -120,6 +136,7 @@ impl Peer {
     fn may_view(&self) -> bool {
         self.showing.is_some()
             && !self.windowed
+            && !self.monitor
             && self.node.drives_me()
             && self.greeting.as_ref().is_some_and(|greeting| greeting.can.shows_uac)
             && self.trust.theirs.is_some_and(|key| gate::knows_view(&key))

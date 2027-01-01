@@ -1,14 +1,27 @@
 //! Quem não pode ver, e o que acaba com a conversa.
 use super::*;
 
-/// Sem ver este ecrã, sem poder controlar, sem chave autorizada ou sem onde mostrar: nem recebe a oferta.
+/// O nó fica trancado, sem mais nada mudar.
+fn lock(hub: &mut Hub) {
+    let mut node = hub.peers[ID].node.clone();
+    node.session = Some(Default::default());
+    hub.session.locks.restrict(&mut [node], 1);
+    assert!(hub.session.locks.held(ID));
+}
+
+/// Sem ver este ecrã, sem poder controlar, sem chave autorizada, sem onde mostrar, só com um
+/// monitor extra ou trancado: nem recebe a oferta.
 #[tokio::test]
 async fn one_who_may_not_see_it_is_offered_nothing() {
-    for what in ["ver", "janela", "controlar", "chave", "mostrar"] {
+    for what in ["ver", "janela", "controlar", "chave", "mostrar", "extra", "trancado"] {
         let case = Case::new(what).await;
         look(&case.b, move |hub| {
+            if what == "trancado" {
+                return lock(hub);
+            }
             let peer = hub.peers.get_mut(ID).unwrap();
             match what {
+                "extra" => peer.monitor = true,
                 "ver" => peer.showing = None,
                 "janela" => peer.windowed = true,
                 "controlar" => peer.node.mode = "send".into(),
@@ -34,6 +47,29 @@ async fn another_helper_is_not_believed() {
         }
         case.offered().await;
         assert!(forwarded().is_empty() && look(&case.a, |hub| hub.peers[ID].view.is_none()).await);
+    }
+}
+
+/// Respostas que o ajudante não aceita, ou de outro tamanho: não se volta a oferecer a quem as deu.
+#[tokio::test]
+async fn one_who_answers_nonsense_is_not_offered_again() {
+    for size in [1, HELLO_SIZE, 1 << 20] {
+        let case = Case::new(&format!("disparate-{size}")).await;
+        let (challenge, offer) = (case.challenge.clone(), case.offer.message().to_vec());
+        look(&case.b, move |hub| {
+            hub.uac_view_here(challenge);
+            hub.uac_view_here(offer);
+            hub.uac_view_answered(ID, vec![7; size]);
+        })
+        .await;
+        // A resposta verdadeira vem logo atrás desta, e pode já ter passado também.
+        let passed = forwarded().into_iter().next();
+        assert_eq!(passed, (size == HELLO_SIZE).then(|| Some(vec![7; size])), "{size}");
+        case.b.input(Input::UacView(vec![]));
+        settle().await;
+        forwarded();
+        case.offered().await;
+        assert!(forwarded().is_empty(), "{size}");
     }
 }
 
@@ -74,18 +110,18 @@ async fn broken(lost: bool) {
     }
 }
 
-/// Deixou de poder controlar, ou fechou a janela, com o pedido à vista: acaba em menos de um segundo.
+/// Deixou de poder controlar, ficou trancado, ou fechou a janela, com o pedido à vista: acaba em menos de um segundo.
 #[tokio::test]
 async fn losing_the_right_or_the_window_ends_it() {
-    for window in [false, true] {
-        let mut case = Case::new(&format!("perde-{window}")).await;
+    for what in ["direito", "janela", "trancado"] {
+        let mut case = Case::new(&format!("perde-{what}")).await;
         let (mut talk, mut screen) = (case.joined().await, Screen::default());
         case.turn(&mut talk, &mut screen).await;
         assert!(case.sees().await);
-        if window {
-            look(&case.a, |hub| hub.peers.get_mut(ID).unwrap().window = None).await;
-        } else {
-            look(&case.b, |hub| hub.peers.get_mut(ID).unwrap().node.view_only = true).await;
+        match what {
+            "janela" => look(&case.a, |hub| hub.peers.get_mut(ID).unwrap().window = None).await,
+            "trancado" => look(&case.b, lock).await,
+            _ => look(&case.b, |hub| hub.peers.get_mut(ID).unwrap().node.view_only = true).await,
         }
         sleep(Duration::from_millis(900)).await;
         assert!(!case.sees().await);

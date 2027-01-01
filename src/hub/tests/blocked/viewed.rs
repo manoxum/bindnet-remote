@@ -2,7 +2,7 @@
 //! e as regras são as verdadeiras.
 use std::time::Instant;
 
-use bindnet_uac::view::{Act, Look, Offer, Picture, Prompt, Reply, Stage, Talk, Watch, challenge};
+use bindnet_uac::view::{Act, HELLO_SIZE, Look, Offer, Picture, Prompt, Reply, Stage, Talk, Watch, challenge};
 use bindnet_uac::{Desktop, Identity, Key, Refused};
 
 use super::unseen::{Shown, watching};
