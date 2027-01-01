@@ -1,11 +1,11 @@
 //! Rato e teclado da janela, ditos ao agente como a página os diz.
 use std::collections::BTreeSet;
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_F4, VK_MENU};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use super::image::place::place;
+use super::image::{Size, place::place};
 use super::link::Link;
 use crate::input::keys;
 use crate::screen::win::pointer;
@@ -19,6 +19,7 @@ const FORWARD: u16 = 276;
 
 pub struct Input {
     link: Link,
+    room: Size,
     held: BTreeSet<(u8, u16)>,
     /// O tamanho da imagem, para saber onde ela está no monitor.
     pub image: (u32, u32),
@@ -27,14 +28,14 @@ pub struct Input {
 }
 
 impl Input {
-    pub fn new(link: Link) -> Input {
-        Input { link, held: BTreeSet::new(), image: (0, 0), cursor: String::new() }
+    pub fn new(link: Link, room: Size) -> Input {
+        Input { link, room, held: BTreeSet::new(), image: (0, 0), cursor: String::new() }
     }
 
     /// `Some`: a mensagem foi tratada aqui.
     pub fn take(&mut self, window: HWND, message: u32, first: WPARAM, second: LPARAM) -> Option<LRESULT> {
         match message {
-            WM_MOUSEMOVE => self.point(window, second),
+            WM_MOUSEMOVE => self.point(second),
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => self.button(window, LEFT, true, second),
             WM_LBUTTONUP => self.button(window, LEFT, false, second),
             WM_RBUTTONDOWN => self.button(window, RIGHT, true, second),
@@ -75,23 +76,25 @@ impl Input {
         Some(0)
     }
 
-    fn point(&self, window: HWND, at: LPARAM) {
+    fn point(&self, at: LPARAM) {
         let (x, y) = (i32::from(at as i16), i32::from((at >> 16) as i16));
-        let mut room: RECT = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-        // SAFETY: escreve só na estrutura local.
-        unsafe { GetClientRect(window, &mut room) };
-        if let Some([x, y]) = place((x, y), self.image, (room.right as u32, room.bottom as u32)) {
+        if let Some([x, y]) = place((x, y), self.image, self.room.free()) {
             self.link.send(POINTER, &[x.to_be_bytes(), y.to_be_bytes()].concat());
         }
     }
 
+    /// Há um botão premido: o rato é todo do outro computador.
+    pub fn dragging(&self) -> bool {
+        self.held.iter().any(|(kind, _)| *kind == BUTTON)
+    }
+
     fn button(&mut self, window: HWND, code: u16, down: bool, at: LPARAM) {
-        self.point(window, at);
+        self.point(at);
         self.press(BUTTON, code, down);
         // Com um botão premido, o arrasto continua a chegar fora da imagem.
         // SAFETY: a janela é deste fio.
         unsafe {
-            if self.held.iter().any(|(kind, _)| *kind == BUTTON) {
+            if self.dragging() {
                 SetCapture(window);
             } else {
                 ReleaseCapture();

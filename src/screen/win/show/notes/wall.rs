@@ -5,7 +5,7 @@ use crate::wire::frames::UAC_REFUSE;
 
 /// O que a faixa está a dizer.
 #[derive(Clone, Copy, Default, PartialEq)]
-enum Say {
+pub(super) enum Say {
     #[default]
     Unseen,
     Asked,
@@ -20,7 +20,7 @@ const ANSWER: u32 = 3000;
 #[derive(Clone, Default, PartialEq)]
 pub struct Wall {
     pub open: bool,
-    say: Say,
+    pub(super) say: Say,
     /// O computador onde se responde.
     there: String,
     /// Se há «Abortar pedido», e se já se pode carregar.
@@ -31,6 +31,10 @@ pub struct Wall {
 impl Wall {
     pub fn new(title: &str) -> Wall {
         Wall { there: visible(title), ..Wall::default() }
+    }
+
+    pub fn there(&self) -> &str {
+        &self.there
     }
 
     /// O título e a explicação.
@@ -100,6 +104,6 @@ impl Notes {
         link.send(UAC_REFUSE, &[]);
         (self.wall.say, self.wall.ready) = (Say::Refusing, false);
         self.start(WALL_READY_TIMER, ANSWER);
-        self.card.show(self.now());
+        self.show();
     }
 }

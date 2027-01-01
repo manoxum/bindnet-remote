@@ -13,7 +13,7 @@ use super::frame::{attend, attend_all, create, pump};
 use super::image::{self, Sight};
 use super::input::Input;
 use super::link::{Link, Target};
-use super::notes::{Notes, REFUSE};
+use super::notes::{LEFT, Notes, PRESSED};
 use super::reading::{self, GONE, TOLD};
 use super::{pin::Pin, sound};
 
@@ -63,7 +63,12 @@ pub fn run(target: Target) -> Result<()> {
     let (packets, to_play) = std::sync::mpsc::sync_channel(reading::SOUNDS);
     let heard = std::thread::Builder::new().name("som".into()).spawn(move || sound::run(to_play))?;
     links.send(link.clone()).ok().context("o fio da imagem acabou")?;
-    STATE.set(Some(State { link: link.clone(), input: Input::new(link.clone()), notes: Notes::new(window, &target.title, pin.area()), pin }));
+    STATE.set(Some(State {
+        link: link.clone(),
+        input: Input::new(link.clone(), pin.room()),
+        notes: Notes::new(window, &target.title, pin.area(), pin.room()),
+        pin,
+    }));
     std::thread::Builder::new().name("leitura".into()).spawn(move || reading::run(read, handle, &units, &packets))?;
     // Fora do estado: o foco chega logo, por uma mensagem que também o usa.
     if let Some(pin) = with(|state| state.pin.clone()) {
@@ -111,8 +116,12 @@ unsafe extern "system" fn proc(window: HWND, message: u32, first: WPARAM, second
             with(|state| state.notes.stopped());
             return 0;
         }
-        REFUSE => {
-            with(|state| state.notes.refuse(&state.link));
+        PRESSED => {
+            with(|state| state.notes.pressed(first, &state.link));
+            return 0;
+        }
+        LEFT => {
+            with(|state| state.notes.left());
             return 0;
         }
         WM_TIMER if Pin::owns(first) => {
@@ -129,6 +138,11 @@ unsafe extern "system" fn proc(window: HWND, message: u32, first: WPARAM, second
         WM_DISPLAYCHANGE => with(|state| state.pin.changed(window)).and(None),
         // Nem o protetor de ecrã nem o menu da janela: as teclas são do outro computador.
         WM_SYSCOMMAND if [SC_KEYMENU, SC_SCREENSAVE, SC_MONITORPOWER].contains(&(first as u32 & 0xfff0)) => return 0,
+        WM_MOUSEMOVE => with(|state| {
+            state.notes.touch(second, state.input.dragging());
+            state.input.take(window, message, first, second)
+        })
+        .flatten(),
         _ => with(|state| state.input.take(window, message, first, second)).flatten(),
     };
     // SAFETY: o que não é nosso segue para o sistema.

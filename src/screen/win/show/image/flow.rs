@@ -15,23 +15,26 @@ const STUCK: u32 = 120;
 
 pub struct Flow<T: Fn(Sight)> {
     /// `None`: a placa perdeu-se e ainda não voltou.
-    picture: Option<Picture>,
+    pub(super) picture: Option<Picture>,
     window: isize,
-    room: Size,
+    pub(super) room: Size,
     shown: (u32, u32),
     link: Link,
-    tell: T,
+    pub(super) tell: T,
     /// Só uma imagem inteira serve.
     waiting: bool,
     last: u64,
     silent: u32,
     asked: Option<Instant>,
+    /// A imagem à vista, até começar a vir outra: com a ligação caída é ela que encolhe.
+    pub(super) seen: Option<Frame>,
+    pub(super) kept: u32,
 }
 
 impl<T: Fn(Sight)> Flow<T> {
     pub fn new(picture: Picture, window: isize, room: Size, link: Link, tell: T) -> Flow<T> {
         let shown = room.get();
-        Flow { picture: Some(picture), window, room, shown, link, tell, waiting: true, last: 0, silent: 0, asked: Some(Instant::now()) }
+        Flow { picture: Some(picture), window, room, shown, link, tell, waiting: true, last: 0, silent: 0, asked: Some(Instant::now()), seen: None, kept: 0 }
     }
 
     fn again(&mut self, why: &str) {
@@ -56,11 +59,13 @@ impl<T: Fn(Sight)> Flow<T> {
     }
 
     pub fn follow_size(&mut self) {
+        self.follow_dock();
         let size = self.room.get();
         if size == self.shown {
             return;
         }
         self.shown = size;
+        self.seen = None;
         if let Some(picture) = &mut self.picture
             && let Err(problem) = picture.presenter.resize(size)
         {
@@ -77,6 +82,8 @@ impl<T: Fn(Sight)> Flow<T> {
             return None;
         }
         self.last = unit.micros;
+        // O descodificador tem poucas imagens: não se lhe prende nenhuma a mais.
+        self.seen = None;
         match self.picture.as_mut()?.decoder.decode(&unit.data, unit.micros) {
             Ok(Some(frame)) => {
                 (self.waiting, self.silent) = (false, 0);
@@ -97,20 +104,9 @@ impl<T: Fn(Sight)> Flow<T> {
         }
     }
 
-    pub fn present(&mut self, frame: Frame) {
-        let Some(picture) = &mut self.picture else { return };
-        match picture.presenter.show(&frame) {
-            Ok(()) => (self.tell)(Sight::Arrived(frame.form.shown[2], frame.form.shown[3])),
-            Err(problem) => {
-                drop(frame);
-                self.fail(&problem);
-            }
-        }
-    }
-
-    fn fail(&mut self, problem: &anyhow::Error) {
+    pub(super) fn fail(&mut self, problem: &anyhow::Error) {
         eprintln!("visor: {problem:#}");
-        (self.waiting, self.silent) = (true, 0);
+        (self.waiting, self.silent, self.seen) = (true, 0, None);
         (self.tell)(Sight::Stopped);
         if let Err(problem) = self.restart() {
             eprintln!("visor: a placa gráfica não voltou: {problem:#}");
