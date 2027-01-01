@@ -36,7 +36,7 @@ pub struct Both {
 }
 
 impl Both {
-    fn new(first: Option<Look>) -> Self {
+    pub fn new(first: Option<Look>) -> Self {
         let mut case = case();
         let (helper, viewer) = case.joined();
         let screen = Screen { now: Ok(first), moved: false, acts: vec![], looks: 0 };
@@ -103,10 +103,10 @@ fn in_doubt_it_waits_without_picture_or_click() {
     both.screen.now = Ok(None);
     assert_eq!(both.say(Reply::Click(1, 40, 300)), Ok(true));
     assert_eq!(both.after(0), Ok(vec![Seen::Refused]));
-    assert_eq!(both.after(150), Ok(vec![]));
+    assert_eq!(both.after(500), Ok(vec![]));
     assert!(both.screen.acts.is_empty());
     both.screen.now = Ok(Some(look(&paint(&first, (400, 30)))));
-    assert_eq!(both.after(150), Ok(vec![Seen::Picture(2)]));
+    assert_eq!(both.after(500), Ok(vec![Seen::Picture(2)]));
 }
 
 #[test]
@@ -124,11 +124,11 @@ fn another_prompt_or_a_password_ends_it() {
     for next in [Prompt { born: 8, ..ONE }, Prompt { window: 51, ..ONE }, Prompt { process: 9, ..ONE }] {
         let mut both = Both::armed(&picture);
         both.screen.now = Ok(Look::taken(&watch(next), picture.clone(), &watch(next)));
-        assert_eq!(both.after(150), Err(Refused::Session));
+        assert_eq!(both.after(500), Err(Refused::Session));
     }
     let mut both = Both::armed(&picture);
     both.screen.now = Err(Refused::Mode);
     assert_eq!(both.say(Reply::Click(1, 40, 300)), Ok(true));
     assert!(both.screen.acts.is_empty());
-    assert_eq!(both.after(0), Err(Refused::Mode));
+    assert_eq!(both.after(500), Err(Refused::Mode));
 }

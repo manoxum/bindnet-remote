@@ -8,8 +8,9 @@ use super::picture::{Look, over, refused};
 use super::{Channel, Prompt};
 use crate::Refused;
 
-/// Entre duas capturas.
-const PACE: Duration = Duration::from_millis(100);
+/// Entre duas capturas, e sempre a este ritmo: uma imagem que saísse logo que algo muda dizia ao agente quando se
+/// carrega numa tecla.
+const PACE: Duration = Duration::from_millis(500);
 /// Enquanto não houver a primeira imagem: o pedido nasce do tamanho do ecrã, e só depois se desenha.
 const EAGER: Duration = Duration::from_millis(40);
 /// Um sinal, mesmo sem nada a dizer.
@@ -75,8 +76,6 @@ impl Talk {
             self.count.streak = self.count.streak.max(self.count.now);
             self.queue.push_back(refused());
         }
-        // Com clique ou sem ele, o que se vê pode ter mudado: olha-se já.
-        self.looked = None;
         Ok(true)
     }
 
