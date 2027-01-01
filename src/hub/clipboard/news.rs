@@ -26,7 +26,11 @@ impl Hub {
             // Compara-se com o que havia ao pedir: o copiado depois do pedido não se perde.
             News::Started(batch) => peer.clip.before = peer.clip.baseline().map(|before| (batch, before)),
             News::Arrived(whole) if whole.carried => match self.carry.expects(node, whole.batch) {
-                Some(spot) => incoming::keep_at(whole, dir, node.to_string(), spot, self.events.clone()),
+                Some(spot) => {
+                    if let Some(whole) = self.pass_onwards(node, whole) {
+                        incoming::keep_at(whole, dir, node.to_string(), spot, self.events.clone());
+                    }
+                }
                 None => self.landed(node, whole.batch, whole.tops()),
             },
             News::Arrived(whole) if whole.dropped => incoming::keep_at(whole, dir, node.to_string(), Spot::default(), self.events.clone()),

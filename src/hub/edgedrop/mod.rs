@@ -33,6 +33,9 @@ pub struct Carry {
     /// Por referência: o que daqui se oferece e o que de lá se mostra cá.
     offer: Option<offer::Offer>,
     land: land::Land,
+    /// Um nó mostrado num monitor: o que sabe o mostrado e o que sabe quem o mostra.
+    view: held::view::View,
+    shown: land::Shown,
     /// O nó cujos ficheiros se arrastam agora para uma aplicação daqui.
     delivering: Option<String>,
     /// Quando fechou a última faixa em que nada entrou.
@@ -45,6 +48,12 @@ impl Peer {
     /// Ligado, computador, e disse que guarda o que se larga na borda.
     pub(super) fn takes_drops(&self) -> bool {
         self.connected() && !self.node.mobile && self.greeting.as_ref().is_some_and(|greeting| greeting.can.drops)
+    }
+
+    /// O ecrã que se vê quando se mostra este nó, em píxeis: o principal.
+    pub(super) fn shown_size(&self) -> (u32, u32) {
+        let Some(greeting) = &self.greeting else { return (0, 0) };
+        greeting.screens.iter().find(|screen| screen.primary).map_or((greeting.width, greeting.height), |screen| (screen.width, screen.height))
     }
 
     /// Atravessa por referência.
@@ -80,6 +89,8 @@ impl Hub {
 
     pub(super) fn aim_drops(&mut self) {
         self.recheck_carry();
+        self.tell_shown_ways();
+        self.note_viewer();
         dropzone::aim(self.drop_sides().into_iter().map(|(side, _)| side));
         self.aim_doors();
     }
@@ -106,7 +117,7 @@ impl Hub {
             let on: Vec<_> = if entry { vec![None] } else { on.collect() };
             on.into_iter().map(move |on| crate::appwindow::doors::Door { side, name: name.clone(), on })
         });
-        doors.collect()
+        doors.chain(self.view_doors()).collect()
     }
 
     #[cfg(not(target_os = "macos"))]

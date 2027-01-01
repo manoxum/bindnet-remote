@@ -14,7 +14,7 @@ use crate::wire::frames::CARRY;
 
 impl Peer {
     /// O interruptor dos ficheiros está ligado cá e lá; um nó antigo não diz como o tem.
-    pub(super) fn accepts_files(&self) -> bool {
+    pub(in crate::hub::edgedrop) fn accepts_files(&self) -> bool {
         self.node.clipboard_files && self.greeting.as_ref().and_then(|greeting| greeting.takes_files) != Some(false)
     }
 }

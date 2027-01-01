@@ -27,9 +27,14 @@ impl Whole {
         store::remove(self.root);
     }
 
+    /// Acaba de pôr o lote no disco e diz o que enviar; o lote continua de quem o tem.
+    pub fn lay(&self) -> Option<Vec<PathBuf>> {
+        store::complete(&self.root, &self.entries).ok()
+    }
+
     /// Acaba de pôr o lote no disco e diz a pasta dele e o que arrastar.
     pub fn tops(self) -> Option<(PathBuf, Vec<PathBuf>)> {
-        let tops = store::complete(&self.root, &self.entries).ok()?;
+        let tops = self.lay()?;
         Some((self.root, tops))
     }
 }

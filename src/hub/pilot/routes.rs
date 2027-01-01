@@ -8,6 +8,7 @@ use crate::hub::Peer;
 use crate::input::edge::Area;
 use crate::input::edge::borders::Borders;
 use crate::input::grid::{self, Cell};
+use crate::input::span::Span;
 use crate::wire::frames::Side;
 
 /// Um vizinho: de que lado de que monitor daqui está.
@@ -31,18 +32,27 @@ impl Pilot {
     /// contas do andar do rato.
     pub(in crate::hub) fn ways(&self, peers: &BTreeMap<String, Peer>) -> (Option<u8>, Vec<(Side, Way)>) {
         let Some(away) = &self.away else { return (None, vec![]) };
+        (away.screen, self.around(peers, away.span))
+    }
+
+    /// O mesmo à volta do monitor daqui que mostra `node`.
+    pub(in crate::hub) fn around_shown(&self, peers: &BTreeMap<String, Peer>, node: &str) -> Vec<(Side, Way)> {
+        let cell = self.projected.iter().find(|(_, shown)| *shown == node).map(|(cell, _)| *cell);
+        cell.map(|cell| self.around(peers, Span::new(cell, 1, 1))).unwrap_or_default()
+    }
+
+    fn around(&self, peers: &BTreeMap<String, Peer>, span: Span) -> Vec<(Side, Way)> {
         let (found, screens) = (self.targets(peers), self.screens());
-        let all: Vec<Cell> =
-            found.keys().copied().chain(screens.iter().map(|screen| screen.0)).filter(|cell| !away.span.cells().any(|own| own == *cell)).collect();
+        let all: Vec<Cell> = found.keys().copied().chain(screens.iter().map(|screen| screen.0)).filter(|cell| !span.cells().any(|own| own == *cell)).collect();
         let way = |side: Side| {
-            let (from, at) = away.span.leave(side, 0.5);
+            let (from, at) = span.leave(side, 0.5);
             let (there, _) = grid::step(&all, &[], from, side, at)?;
             if screens.iter().any(|screen| screen.0 == there) {
                 return Some(Way::Home(self.projected.get(&there).cloned()));
             }
             found.get(&there).filter(|target| !target.peer.is_walled()).map(|target| Way::Node(target.peer.node.id.clone()))
         };
-        (away.screen, SIDES.into_iter().filter_map(|side| Some((side, way(side)?))).collect())
+        SIDES.into_iter().filter_map(|side| Some((side, way(side)?))).collect()
     }
 
     /// O monitor daqui que se segue na grelha, sem nenhum nó pelo meio, se o sistema não os tiver

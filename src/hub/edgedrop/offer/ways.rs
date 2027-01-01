@@ -33,7 +33,7 @@ impl Hub {
     }
 
     /// Esse computador recebe o que lá chegue levado por este rato.
-    pub(super) fn takes_onwards(&self, node: &str) -> bool {
+    pub(in crate::hub::edgedrop) fn takes_onwards(&self, node: &str) -> bool {
         self.peers.get(node).is_some_and(|peer| peer.node.is_mine_to_control() && peer.takes_ghost() && peer.accepts_files())
     }
 }

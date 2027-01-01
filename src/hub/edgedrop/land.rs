@@ -16,17 +16,23 @@ const LIST: Duration = Duration::from_secs(30);
 /// Uma referência que ninguém larga.
 const SHOWN_FOR: Duration = Duration::from_secs(90);
 
+mod pull;
 mod skeleton;
 mod state;
+mod view;
 mod ways;
 
 pub(in crate::hub::edgedrop) use state::{Ghost, Land};
+pub(in crate::hub::edgedrop) use view::Shown;
 
 impl Hub {
     pub(in crate::hub) fn carry_frame(&mut self, node: &str, data: &[u8]) {
         let Some((&kind, rest)) = data.split_first() else { return };
         if kind == WAYS {
             return self.ways_arrived(node, rest);
+        }
+        if self.onwards_asked(node, kind, rest) || self.view_answered(node, kind, rest) {
+            return;
         }
         let Some((batch, label)) = rest.split_at_checked(4) else { return };
         let batch = u32::from_be_bytes(batch.try_into().unwrap_or_default());
@@ -100,7 +106,7 @@ impl Hub {
         let kind = match spot {
             Some(spot) if allowed && ghost.since.elapsed() >= SEEN => {
                 peer.clip.inbound.expect(batch, !ghost.local);
-                self.carry.land.waiting = Some((node.into(), batch, spot.taken_by(ghost.local), Instant::now()));
+                self.carry.awaits(node, batch, spot.taken_by(ghost.local));
                 note("referência largada: pedem-se os ficheiros");
                 SEND
             }
@@ -118,10 +124,8 @@ impl Hub {
 
     /// A lista pedida que não veio, e a referência esquecida, acabam.
     pub(super) fn land_tick(&mut self) {
-        let coming = |node: &str, batch| self.peers.get(node).is_some_and(|peer| peer.clip.inbound.holds(batch));
-        if self.carry.land.waiting.take_if(|(node, batch, _, since)| since.elapsed() > LIST && !coming(node, *batch)).is_some() {
-            note("os ficheiros pedidos não chegaram a começar em 30 s");
-        }
+        self.view_tick();
+        self.waiting_tick();
         if self.carry.land.ghost.as_ref().is_some_and(|ghost| ghost.since.elapsed() > SHOWN_FOR) {
             note("referência à vista há 90 s sem se largar: retirada");
             self.hide_ghost(true);
@@ -133,7 +137,9 @@ impl Hub {
         if self.carry.land.ghost.as_ref().is_some_and(|ghost| ghost.node == node) {
             self.hide_ghost(false);
         }
-        self.carry.land.waiting.take_if(|waiting| waiting.0 == node);
+        self.carry.land.waiting.retain(|waiting| waiting.0 != node);
+        self.view_gone(node);
+        self.shown_gone(node);
         self.offer_gone(node);
     }
 }
