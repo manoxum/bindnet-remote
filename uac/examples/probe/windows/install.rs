@@ -11,7 +11,7 @@ use windows_sys::Win32::UI::Shell::IsUserAnAdmin;
 use super::system::{failed, program_files, wide};
 use super::{Result, folder, report, service};
 
-const LIMIT: Duration = Duration::from_secs(120);
+const LIMIT: Duration = Duration::from_secs(235);
 
 /// Ao sair, também em erro: parar, apagar e fechar.
 struct Service(SC_HANDLE);
@@ -59,7 +59,7 @@ fn create(command: &str) -> Result<Service> {
     }
 }
 
-pub fn run() -> Result {
+pub fn run(what: &str) -> Result {
     // SAFETY: sem argumentos.
     if unsafe { IsUserAnAdmin() } == 0 {
         return Err("abra a consola como administrador".into());
@@ -70,7 +70,7 @@ pub fn run() -> Result {
         return Err("copie o probe.exe para uma pasta dentro de Program Files e corra-o de lá".into());
     }
     let started = Instant::now();
-    let service = create(&format!("\"{}\" service", exe.display()))?;
+    let service = create(&format!("\"{}\" service {what}", exe.display()))?;
     let folder = folder::create()?;
     // SAFETY: o serviço é nosso; sem argumentos a passar.
     if unsafe { StartServiceW(service.0, 0, std::ptr::null()) } == 0 {
@@ -79,8 +79,7 @@ pub fn run() -> Result {
     // Fica já marcado: desaparece ao parar, mesmo que esta consola se feche.
     // SAFETY: o serviço é nosso.
     unsafe { DeleteService(service.0) };
-    println!("À espera (até 90 s): abra agora um pedido de administrador, por exemplo Iniciar > cmd > «Executar como administrador».");
-    println!("Deixe-o aberto uns 20 s antes de responder.");
+    println!("À espera de um pedido de administrador. Abra um agora, por exemplo Iniciar > cmd > «Executar como administrador».");
     loop {
         std::thread::sleep(Duration::from_millis(500));
         // SAFETY: a estrutura é nossa.
@@ -93,7 +92,7 @@ pub fn run() -> Result {
             break;
         }
         if started.elapsed() > LIMIT {
-            eprintln!("passaram 2 minutos: a parar");
+            eprintln!("passou o tempo todo: a parar");
             break;
         }
     }

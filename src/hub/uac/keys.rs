@@ -3,13 +3,20 @@
 use std::io::Write;
 use std::path::Path;
 
-use bindnet_uac::{Identity, fingerprint};
+use bindnet_uac::{Identity, PublicKey, fingerprint};
+
+fn name(node: &str) -> Option<String> {
+    let name: String = node.chars().filter(|one| one.is_ascii_alphanumeric() || matches!(one, '-' | '_')).take(64).collect();
+    (!name.is_empty()).then_some(name)
+}
+
+/// A identidade do ajudante desse Windows, fixada ao ligar. Nunca se troca sozinha.
+pub fn pinned(dir: &Path, node: &str) -> Option<PublicKey> {
+    std::fs::read(dir.join("uac").join(format!("{}.pin", name(node)?))).ok()?.try_into().ok()
+}
 
 pub fn identity(dir: &Path, node: &str) -> Option<Identity> {
-    let name: String = node.chars().filter(|one| one.is_ascii_alphanumeric() || matches!(one, '-' | '_')).take(64).collect();
-    if name.is_empty() {
-        return None;
-    }
+    let name = name(node)?;
     let folder = dir.join("uac");
     let secret = folder.join(format!("{name}.key"));
     if let Ok(bytes) = std::fs::read(&secret) {

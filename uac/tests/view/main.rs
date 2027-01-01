@@ -1,6 +1,13 @@
 //! O agente é o adversário: vê tudo o que passa e pode guardar, trocar, repetir ou cortar.
+mod answer;
 mod conversation;
 mod hello;
+mod pace;
+mod picture;
+mod settle;
+mod talk;
+mod target;
+mod whole;
 
 use std::time::{Duration, Instant};
 

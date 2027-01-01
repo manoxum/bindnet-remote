@@ -1,18 +1,25 @@
-//! Ver um UAC dentro da projeção: desenho e ameaças em `docs/SoT/uac-view.md`. Aqui só há as chaves, a
-//! apresentação e a cifra; captar e mostrar vêm depois. O agente só transporta, e é ele o adversário.
+//! Ver um UAC dentro da projeção: desenho e ameaças em `docs/SoT/uac-view.md`. Aqui há as chaves, a
+//! apresentação, a cifra, a imagem e quando conta um clique; captar e mostrar é de cada sistema. O agente só transporta, e é ele o adversário.
+mod answer;
 mod channel;
 mod enrol;
 mod keys;
 mod offer;
-mod pulse;
+mod picture;
+mod talk;
 mod tries;
 mod viewer;
 
+pub use answer::{Act, Desk, Reply};
 pub use channel::{Channel, MAX_PIECE, MAX_REPLY, VIEW_SILENCE};
 pub use enrol::{Asked, Enrol, Opened, REPLY_SIZE, REVEAL_SIZE};
 pub use offer::Offer;
+pub use picture::{Board, Look, MAX_SIDE, Picture, Prompt, Seen, Watch, over, refused, whole};
+pub use talk::{Count, Stage, Talk};
 pub use tries::{TRIES_SIZE, Tries};
 pub use viewer::view;
+
+use ring::rand::{SecureRandom, SystemRandom};
 
 use crate::identity::PublicKey;
 use crate::{Mode, Refused};
@@ -26,6 +33,13 @@ const SEALED: u8 = 7;
 const BODY: usize = 3 + 16 + 32 + 32;
 /// O tamanho fixo da oferta e da resposta.
 pub const HELLO_SIZE: usize = BODY + 64;
+
+/// A sessão de uma visão, igual por fora a um desafio de UAC. É própria: o dos gestos da borda muda quando se perde um.
+pub fn challenge() -> Option<[u8; crate::CHALLENGE_SIZE]> {
+    let mut all = [Mode::Prompt.mark(); crate::CHALLENGE_SIZE];
+    SystemRandom::new().fill(&mut all[1..]).ok()?;
+    Some(all)
+}
 
 /// O que cada lado diz de si, antes da assinatura.
 struct Hello {

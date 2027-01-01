@@ -1,4 +1,5 @@
-//! O serviço temporário: lança `capture` na secretária do UAC da sessão da consola e espera.
+//! O serviço temporário: lança o ensaio na secretária do UAC da sessão da consola e espera.
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -14,11 +15,14 @@ use super::system::{failed, wide};
 use super::{Result, report, spawn};
 
 pub const NAME: &str = "BindnetUacProbe";
-/// Acima disto o `capture` é morto.
-pub const LONGEST: Duration = Duration::from_secs(110);
+/// Acima disto o ensaio é morto.
+pub const LONGEST: Duration = Duration::from_secs(220);
+/// Qual dos ensaios se lança.
+static WHAT: OnceLock<&str> = OnceLock::new();
 static STOP: AtomicBool = AtomicBool::new(false);
 
-pub fn run() -> Result {
+pub fn run(what: &'static str) -> Result {
+    let _ = WHAT.set(what);
     let mut name = wide(NAME);
     let table = [
         SERVICE_TABLE_ENTRYW { lpServiceName: name.as_mut_ptr(), lpServiceProc: Some(main) },
@@ -59,15 +63,15 @@ unsafe extern "system" fn main(_: u32, _: *mut *mut u16) {
 fn watch() -> Result {
     // SAFETY: sem argumentos.
     let session = unsafe { WTSGetActiveConsoleSessionId() };
-    let child = spawn::helper(session, "capture", spawn::SECURE)?;
+    let child = spawn::helper(session, WHAT.get().copied().unwrap_or("capture"), spawn::SECURE)?;
     let started = Instant::now();
     // SAFETY: o identificador é do processo que lançámos.
     while unsafe { WaitForSingleObject(child.0, 200) } != WAIT_OBJECT_0 {
         if STOP.load(Ordering::SeqCst) || started.elapsed() > LONGEST {
-            report::line("o capture não saiu a tempo: terminado");
+            report::line("o ensaio não saiu a tempo: terminado");
             // SAFETY: o identificador é do processo que lançámos.
             if unsafe { TerminateProcess(child.0, 1) } == 0 {
-                return Err(failed("terminar o capture"));
+                return Err(failed("terminar o ensaio"));
             }
             break;
         }

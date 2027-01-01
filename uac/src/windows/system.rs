@@ -1,9 +1,12 @@
 //! Pedaços comuns do Windows.
 use std::path::PathBuf;
 
-use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE};
+use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, LocalFree};
+use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+use windows_sys::Win32::Security::{GetTokenInformation, PSID, TOKEN_USER, TokenUser};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+use windows_sys::Win32::System::Threading::CreateEventW;
 use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     MB_DEFBUTTON2, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW,
@@ -18,11 +21,54 @@ pub const YES: i32 = 6;
 /// Um identificador que se fecha sozinho.
 pub struct Handle(pub HANDLE);
 
+#[cfg(test)]
+impl Handle {
+    pub fn signal(&self) {
+        // SAFETY: o identificador está aberto.
+        unsafe { windows_sys::Win32::System::Threading::SetEvent(self.0) };
+    }
+}
+
 impl Drop for Handle {
     fn drop(&mut self) {
         // SAFETY: só se guardam identificadores que abrimos.
         unsafe { CloseHandle(self.0) };
     }
+}
+
+/// Um SID em texto.
+///
+/// # Safety
+/// `sid` aponta para um SID válido.
+pub unsafe fn sid(sid: PSID) -> Option<String> {
+    let mut text = std::ptr::null_mut();
+    // SAFETY: o texto devolvido lê-se até ao zero e liberta-se com LocalFree.
+    unsafe {
+        if ConvertSidToStringSidW(sid, &mut text) == 0 {
+            return None;
+        }
+        let length = (0..).take_while(|at| *text.add(*at) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+        LocalFree(text.cast());
+        Some(sid)
+    }
+}
+
+/// De quem é um testemunho.
+pub fn user(token: &Handle) -> Option<String> {
+    let (mut user, mut size) = ([0u64; 64], 0);
+    // SAFETY: tampão alinhado e com o tamanho declarado; o SID aponta para ele.
+    unsafe {
+        let read = GetTokenInformation(token.0, TokenUser, user.as_mut_ptr().cast(), size_of_val(&user) as u32, &mut size);
+        (read != 0).then(|| sid((*user.as_ptr().cast::<TOKEN_USER>()).User.Sid)).flatten()
+    }
+}
+
+/// Um acontecimento sem nome, que fica à mão até se repor.
+pub fn event() -> Option<Handle> {
+    // SAFETY: sem argumentos.
+    let event = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
+    (!event.is_null()).then_some(Handle(event))
 }
 
 pub fn wide(text: &str) -> Vec<u16> {

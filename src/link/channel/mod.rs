@@ -11,6 +11,8 @@ use super::queue::Queue;
 mod measures;
 mod peer;
 mod pieces;
+#[cfg(test)]
+mod seen_tests;
 mod send;
 mod serve;
 

@@ -1,6 +1,7 @@
 use super::*;
 
 #[tokio::test(start_paused = true)]
+#[cfg_attr(not(target_os = "linux"), ignore = "só o Linux cria o monitor extra")]
 async fn an_extra_monitor_keeps_the_mouse_here() {
     let (mut a, mut b) = pair(("send", "receive")).await;
     assert_eq!(a.grabbed(), [Grab::Edges(vec![Side::Right].into())]);
@@ -21,6 +22,7 @@ async fn an_extra_monitor_keeps_the_mouse_here() {
 }
 
 #[tokio::test(start_paused = true)]
+#[cfg_attr(not(target_os = "linux"), ignore = "só o Linux cria o monitor extra")]
 async fn an_external_display_session_needs_no_click() {
     let (mut a, mut b) = pair(("send", "receive")).await;
     a.change(|node| node.display = "send".into());

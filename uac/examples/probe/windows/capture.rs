@@ -31,7 +31,8 @@ pub fn secure() -> bool {
     }
 }
 
-pub fn run() -> Result {
+/// O que qualquer dos ensaios faz primeiro; devolve a sessão.
+pub fn prepare() -> Result<u32> {
     // Se uma chamada do Windows encravar, o processo sai na mesma.
     std::thread::spawn(|| {
         std::thread::sleep(service::LONGEST);
@@ -47,6 +48,11 @@ pub fn run() -> Result {
             return Err(failed("saber a sessão"));
         }
     }
+    Ok(session)
+}
+
+pub fn run() -> Result {
+    let session = prepare()?;
     line(&format!("à espera do consent.exe na sessão {session}"));
     let started = Instant::now();
     let first = loop {

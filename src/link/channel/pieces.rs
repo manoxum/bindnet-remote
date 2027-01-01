@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use super::Link;
 use crate::link::Frame;
 use crate::wire::conn::Writer;
-use crate::wire::frames::{CHUNK, CLIPBOARD, MAX_CLIPBOARD, MAX_FRAME, PIECE, TUNNEL_DATA, VIDEO};
+use crate::wire::frames::{CHUNK, CLIPBOARD, MAX_CLIPBOARD, MAX_FRAME, PIECE, TUNNEL_DATA, UAC_VIEW, VIDEO};
 
 /// Quanto uma tecla espera, no pior caso, atrás de um pedaço: no Bluetooth (perto de 200 KB/s) são
 /// cinco milissegundos; no cabo e no hotspot, décimas.
@@ -15,6 +15,8 @@ const RADIO: usize = 1 << 10;
 const CABLE: usize = 2 << 10;
 const NEAR: usize = 4 << 10;
 const FAR: usize = 8 << 10;
+/// O maior pedaço da imagem de um UAC, com folga.
+const MAX_SEEN: usize = 64 << 10;
 const FIRST: u8 = 1;
 const LAST: u8 = 2;
 
@@ -24,6 +26,7 @@ fn most(kind: u8) -> Option<usize> {
     match kind {
         VIDEO | CHUNK | TUNNEL_DATA => Some(MAX_FRAME),
         CLIPBOARD => Some(MAX_CLIPBOARD),
+        UAC_VIEW => Some(MAX_SEEN),
         _ => None,
     }
 }

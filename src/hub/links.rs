@@ -92,7 +92,7 @@ impl Hub {
         if peer.by_adb().is_none() {
             self.pilot.forget(node);
         }
-        (peer.uac, peer.walled) = (None, None);
+        (peer.uac, peer.view, peer.walled) = (None, None, None);
         (peer.entered, peer.last_gesture, peer.showing, peer.sent_home) = (false, None, None, None);
         (peer.entered_by, peer.frameless, peer.windowed, peer.borrowed) = (None, false, false, false);
         (peer.offered, peer.lost, peer.awaiting_pin, peer.blocked) = (false, true, false, false);
@@ -108,6 +108,7 @@ impl Hub {
             peer.window = None;
         }
         self.uac_left(node);
+        self.uac_view_left(node);
         self.leave_room(node);
         self.end_window(node);
     }

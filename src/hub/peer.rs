@@ -72,6 +72,8 @@ pub struct Peer {
     pub entered: bool,
     /// Há um UAC ou uma janela de administrador nele a que este computador responde: os gestos da borda vão assinados.
     pub uac: Option<Box<super::uac::Steering>>,
+    /// O UAC dele que se está a ver aqui.
+    pub view: Option<Box<super::uac::Viewing>>,
     pub trust: super::uac::Trust,
     /// Quando disse que tem o ecrã seguro à frente (ver `is_walled`).
     pub walled: Option<Instant>,
@@ -162,6 +164,7 @@ impl Peer {
             held: Held::default(),
             entered: false,
             uac: None,
+            view: None,
             trust: Default::default(),
             walled: None,
             sent_home: None,

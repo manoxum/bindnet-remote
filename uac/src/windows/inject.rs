@@ -1,4 +1,6 @@
 //! `SendInput` na secretária onde o ajudante corre. Guarda o que ficou premido, para o repetir e largar.
+mod once;
+
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
@@ -9,6 +11,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
+
+pub use once::{click, press};
 
 /// O que está premido, e se já se fechou: depois disso nada mais entra.
 static HELD: Mutex<(Option<Held>, bool)> = Mutex::new((None, false));
@@ -42,17 +46,19 @@ fn button(button: u8, down: bool) -> INPUT {
 /// sabe onde está o cursor, e a contar do zero saltava para o canto.
 fn glide(x: i16, y: i16) -> Option<INPUT> {
     let mut at = POINT { x: 0, y: 0 };
-    // SAFETY: `at` é nosso; o resto só devolve números.
-    let [left, top, width, height] = unsafe {
-        if GetCursorPos(&mut at) == 0 {
-            return None;
-        }
-        [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|what| i64::from(GetSystemMetrics(what)))
-    };
-    let scale =
-        |at: i32, by: i16, start: i64, size: i64| (((i64::from(at) + i64::from(by) - start).clamp(0, size.max(1) - 1) * 65536 + 32768) / size.max(1)) as i32;
+    // SAFETY: `at` é nosso.
+    let known = unsafe { GetCursorPos(&mut at) } != 0;
+    known.then(|| aim(i64::from(at.x) + i64::from(x), i64::from(at.y) + i64::from(y)))
+}
+
+/// Ir a este ponto do ecrã.
+fn aim(x: i64, y: i64) -> INPUT {
+    // SAFETY: só devolve números.
+    let [left, top, width, height] =
+        unsafe { [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|what| i64::from(GetSystemMetrics(what))) };
+    let scale = |at: i64, start: i64, size: i64| (((at - start).clamp(0, size.max(1) - 1) * 65536 + 32768) / size.max(1)) as i32;
     let flags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-    Some(mouse(scale(at.x, x, left, width), scale(at.y, y, top, height), 0, flags))
+    mouse(scale(x, left, width), scale(y, top, height), 0, flags)
 }
 
 /// `false`: o Windows recusou, por exemplo com um UAC à frente.

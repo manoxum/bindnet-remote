@@ -74,6 +74,7 @@ impl Hub {
     pub(in crate::hub) fn holds_tick(&mut self) {
         self.peers.values().for_each(|peer| peer.links.confirm_held());
         self.peers.values_mut().for_each(Peer::confirm_signed);
+        self.uac_view_tick();
         let holding = self.peers.iter().filter(|(_, peer)| confirms(peer) && !peer.held.is_empty()).map(|(id, _)| id.clone()).collect();
         for node in self.room.stuck.lapsed(holding, Instant::now()) {
             self.let_up_all(&node, "deixou de confirmar as teclas ou os botões premidos");

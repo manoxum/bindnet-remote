@@ -1,4 +1,8 @@
 //! As chaves públicas autorizadas, em HKLM, onde só um administrador escreve.
+mod view;
+
+pub use view::{identity, may_view, viewers};
+
 use bindnet_uac::{MAX_CONTROLLERS, PublicKey};
 use windows_sys::Win32::System::Registry::{
     HKEY_LOCAL_MACHINE, REG_BINARY, RRF_RT_REG_BINARY, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW,
@@ -59,7 +63,7 @@ pub fn forget() {
     let key = wide(KEY);
     // SAFETY: textos terminados em zero.
     unsafe {
-        for value in [PROMPTS, WINDOWS, LOCK] {
+        for value in [PROMPTS, WINDOWS, LOCK, view::VIEWERS] {
             RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), wide(value).as_ptr());
         }
         RegDeleteTreeW(HKEY_LOCAL_MACHINE, key.as_ptr());

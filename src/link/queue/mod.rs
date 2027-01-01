@@ -18,7 +18,7 @@ const MAX_SOUND: usize = 20;
 
 pub type Frame = (u8, Vec<u8>);
 
-/// O que espera para sair: primeiro o controle, depois o som, a imagem e por fim ficheiros.
+/// O que espera para sair: primeiro o controle, depois o som, um UAC que se está a ver, a imagem e por fim ficheiros.
 /// Movimentos por enviar juntam-se num só, por isso um canal ocupado nunca acumula atraso.
 #[derive(Default)]
 pub struct Queue {
@@ -35,6 +35,8 @@ struct Waiting {
     control: VecDeque<Frame>,
     /// Pequeno e regular: atrás de uma imagem grande ouvia-se aos soluços.
     sound: VecDeque<Frame>,
+    /// A visão de um UAC: nada se salta nem se troca, e cede a vez aos gestos.
+    view: VecDeque<Frame>,
     media: VecDeque<Frame>,
     media_bytes: usize,
     bulk: VecDeque<Frame>,
