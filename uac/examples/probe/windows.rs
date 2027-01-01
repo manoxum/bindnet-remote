@@ -10,6 +10,7 @@ mod service;
 #[allow(dead_code)]
 #[path = "../../src/windows/spawn.rs"]
 mod spawn;
+mod states;
 #[allow(dead_code)]
 #[path = "../../src/windows/system.rs"]
 mod system;
@@ -20,17 +21,20 @@ pub type Result<T = ()> = std::result::Result<T, String>;
 pub fn run(arguments: &[String]) -> i32 {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let done = match words[..] {
-        ["run"] => install::run(),
-        ["service"] => service::run(),
+        ["run"] => install::run("capture"),
+        ["run", "states"] => install::run("states"),
+        ["service", "capture"] => service::run("capture"),
+        ["service", "states"] => service::run("states"),
         ["capture"] => capture::run(),
-        _ => Err("uso: probe run (numa consola de administrador)".into()),
+        ["states"] => states::run(),
+        _ => Err("uso: probe run [states] (numa consola de administrador)".into()),
     };
     match done {
         Ok(()) => 0,
         Err(problem) => {
             eprintln!("falhou: {problem}");
             // Lançados sem consola: fica no registo do ensaio.
-            if matches!(words.first(), Some(&"service" | &"capture")) {
+            if matches!(words.first(), Some(&"service" | &"capture" | &"states")) {
                 report::line(&format!("falhou: {problem}"));
             }
             1
