@@ -65,7 +65,8 @@ fn closed_encoders_do_not_pile_up_on_the_card() {
     assert!(used[19] < used[4] + 64, "sobe a cada abertura: {used:?}");
 }
 
-/// Cada captura vive no seu fio, como em `run`, e fechar a última não pode derrubar o programa.
+/// Cada captura vive no seu fio, como em `run`. Não guarda a queda que o `KEEP_COM` evita: sem ele este
+/// teste também passa; ela só se viu num programa à parte, a converter e a codificar imagens.
 #[test]
 #[ignore]
 fn closed_captures_do_not_bring_the_program_down() {
