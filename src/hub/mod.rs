@@ -19,7 +19,7 @@ mod permit;
 mod phones;
 mod pilot;
 mod restore;
-mod resume;
+pub mod resume;
 mod screens;
 mod session;
 mod sound;

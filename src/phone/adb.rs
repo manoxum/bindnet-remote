@@ -17,6 +17,11 @@ pub struct Device {
 }
 
 pub fn program() -> PathBuf {
+    // O instalador está a trocar a pasta onde ele está: aberto, não deixava.
+    #[cfg(windows)]
+    if crate::handover::alone() {
+        return PathBuf::new();
+    }
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("LOCALAPPDATA")).map(PathBuf::from).unwrap_or_default();
     let known = ["Android/Sdk/platform-tools/adb", "Library/Android/sdk/platform-tools/adb", "Android/Sdk/platform-tools/adb.exe"];
     known.iter().map(|path| home.join(path)).find(|path| path.exists()).unwrap_or_else(|| "adb".into())

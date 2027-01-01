@@ -25,6 +25,13 @@ fn marker() -> PathBuf {
     }
 }
 
+/// Um instalador está a trocar este programa.
+#[cfg(windows)]
+pub fn updating() -> bool {
+    let written = std::fs::metadata(marker()).and_then(|file| file.modified());
+    written.is_ok_and(|at| at.elapsed().unwrap_or_default() < UPDATING)
+}
+
 /// Porque é que não se chega ao outro, dito a quem tenta abrir o ecrã dele.
 pub(super) fn absent(peer: &Peer) -> &'static str {
     if peer.away.is_some_and(|at| at.elapsed() < UPDATING) {
@@ -103,6 +110,8 @@ impl Hub {
             return;
         }
         self.announced = written;
+        #[cfg(all(windows, not(test)))]
+        crate::handover::prepare();
         for peer in self.peers.values() {
             if peer.greeting.as_ref().is_some_and(|greeting| greeting.can.away) {
                 peer.links.send(AWAY, vec![]);

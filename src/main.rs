@@ -10,6 +10,8 @@ mod direct;
 mod dragout;
 mod dropzone;
 mod files;
+#[cfg(windows)]
+mod handover;
 mod hub;
 mod input;
 mod ipc;
@@ -61,6 +63,8 @@ async fn serve() -> anyhow::Result<()> {
         }
     };
     step("configuração recebida");
+    #[cfg(windows)]
+    handover::take_over().await;
     bindnet_p2p::home::start();
     let (events, waiting) = unbounded_channel();
     let hub = Hub::start(first, events.clone()).await?;
@@ -72,6 +76,8 @@ async fn serve() -> anyhow::Result<()> {
                 Err(problem) => eprintln!("pedido inválido: {problem}"),
             }
         }
+        #[cfg(windows)]
+        handover::stay().await;
     };
     tokio::select! { _ = hub.run(waiting) => {}, _ = read => {} }
     Ok(())
