@@ -21,6 +21,9 @@ enum Heard {
         x: f64,
         y: f64,
         at: [f64; 4],
+        /// A janela acabou onde começou: desistiu-se do arrasto (Escape).
+        #[serde(default)]
+        still: bool,
     },
     Window(View),
     Gone {
@@ -47,7 +50,7 @@ enum Heard {
 pub fn heard(line: &str) {
     match serde_json::from_str(line) {
         Ok(Heard::Begin { id }) => begin(id),
-        Ok(Heard::End { id, x, y, at: [left, top, width, height] }) => end(id, (x, y), Area { x: left, y: top, width, height }),
+        Ok(Heard::End { id, x, y, at: [left, top, width, height], still }) => end(id, (x, y), Area { x: left, y: top, width, height }, still),
         Ok(Heard::Window(view)) => seen(view),
         Ok(Heard::Gone { id }) => lost(id),
         Ok(Heard::Held { side, held, carries, ghost }) => {
@@ -87,7 +90,7 @@ fn begin(id: u64) {
     tell(Moved::Started { injected });
 }
 
-fn end(id: u64, at: (f64, f64), screen: Area) {
+fn end(id: u64, at: (f64, f64), screen: Area, still: bool) {
     let moving = state().moving.take();
     state().dragging.send_replace(false);
     let Some((_, injected)) = moving.filter(|(moved, _)| *moved == id) else {
@@ -95,7 +98,8 @@ fn end(id: u64, at: (f64, f64), screen: Area) {
     };
     let reached: Vec<Side> = touching(at, screen).collect();
     if reached.is_empty() {
-        return note(&format!("janela largada longe das bordas do ecrã ({})", whereabouts(at, screen)));
+        note(&format!("janela largada longe das bordas do ecrã ({})", whereabouts(at, screen)));
+        return super::lift::landed(id, at, injected, still);
     }
     crate::appwindow::doors::at(Some(at));
     let targets = state().targets.clone();
@@ -108,6 +112,7 @@ fn end(id: u64, at: (f64, f64), screen: Area) {
             "largada fora da porta, ou numa borda sem nó que possa mostrar a janela (largada em {reached:?}; recebem {targets:?}; {})",
             whereabouts(at, screen)
         ));
+        super::lift::landed(id, at, injected, still);
     } else if !window_capture_allowed() {
         note("sem a autorização direta do GNOME não se capta a janela");
     } else {

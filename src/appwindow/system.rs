@@ -30,6 +30,8 @@ pub enum Moved {
     Started { injected: bool },
     /// Uma janela foi largada com o cursor nestas bordas do ecrã.
     Dropped { window: isize, sides: Vec<Side>, injected: bool },
+    /// Uma janela largada fora de qualquer porta: só interessa se aí se vê o ecrã de um nó.
+    Landed { window: isize, at: (f64, f64), injected: bool },
     /// Um visor do Bindnet largado numa borda: não se apanha, muda-se o espelho.
     Mirror { title: String, sides: Vec<Side>, injected: bool },
     /// A janela solta fechou, foi minimizada ou a pessoa puxou-a de volta.

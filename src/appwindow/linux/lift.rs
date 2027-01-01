@@ -77,6 +77,10 @@ pub fn icon(window: isize) -> Option<String> {
 
 /// Largado o esqueleto: pede-se a imagem da janela, e o resto é o de uma largada na borda.
 pub fn fetch(window: isize) -> Option<Moved> {
+    if !window_capture_allowed() {
+        note("sem a autorização direta do GNOME não se capta a janela");
+        return None;
+    }
     tokio::spawn(super::events::capture(window as u64, vec![], false));
     None
 }
@@ -84,4 +88,12 @@ pub fn fetch(window: isize) -> Option<Moved> {
 /// O título, se a janela é um visor do Bindnet.
 pub(super) fn viewer(id: u64) -> Option<String> {
     state().seen.get(&id).map(|view| view.title.clone()).filter(|title| crate::appwindow::protocol::is_viewer(title))
+}
+
+/// Longe das portas o arrasto é só do GNOME, a não ser que o monitor mostre um nó: sabe-o o centro.
+pub(super) fn landed(id: u64, at: (f64, f64), injected: bool, still: bool) {
+    crate::appwindow::doors::at(None);
+    if viewer(id).is_none() && !still {
+        super::tell(Moved::Landed { window: id as isize, at, injected });
+    }
 }

@@ -18,6 +18,7 @@ impl Hub {
         match moved {
             Moved::Started { injected } => self.drag_started(injected),
             Moved::Dropped { window, sides, injected } => self.window_dropped(window, &sides, injected),
+            Moved::Landed { window, at, injected } => self.window_landed(window, at, injected),
             Moved::Mirror { title, sides, injected } => self.mirror_dropped(&title, &sides, injected),
             Moved::Lost(window) => self.window_lost(window),
             Moved::Resized(window) => self.window_resized(window),
@@ -30,7 +31,9 @@ impl Hub {
     /// A janela é a que o sistema disse; o destino depende de quem a arrastou (ver `drag`).
     pub(in crate::hub) fn window_dropped(&mut self, window: isize, sides: &[Side], injected: bool) {
         // Quem já vê este ecrã tem o visor ocupado: recusava o segundo.
-        let Some(node) = self.lifted_to(window).or_else(|| self.receiver_of(sides, injected)) else { return };
+        // Sem borda é a que se pediu ao sistema; numa borda, um pedido anterior que falhou não conta.
+        let asked = self.lifted_to(window).filter(|_| sides.is_empty());
+        let Some(node) = asked.or_else(|| self.receiver_of(sides, injected)) else { return };
         let gate = self.gate(&node);
         if !self.window_share.origin.start(&node, window, gate) {
             return note("já há uma janela solta, ou o acordo não chega");

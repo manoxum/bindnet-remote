@@ -1,4 +1,5 @@
 //! O que se faz no princípio e no fim de cada arrasto, com a razão de cada um que não passa.
+use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
 use windows_sys::Win32::Foundation::{HWND, POINT};
@@ -9,7 +10,11 @@ use super::watch::{INJECTED, MOVING, REMOTE, TARGETS, bit, button_down, tell};
 use super::{Moved, inject, lift, window};
 use crate::appwindow::detect::{is_move, touching, whereabouts};
 use crate::appwindow::log::note;
+use crate::input::edge::Area;
 use crate::wire::frames::Side;
+
+/// Onde a janela estava quando se pegou nela: se acabar no mesmo sítio, desistiu-se (Escape).
+static FROM: Mutex<Option<Area>> = Mutex::new(None);
 
 pub fn cursor() -> (f64, f64) {
     let mut at = POINT { x: 0, y: 0 };
@@ -53,6 +58,7 @@ pub(super) unsafe extern "system" fn on_move(_: HWINEVENTHOOK, event: u32, hwnd:
             Some(why) => note(why),
             None => {
                 INJECTED.store(injected, Ordering::Relaxed);
+                *FROM.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = window::bounds(hwnd);
                 lift::fresh();
                 // Um visor não atravessa como esqueleto: larga-se na porta e muda-se o espelho.
                 if viewer(hwnd).is_some() {
@@ -65,6 +71,14 @@ pub(super) unsafe extern "system" fn on_move(_: HWINEVENTHOOK, event: u32, hwnd:
         }
     } else if MOVING.swap(0, Ordering::Relaxed) == handle {
         dropped(hwnd);
+    }
+}
+
+/// Longe das portas o arrasto é só do Windows, a não ser que o monitor mostre um nó: sabe-o o centro.
+fn landed(hwnd: HWND, at: (f64, f64), injected: bool) {
+    let from = FROM.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+    if viewer(hwnd).is_none() && (from.is_none() || window::bounds(hwnd) != from) {
+        tell(Moved::Landed { window: hwnd as isize, at, injected });
     }
 }
 
@@ -81,7 +95,8 @@ fn dropped(hwnd: HWND) {
     let Some(screen) = window::screen_at(at) else { return note("largada fora de todos os monitores") };
     let reached: Vec<Side> = touching(at, screen).collect();
     if reached.is_empty() {
-        return note(&format!("janela largada longe das bordas do ecrã ({})", whereabouts(at, screen)));
+        note(&format!("janela largada longe das bordas do ecrã ({})", whereabouts(at, screen)));
+        return landed(hwnd, at, injected);
     }
     let sides: Vec<Side> = reached
         .iter()
@@ -90,6 +105,7 @@ fn dropped(hwnd: HWND) {
         .collect();
     if sides.is_empty() {
         note(&format!("largada fora da porta, ou numa borda sem nó que possa mostrar a janela (largada em {reached:?}; {})", whereabouts(at, screen)));
+        landed(hwnd, at, injected);
     } else if let Some(title) = viewer(hwnd) {
         tell(Moved::Mirror { title, sides, injected });
     } else if window::out_of_reach(hwnd) {

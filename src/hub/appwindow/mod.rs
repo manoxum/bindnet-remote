@@ -20,12 +20,13 @@ mod icon;
 mod lift;
 mod mirror;
 mod moving;
+mod onto;
 mod source;
 mod stream;
 #[cfg(test)]
-pub use drag::SEEN_THERE;
-#[cfg(test)]
 pub use moving::{NOT_LINKED, REFUSED};
+#[cfg(test)]
+pub use {drag::SEEN_THERE, onto::NOT_AGREED};
 
 /// O outro abre o visor e pede a imagem bem antes disto; se não, recusou ou não conseguiu.
 const NEVER_ASKED: Duration = Duration::from_secs(10);

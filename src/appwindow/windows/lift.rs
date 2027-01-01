@@ -7,6 +7,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowTextW,
 
 use super::watch::{MOVING, bit, tell};
 use super::{Moved, window};
+use crate::appwindow::log::note;
 use crate::appwindow::system::Skeleton;
 use crate::wire::frames::Side;
 
@@ -79,5 +80,10 @@ pub fn skeleton(handle: isize) -> Option<Skeleton> {
 
 /// Largado o esqueleto: a janela, que ficou no sítio, é apanhada como uma largada na borda.
 pub fn fetch(window: isize) -> Option<Moved> {
+    if window::out_of_reach(window as HWND) {
+        note("janela de administrador: não passa");
+        window::warn_elevated();
+        return None;
+    }
     Some(Moved::Dropped { window, sides: vec![], injected: false })
 }
