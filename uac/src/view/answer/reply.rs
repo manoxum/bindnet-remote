@@ -33,7 +33,7 @@ impl Reply {
         [&[kind][..], &number.to_be_bytes(), &rest].concat()
     }
 
-    pub(super) fn read(content: &[u8]) -> Option<Self> {
+    pub fn read(content: &[u8]) -> Option<Self> {
         let (kind, rest) = content.split_first()?;
         if *kind == LEAVE {
             return rest.is_empty().then_some(Self::Leave);

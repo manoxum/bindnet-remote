@@ -74,6 +74,7 @@ pub struct Peer {
     pub uac: Option<Box<super::uac::Steering>>,
     /// O UAC dele que se está a ver aqui.
     pub view: Option<Box<super::uac::Viewing>>,
+    pub shelf: super::uac::Shelf,
     pub trust: super::uac::Trust,
     /// Quando disse que tem o ecrã seguro à frente (ver `is_walled`).
     pub walled: Option<Instant>,
@@ -165,6 +166,7 @@ impl Peer {
             entered: false,
             uac: None,
             view: None,
+            shelf: Default::default(),
             trust: Default::default(),
             walled: None,
             sent_home: None,

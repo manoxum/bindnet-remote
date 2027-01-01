@@ -21,7 +21,7 @@ mod view;
 pub use gate::{AUTHORIZED, FORWARDED};
 pub use offer::{Trust, met};
 pub use steering::Steering;
-pub use view::Viewing;
+pub use view::{Shelf, Viewing};
 
 #[derive(Default)]
 pub struct Uac {

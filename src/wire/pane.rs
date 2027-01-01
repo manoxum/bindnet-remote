@@ -1,0 +1,105 @@
+//! O pedido de UAC entre o agente e a janela nativa da projeção, no mesmo computador. Nunca sai daqui para outro nó.
+
+/// O que a janela mostra do pedido.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Pane {
+    /// Acabou, ou já não se vê.
+    Gone,
+    Picture {
+        number: u32,
+        width: u16,
+        height: u16,
+        /// A palavra combinada ao ligar: prova à pessoa que isto é do Bindnet.
+        word: String,
+        /// Azul, verde e vermelho de cada ponto, linha a linha.
+        pixels: Vec<u8>,
+    },
+    /// A identidade do outro computador mudou.
+    Identity,
+    /// O sinal parou depois de a pessoa responder.
+    Unknown,
+    /// O outro não aceitou: mudou alguma coisa, é preciso olhar outra vez.
+    Again,
+}
+
+const GONE: u8 = 0;
+const PICTURE: u8 = 1;
+const IDENTITY: u8 = 2;
+const UNKNOWN: u8 = 3;
+const AGAIN: u8 = 4;
+
+/// Uma palavra, não um texto.
+pub const LONGEST_WORD: usize = 40;
+
+/// O que a janela manda ao abrir: sabe mostrar pedidos. A página do navegador nunca o diz.
+pub const READY: &[u8] = &[0];
+
+impl Pane {
+    pub fn write(&self) -> Vec<u8> {
+        match self {
+            Self::Gone => vec![GONE],
+            Self::Identity => vec![IDENTITY],
+            Self::Unknown => vec![UNKNOWN],
+            Self::Again => vec![AGAIN],
+            Self::Picture { number, width, height, word, pixels } => {
+                [&[PICTURE][..], &number.to_be_bytes(), &width.to_be_bytes(), &height.to_be_bytes(), &[word.len() as u8], word.as_bytes(), pixels].concat()
+            }
+        }
+    }
+
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    pub fn read(data: &[u8]) -> Option<Self> {
+        let (kind, rest) = data.split_first()?;
+        if *kind == PICTURE {
+            let (number, rest) = rest.split_first_chunk()?;
+            let (width, rest) = rest.split_first_chunk()?;
+            let (height, rest) = rest.split_first_chunk()?;
+            let (length, rest) = rest.split_first()?;
+            let (word, pixels) = rest.split_at_checked(usize::from(*length))?;
+            let (number, width, height) = (u32::from_be_bytes(*number), u16::from_be_bytes(*width), u16::from_be_bytes(*height));
+            let right = width > 0 && height > 0 && pixels.len() == usize::from(width) * usize::from(height) * 3;
+            let word = std::str::from_utf8(word).ok()?.to_owned();
+            return right.then(|| Self::Picture { number, width, height, word, pixels: pixels.to_vec() });
+        }
+        rest.is_empty().then_some(())?;
+        Some(match *kind {
+            GONE => Self::Gone,
+            IDENTITY => Self::Identity,
+            UNKNOWN => Self::Unknown,
+            AGAIN => Self::Again,
+            _ => return None,
+        })
+    }
+}
+
+/// Não se escreve o que um pedido mostra, nem a palavra.
+impl std::fmt::Debug for Pane {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str(match self {
+            Self::Gone => "Gone",
+            Self::Picture { .. } => "Picture",
+            Self::Identity => "Identity",
+            Self::Unknown => "Unknown",
+            Self::Again => "Again",
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_written_is_read_and_nothing_else_is() {
+        let picture = Pane::Picture { number: 7, width: 2, height: 1, word: "maçã".into(), pixels: vec![1, 2, 3, 4, 5, 6] };
+        for pane in [Pane::Gone, Pane::Identity, Pane::Unknown, Pane::Again, picture.clone()] {
+            assert_eq!(Pane::read(&pane.write()), Some(pane));
+        }
+        let whole = picture.write();
+        for cut in 0..whole.len() {
+            assert_eq!(Pane::read(&whole[..cut]), None, "cortado em {cut}");
+        }
+        assert_eq!(Pane::read(&[&whole[..], &[0]].concat()), None);
+        assert_eq!((Pane::read(&[9]), Pane::read(&[GONE, 1])), (None, None));
+    }
+}

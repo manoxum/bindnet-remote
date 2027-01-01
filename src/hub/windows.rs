@@ -10,7 +10,7 @@ use crate::appwindow::protocol;
 use crate::phone::adb;
 use crate::screen::{self, viewer::Event};
 use crate::wire::frames::{
-    BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, UAC_REFUSE, UNLOCK, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_RESIZE,
+    BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, UAC_REFUSE, UAC_REPLY, UNLOCK, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_RESIZE,
 };
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
@@ -141,6 +141,9 @@ impl Hub {
     }
 
     fn window_frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
+        if kind == UAC_REPLY {
+            return self.uac_replied(node, &data);
+        }
         let data = self.mark_projected(node, kind, data);
         self.watch_exit(node, kind, &data);
         // O pedido de imagem passa sempre: quem mostra é que decide.

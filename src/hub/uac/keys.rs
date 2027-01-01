@@ -5,6 +5,8 @@ use std::path::Path;
 
 use bindnet_uac::{Identity, PublicKey, fingerprint};
 
+use crate::wire::pane::LONGEST_WORD;
+
 fn name(node: &str) -> Option<String> {
     let name: String = node.chars().filter(|one| one.is_ascii_alphanumeric() || matches!(one, '-' | '_')).take(64).collect();
     (!name.is_empty()).then_some(name)
@@ -13,6 +15,13 @@ fn name(node: &str) -> Option<String> {
 /// A identidade do ajudante desse Windows, fixada ao ligar. Nunca se troca sozinha.
 pub fn pinned(dir: &Path, node: &str) -> Option<PublicKey> {
     std::fs::read(dir.join("uac").join(format!("{}.pin", name(node)?))).ok()?.try_into().ok()
+}
+
+/// A palavra que a pessoa viu nos dois computadores ao ligar. Sem ela não se mostra pedido nenhum.
+pub fn word(dir: &Path, node: &str) -> Option<String> {
+    let word = std::fs::read_to_string(dir.join("uac").join(format!("{}.word", name(node)?))).ok()?;
+    let word = word.trim();
+    (!word.is_empty() && word.len() <= LONGEST_WORD && word.chars().all(char::is_alphabetic)).then(|| word.into())
 }
 
 pub fn identity(dir: &Path, node: &str) -> Option<Identity> {

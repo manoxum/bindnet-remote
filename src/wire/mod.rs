@@ -5,6 +5,7 @@ pub mod crowd;
 pub mod frames;
 pub mod messages;
 pub mod pacts;
+pub mod pane;
 mod resume;
 mod sealed;
 mod side;

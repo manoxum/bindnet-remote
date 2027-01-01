@@ -1,15 +1,16 @@
 // «Parar» o controle vale também para a janela «Ver ecrã»: continua a ver, deixa de mandar.
 use super::super::peer::Peer;
-use crate::wire::frames::{BUTTON, KEY, LEAVE, POINTER, SCROLL, UAC_REFUSE, VIEW, VIEW_INFO};
+use crate::wire::frames::{BUTTON, KEY, LEAVE, POINTER, SCROLL, UAC_REFUSE, UAC_REPLY, VIEW, VIEW_INFO};
 use crate::wire::messages::{ViewInfo, encode};
 
 const STOPPED: &str = "Controle parado: só está a ver. Para voltar a controlar, carregue em «Controlar» no Bindnet.";
 
 impl Peer {
     /// O que a janela aberta aqui com o ecrã dele pode mandar.
-    pub(super) fn takes(&self, kind: u8) -> bool {
+    pub(in crate::hub) fn takes(&self, kind: u8) -> bool {
         // O pedido de imagem passa sempre: quem mostra é que decide.
-        kind == VIEW || (self.node.is_mine_to_control() || self.borrowed) && !(self.stopped && matches!(kind, POINTER | BUTTON | KEY | SCROLL | UAC_REFUSE))
+        kind == VIEW
+            || (self.node.is_mine_to_control() || self.borrowed) && !(self.stopped && matches!(kind, POINTER | BUTTON | KEY | SCROLL | UAC_REFUSE | UAC_REPLY))
     }
 
     /// `steering`: se o controle estava ligado antes desta mudança.

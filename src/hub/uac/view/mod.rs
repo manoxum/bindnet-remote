@@ -11,8 +11,10 @@ use super::gate;
 use crate::hub::{Hub, Peer};
 use crate::wire::frames::UAC_VIEW;
 
+mod pane;
 mod watch;
 
+pub use pane::Shelf;
 pub use watch::Viewing;
 
 /// Quem recebe a oferta e não responde durante isto não tem onde a mostrar: passa-se ao seguinte.

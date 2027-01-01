@@ -95,6 +95,10 @@ pub const UAC_REFUSE: u8 = 131;
 
 /// Só para a janela daqui, em JSON: o meio por onde vem a imagem (`by`) e a latência dele (`ms`).
 pub const PATH: u8 = 132;
+/// Do agente à janela nativa deste computador: o pedido de UAC que se vê, em `wire/pane.rs`.
+pub const UAC_SEEN: u8 = 133;
+/// Da janela nativa ao agente: que sabe mostrar pedidos, ou o que a pessoa fez num.
+pub const UAC_REPLY: u8 = 134;
 
 /// Quem está sentado mexeu no seu rato: o ponteiro do outro volta para casa. Só a quem disse `yields`.
 pub const SENT_HOME: u8 = 127;

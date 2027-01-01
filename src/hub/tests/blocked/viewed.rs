@@ -8,8 +8,10 @@ use bindnet_uac::{Desktop, Identity, Key, Refused};
 use super::unseen::{Shown, watching};
 use super::*;
 use crate::hub::uac::{AUTHORIZED, FORWARDED, keys};
+use crate::wire::pane::READY;
 
 mod ends;
+mod window;
 
 const ONE: Prompt = Prompt { process: 1, born: 2, window: 3 };
 
@@ -33,7 +35,7 @@ impl Stage for Screen {
 struct Case {
     a: Computer,
     b: Computer,
-    _shown: Shown,
+    shown: Shown,
     helper: Identity,
     offer: Offer,
     challenge: Vec<u8>,
@@ -58,14 +60,19 @@ impl Case {
         let helper = Identity::generate().unwrap().0;
         let viewer = keys::identity(&dir, ID).unwrap().public();
         std::fs::write(dir.join("uac").join(format!("{ID}.pin")), helper.public()).unwrap();
+        std::fs::write(dir.join("uac").join(format!("{ID}.word")), "girassol\n").unwrap();
         AUTHORIZED.with_borrow_mut(|keys| *keys = vec![viewer]);
         forwarded();
         let own = dir.clone();
-        look(&a, move |hub| hub.dir = own).await;
+        look(&a, move |hub| {
+            hub.dir = own;
+            hub.uac_replied(ID, READY);
+        })
+        .await;
         look(&b, move |hub| hub.peers.get_mut(ID).unwrap().trust.theirs = Some(viewer)).await;
         let challenge = challenge().unwrap().to_vec();
         let offer = Offer::new(&helper, &challenge, vec![viewer], Instant::now()).unwrap();
-        Self { a, b, _shown: shown, helper, offer, challenge, dir }
+        Self { a, b, shown, helper, offer, challenge, dir }
     }
 
     /// O ajudante abre o canal.
