@@ -21,7 +21,7 @@ enum Heard {
         x: f64,
         y: f64,
         at: [f64; 4],
-        /// A janela acabou onde começou: desistiu-se do arrasto (Escape).
+        /// Desistiu-se do arrasto (Escape): acabou com o botão premido, ou onde começou.
         #[serde(default)]
         still: bool,
     },

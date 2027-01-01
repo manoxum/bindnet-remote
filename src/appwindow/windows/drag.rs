@@ -77,7 +77,8 @@ pub(super) unsafe extern "system" fn on_move(_: HWINEVENTHOOK, event: u32, hwnd:
 /// Longe das portas o arrasto é só do Windows, a não ser que o monitor mostre um nó: sabe-o o centro.
 fn landed(hwnd: HWND, at: (f64, f64), injected: bool) {
     let from = FROM.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
-    if viewer(hwnd).is_none() && (from.is_none() || window::bounds(hwnd) != from) {
+    // Botão ainda premido no fim: foi Escape, mesmo que a janela tenha mudado de tamanho.
+    if viewer(hwnd).is_none() && !button_down() && (from.is_none() || window::bounds(hwnd) != from) {
         tell(Moved::Landed { window: hwnd as isize, at, injected });
     }
 }
