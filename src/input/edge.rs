@@ -5,6 +5,7 @@ pub mod borders;
 #[cfg(any(windows, test))]
 pub mod buttons;
 pub mod door;
+pub mod fence;
 
 /// Retângulo que envolve os ecrãs de um computador.
 #[derive(Clone, Copy, Debug, PartialEq)]

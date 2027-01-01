@@ -12,7 +12,7 @@ use super::elevated::{follow, make_way};
 use super::events::{button, key, mouse, send};
 use super::theme::{self, Theme};
 use super::{desktop, monitors};
-use crate::input::edge::Area;
+use crate::input::edge::{Area, fence};
 use crate::input::held::Held;
 use crate::input::{Act, Source, keys};
 use crate::wire::frames::Side;
@@ -84,7 +84,7 @@ impl Host {
                 let mut at = POINT { x: 0, y: 0 };
                 unsafe { GetCursorPos(&mut at) };
                 let mut rest = self.rest.lock().unwrap();
-                let (x, y) = (f64::from(at.x) + f64::from(dx) + rest.0, f64::from(at.y) + f64::from(dy) + rest.1);
+                let (x, y) = fence::hold((f64::from(at.x) + f64::from(dx) + rest.0, f64::from(at.y) + f64::from(dy) + rest.1));
                 *rest = (x.fract(), y.fract());
                 crate::appwindow::windows::shoved(x as i32, y as i32);
                 place(x.trunc(), y.trunc())
@@ -134,7 +134,7 @@ impl Drop for Host {
 }
 
 fn enter(area: Area, side: Side, at: f64) -> Result<()> {
-    let (x, y) = area.inside(side, at);
+    let (x, y) = fence::hold(area.inside(side, at));
     place(x, y)
 }
 

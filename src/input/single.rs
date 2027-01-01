@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 
 /// Mudar a disposição no sistema só se faz no Linux; aqui a grelha acompanha a que existe.
-pub async fn apply_layout(_: crate::ipc::Cells) -> Result<()> {
+pub async fn apply_layout(_: crate::ipc::Cells, _: Vec<crate::input::grid::Cell>, _: bool) -> Result<()> {
     Ok(())
 }
 

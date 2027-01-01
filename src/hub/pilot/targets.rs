@@ -1,13 +1,11 @@
 //! O que há em cada célula: um nó inteiro, um dos seus monitores ou um daqui.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Pilot, SIDES};
+use super::Pilot;
 use crate::hub::Peer;
 use crate::input::edge::Area;
-use crate::input::edge::borders::Borders;
 use crate::input::grid::{self, Cell, HOME};
 use crate::input::span::Span;
-use crate::wire::frames::Side;
 
 pub struct Target<'a> {
     pub peer: &'a Peer,
@@ -18,75 +16,84 @@ pub struct Target<'a> {
     pub span: Span,
 }
 
-/// Nós da grelha a que o rato pode ir agora; um desligado salta-se.
-pub fn cells(peers: &BTreeMap<String, Peer>) -> BTreeMap<Cell, Target<'_>> {
-    let usable = |peer: &&Peer| peer.node.enabled && peer.node.is_mine_to_control() && !peer.is_my_monitor();
-    let mut found = BTreeMap::new();
-    // Dois na mesma célula: fica o primeiro pela ordem dos identificadores.
-    for peer in peers.values().filter(usable) {
-        let Some(size) = peer.reachable() else { continue };
-        let node = &peer.node;
-        let screens = peer.greeting.as_ref().map(|greeting| greeting.screens.as_slice()).unwrap_or_default();
+/// Um ladrilho em cima de outro anda para fora até haver lugar, e só ocupa várias células se
+/// couberem: a mesma regra da grelha que se vê, senão o rato seguia outra ordem.
+fn settle(mut span: Span, taken: &mut BTreeSet<Cell>) -> Span {
+    while taken.contains(&span.origin) {
+        let (x, y) = span.origin;
+        span.origin = if x.abs() >= y.abs() && x != 0 { (x + x.signum(), y) } else { (x, if y < 0 { y - 1 } else { y + 1 }) };
+    }
+    if span.cells().any(|cell| taken.contains(&cell)) {
+        span.size = (1, 1);
+    }
+    taken.extend(span.cells());
+    span
+}
+
+/// Nós da grelha a que o rato pode ir agora; um desligado salta-se, mas guarda o seu lugar.
+/// `screens` são as células dos monitores daqui. Os nós em `shown` já se veem num desses monitores,
+/// e é lá que estão: a célula que tinham antes não conta. Diz também as células de todos os que
+/// este computador tem em uso, mesmo sem ligação agora.
+fn cells<'a>(peers: &'a BTreeMap<String, Peer>, screens: &[Cell], shown: &BTreeMap<Cell, String>) -> (BTreeMap<Cell, Target<'a>>, Vec<Cell>) {
+    let mut taken: BTreeSet<Cell> = screens.iter().copied().chain([HOME]).collect();
+    let (mut found, mut seats) = (BTreeMap::new(), vec![]);
+    let placed = |peer: &&Peer| peer.node.is_mine_to_control() && !peer.is_my_monitor() && !shown.values().any(|node| *node == peer.node.id);
+    for peer in peers.values().filter(placed) {
+        let (node, size) = (&peer.node, peer.reachable().filter(|_| peer.node.enabled));
+        let monitors = peer.greeting.as_ref().map(|greeting| greeting.screens.as_slice()).unwrap_or_default();
+        let mut put = |span: Span, screen: Option<u8>, size: Option<(f64, f64)>| {
+            let span = settle(span, &mut taken);
+            seats.extend(span.cells().filter(|_| node.enabled));
+            let Some(size) = size else { return };
+            found.extend(span.cells().map(|cell| (cell, Target { peer, screen, size, span })));
+        };
         let mut split = false;
-        for (index, monitor) in screens.iter().enumerate().take(u8::MAX.into()) {
+        for (index, monitor) in monitors.iter().enumerate().take(u8::MAX.into()) {
             let Some(spot) = node.screens.get(&monitor.name) else { continue };
-            let size = (monitor.width.into(), monitor.height.into());
-            let span = Span::new((spot.x, spot.y), 1, 1);
-            found.entry((spot.x, spot.y)).or_insert(Target { peer, screen: Some(index as u8), size, span });
+            put(Span::new((spot.x, spot.y), 1, 1), Some(index as u8), size.map(|_| (monitor.width.into(), monitor.height.into())));
             split = true;
         }
         if !split && let Some(cell) = grid::cell(node.x, node.y, &node.side, node.position) {
-            let span = Span::new(cell, node.w, node.h);
-            for cell in span.cells().filter(|cell| *cell != HOME) {
-                found.entry(cell).or_insert(Target { peer, screen: None, size, span });
-            }
+            put(Span::new(cell, node.w, node.h), None, size);
         }
     }
-    found
+    (found, seats)
 }
 
 impl Pilot {
+    /// Os nós a que se pode ir, pela grelha que este computador tem.
+    pub(super) fn targets<'a>(&self, peers: &'a BTreeMap<String, Peer>) -> BTreeMap<Cell, Target<'a>> {
+        self.cells(peers).0
+    }
+
+    /// As células dos nós em uso, ligados ou não: é o que há entre os monitores daqui.
+    pub(in crate::hub) fn seats(&self, peers: &BTreeMap<String, Peer>) -> Vec<Cell> {
+        self.cells(peers).1
+    }
+
+    fn cells<'a>(&self, peers: &'a BTreeMap<String, Peer>) -> (BTreeMap<Cell, Target<'a>>, Vec<Cell>) {
+        let screens: Vec<Cell> = self.screens().into_iter().map(|(cell, _)| cell).collect();
+        cells(peers, &screens, &self.projected)
+    }
+
     /// Os monitores daqui; juntos, são um só na célula do meio.
     pub(super) fn screens(&self) -> Vec<(Cell, Area)> {
         let whole = self.area.unwrap_or(Area { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 });
         if self.home.is_empty() { vec![(HOME, whole)] } else { self.home.clone() }
     }
+}
 
-    /// Que nó está ao lado de cada borda daqui, pela grelha. Um monitor a projetar outro nó
-    /// (`self.projected`) tem esse nó como vizinho em qualquer lado, mesmo que a grelha de KVM
-    /// normal diga outra coisa (ou nada) para esse monitor: quem olha para o monitor está a ver
-    /// esse nó, é para lá que faz sentido ir.
-    pub(in crate::hub) fn neighbours(&self, peers: &BTreeMap<String, Peer>) -> Vec<(Side, String)> {
-        if self.covered {
-            return vec![];
-        }
-        let found = cells(peers);
-        let nodes: Vec<Cell> = found.keys().copied().collect();
-        let screens: Vec<Cell> = self.screens().into_iter().map(|(cell, _)| cell).collect();
-        let pairs = SIDES.into_iter().flat_map(|side| screens.iter().map(move |from| (side, *from)));
-        pairs
-            .filter_map(|(side, from)| match self.projected.get(&from) {
-                Some(node) => Some((side, node.clone())),
-                None => Some((side, found[&grid::step(&nodes, &screens, from, side, 0.5)?.0].peer.node.id.clone())),
-            })
-            .collect()
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    /// Por que bordas dos monitores daqui se chega a algum nó. Um monitor a projetar fica sempre
-    /// aberto, em qualquer lado (ver `neighbours`).
-    pub(super) fn borders(&self, peers: &BTreeMap<String, Peer>) -> Borders {
-        let found: Vec<Cell> = cells(peers).into_keys().collect();
-        let screens = self.screens();
-        let taken: Vec<Cell> = screens.iter().map(|(cell, _)| *cell).collect();
-        let mut borders = Borders::default();
-        for side in SIDES.into_iter().filter(|_| !self.covered) {
-            let (open, dead): (Vec<_>, Vec<_>) =
-                screens.iter().partition(|(cell, _)| self.projected.contains_key(cell) || grid::leads(&found, &taken, *cell, side));
-            if !open.is_empty() {
-                borders.sides.push(side);
-                borders.dead.extend(dead.into_iter().map(|(_, area)| (area, side)));
-            }
-        }
-        borders
+    #[test]
+    fn a_tile_over_another_moves_outwards_like_in_the_grid() {
+        let mut taken = BTreeSet::from([HOME, (1, 0)]);
+        assert_eq!(settle(Span::new((1, 0), 1, 1), &mut taken).origin, (2, 0));
+        assert_eq!(settle(Span::new((-1, 0), 1, 1), &mut taken).origin, (-1, 0));
+        assert_eq!(settle(Span::new((0, 1), 2, 1), &mut taken), Span::new((0, 1), 2, 1));
+        // Não cabe ao largo: fica numa só célula.
+        assert_eq!(settle(Span::new((-1, 1), 2, 1), &mut taken), Span::new((-1, 1), 1, 1));
     }
 }

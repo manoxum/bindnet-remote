@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Deserialize;
 use tokio::sync::mpsc::UnboundedSender;
 
+use super::Door;
 use crate::input::edge::{Area, door};
 use crate::wire::frames::Side;
 
@@ -15,7 +16,7 @@ static SHOWN: AtomicBool = AtomicBool::new(false);
 static FILE: AtomicBool = AtomicBool::new(false);
 
 #[cfg_attr(test, allow(dead_code))]
-pub(super) fn tell(doors: &[(Side, String)]) {
+pub(super) fn tell(doors: &[Door]) {
     let order = order(doors);
     let mut last = ORDER.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if *last != order {
@@ -24,8 +25,10 @@ pub(super) fn tell(doors: &[(Side, String)]) {
     }
 }
 
-fn order(doors: &[(Side, String)]) -> String {
-    let doors: Vec<_> = doors.iter().map(|(side, name)| serde_json::json!({"side": side.name(), "name": name})).collect();
+/// `on` é o monitor da porta (x, y, largura, altura); uma extensão antiga ignora-o.
+fn order(doors: &[Door]) -> String {
+    let on = |door: &Door| door.on.map(|area| [area.x, area.y, area.width, area.height].map(|value| value as i64));
+    let doors: Vec<_> = doors.iter().map(|door| serde_json::json!({"side": door.side.name(), "name": door.name, "on": on(door)})).collect();
     serde_json::json!({"c": "doors", "long": door::LONG, "doors": doors}).to_string()
 }
 
@@ -81,9 +84,10 @@ mod tests {
 
     #[test]
     fn the_order_names_each_neighbour_and_without_the_new_extension_any_point_passes() {
-        let order = order(&[(Side::Right, "Sala \"A\"".into())]);
-        assert!(order.contains(r#""c":"doors""#) && order.contains(r#""side":"right""#) && order.contains(r#"Sala \"A\""#), "{order}");
         let screen = Area { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 };
+        let order = order(&[Door { side: Side::Right, name: "Sala \"A\"".into(), on: Some(screen) }]);
+        assert!(order.contains(r#""c":"doors""#) && order.contains(r#""side":"right""#) && order.contains(r#"Sala \"A\""#), "{order}");
+        assert!(order.contains(r#""on":[0,0,1920,1080]"#), "{order}");
         assert!(shown(screen, Side::Right, (1919.0, 10.0)), "extensão antiga: como antes");
     }
 }

@@ -79,10 +79,10 @@ impl Watch {
                 return false;
             }
             let at = CGEvent::location(Some(event));
-            let Some(side) = edges::pushed(&self.edges, &self.screens, (at.x, at.y), moved()) else { return false };
+            let Some((side, (x, y))) = edges::pushed(&self.edges, &self.screens, (at.x, at.y), moved()) else { return false };
             self.away = Some(Awake::hold());
             attach(false);
-            let _ = self.inputs.send(Input::Activated { side, x: at.x, y: at.y });
+            let _ = self.inputs.send(Input::Activated { side, x, y });
             return true;
         }
         let input = match kind {

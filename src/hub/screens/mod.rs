@@ -2,6 +2,7 @@
 use tokio::sync::mpsc::UnboundedSender;
 
 mod exit;
+mod fence;
 mod project;
 mod unseat;
 
@@ -9,9 +10,9 @@ pub use unseat::Unseated;
 
 use super::peer::Task;
 use super::{Event, Hub};
+use crate::input;
 use crate::input::grid::{Cell, HOME};
 use crate::input::span::Wanted;
-use crate::input::{self, edge::Area};
 use crate::ipc::{Cells, Node};
 use crate::wire::frames::Side;
 use crate::wire::messages::Monitor;
@@ -85,25 +86,19 @@ impl Hub {
     }
 
     /// Diz ao piloto onde está cada monitor e, se foram arrumados no painel, aplica-o.
-    pub fn lay_out(&mut self) {
+    /// `soon`: a pessoa mexeu na grelha; senão foi o sistema que mudou de monitores.
+    pub fn lay_out(&mut self, soon: bool) {
         let separate = self.monitors.len() > 1 && !self.cells.is_empty();
+        self.pilot.arranged = separate;
         // Os ecrãs daqui contam em separado: num ladrilho largo importa por qual se entrou.
         let cells = derive(&self.monitors, &self.cells);
-        self.pilot.home = self
-            .monitors
-            .iter()
-            .zip(cells.clone())
-            .filter(|_| self.monitors.len() > 1)
-            .map(|(monitor, cell)| {
-                let area = Area { x: monitor.x.into(), y: monitor.y.into(), width: monitor.width.into(), height: monitor.height.into() };
-                (cell, area)
-            })
-            .collect();
+        self.pilot.home = self.monitors.iter().zip(cells.clone()).filter(|_| self.monitors.len() > 1).map(|(monitor, cell)| (cell, monitor.area())).collect();
         self.apply_projected(&cells);
-        if separate {
-            let cells = self.cells.clone();
+        // Um ensaio nunca mexe nos ecrãs de quem o corre.
+        if separate && !cfg!(test) {
+            let (cells, nodes) = (self.cells.clone(), self.pilot.seats(&self.peers));
             tokio::spawn(async move {
-                if let Err(problem) = input::apply_layout(cells).await {
+                if let Err(problem) = input::apply_layout(cells, nodes, soon).await {
                     eprintln!("os ecrãs ficaram como o sistema os tinha: {problem:#}");
                 }
             });

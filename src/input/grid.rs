@@ -20,7 +20,7 @@ pub fn cell(x: i64, y: i64, side: &str, position: i64) -> Option<Cell> {
 
 /// A célula a seguir a `from` na direção `side`, entre as que há: só na mesma fila, a mais
 /// perto. Saltam-se assim os buracos e os nós desligados, mas nunca se muda de fila.
-fn next(cells: impl IntoIterator<Item = Cell>, from: Cell, side: Side) -> Option<Cell> {
+pub fn next(cells: impl IntoIterator<Item = Cell>, from: Cell, side: Side) -> Option<Cell> {
     let ahead = |(x, y): Cell| match side {
         Side::Left => (y == from.1).then_some(from.0 - x),
         Side::Right => (y == from.1).then_some(x - from.0),

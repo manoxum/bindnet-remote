@@ -83,6 +83,9 @@ impl Hub {
     /// Um gesto de outro nó, já com o acordo confirmado.
     pub(super) fn gesture(&mut self, node: &str, kind: u8, data: &[u8]) {
         let (admitted, now) = (self.admits(node), Instant::now());
+        if kind == ENTER && admitted {
+            self.fence_in(data);
+        }
         let Some(peer) = self.peers.get_mut(node) else { return };
         if !(peer.node.drives_me() || peer.lent) || !admitted {
             let why = if peer.node.drives_me() { self.full() } else { "Este computador só o deixa ver.".into() };

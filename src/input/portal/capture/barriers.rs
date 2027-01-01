@@ -40,6 +40,28 @@ fn line((x, y, w, h): Rect, side: Side) -> Line {
     }
 }
 
+/// O maior troço da borda onde não encosta outro monitor: o sistema recusa uma barreira que passe
+/// entre dois, nem que seja por um píxel. `None`: está toda tapada, e fica como está para ser recusada.
+fn free(line: Line, rect: Rect, side: Side, zones: &[Rect]) -> Option<Line> {
+    let area = |(x, y, w, h): Rect| Area { x: x.into(), y: y.into(), width: w.into(), height: h.into() };
+    let (start, end) = if side.vertical() { (line.1, line.3) } else { (line.0, line.2) };
+    let mut taken: Vec<(i32, i32)> = zones
+        .iter()
+        .filter(|other| area(rect).touches(&area(**other), side))
+        .map(|&(x, y, w, h)| if side.vertical() { (y, y + h - 1) } else { (x, x + w - 1) })
+        .collect();
+    taken.sort_unstable();
+    taken.push((end + 1, end + 1));
+    let (mut from, mut best) = (start, None::<(i32, i32)>);
+    for (low, high) in taken {
+        if low > from && best.is_none_or(|(a, b)| low - 1 - from > b - a) {
+            best = Some((from, low - 1));
+        }
+        from = from.max(high + 1);
+    }
+    best.map(|(a, b)| if side.vertical() { (line.0, a, line.2, b) } else { (a, line.1, b, line.3) })
+}
+
 /// A arrastar um ficheiro, a barreira de um nó fica do tamanho da porta.
 pub fn gated(target: Target, line: Line) -> Line {
     match target {
@@ -55,7 +77,8 @@ pub fn barriers(zones: &[Rect], edges: &Borders, jumps: &[Jump]) -> Vec<(Target,
         let middle = (f64::from(rect.0) + f64::from(rect.2) / 2.0, f64::from(rect.1) + f64::from(rect.3) / 2.0);
         for side in edges.at(middle.0, middle.1) {
             if !jumps.iter().any(|jump| jump.from == rect && jump.side == side) {
-                found.push((Target::Node { zone, side }, line(rect, side)));
+                let whole = line(rect, side);
+                found.push((Target::Node { zone, side }, free(whole, rect, side, zones).unwrap_or(whole)));
             }
         }
     }
@@ -84,6 +107,19 @@ mod tests {
         let found = barriers(&zones, &Borders::from(vec![Side::Right, Side::Top]), &[]);
         assert_eq!(found[2], (Target::Node { zone: 1, side: Side::Right }, (200, 0, 200, 49)));
         assert_eq!(found[3], (Target::Node { zone: 1, side: Side::Top }, (100, 0, 199, 0)));
+    }
+
+    #[test]
+    fn a_barrier_leaves_out_what_touches_another_monitor() {
+        // O HDMI desviado para baixo, a tocar num píxel (ver `layout/arrange.rs`).
+        let zones = [(0, 0, 1920, 1080), (1919, 1080, 1920, 1080)];
+        let cut = |zone: usize, side| free(line(zones[zone], side), zones[zone], side, &zones);
+        assert_eq!(cut(0, Side::Right), Some((1920, 0, 1920, 1079)));
+        assert_eq!(cut(0, Side::Bottom), Some((0, 1080, 1918, 1080)));
+        assert_eq!(cut(1, Side::Left), Some((1919, 1080, 1919, 2159)));
+        assert_eq!(cut(1, Side::Top), Some((1920, 1080, 3838, 1080)));
+        let level = [(0, 0, 100, 50), (100, 0, 100, 50)];
+        assert_eq!(free(line(level[0], Side::Right), level[0], Side::Right, &level), None);
     }
 
     #[test]

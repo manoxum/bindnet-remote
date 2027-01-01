@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use super::place::Place;
 use super::speed::factor;
-use super::{Away, Pilot, cells};
+use super::{Away, Pilot};
 use crate::hub::Peer;
 use crate::input::Input;
 use crate::input::edge::{RETURN_PUSH, Visit};
@@ -56,28 +56,24 @@ impl Pilot {
     }
 
     fn leave_home(&mut self, side: Side, x: f64, y: f64, peers: &mut BTreeMap<String, Peer>) {
-        let (from, area) = self.screen_at(x, y);
+        let (from, area) = self.screen_at(side, x, y);
         let at = area.along(side, x, y);
         let back = area.inside(side, at);
         // Um aviso de borda que já vinha a caminho quando o ecrã foi coberto.
         if self.covered {
             return self.release(Some(back), "o único ecrã está a projetar");
         }
-        // O monitor donde se sai está a projetar outro nó: é nele que se entra, nunca na grelha
-        // de KVM normal para esse monitor (a projeção ganha sempre, ver `Pilot::neighbours`).
-        if let Some(node) = self.projected.get(&from).cloned() {
-            return match Place::projected(node, from, peers).filter(|_| !self.suspended) {
-                Some(place) => self.visit(peers, place, from, side, at, back),
-                None => self.release(Some(back), self.nowhere()),
-            };
-        }
-        let found = cells(peers);
+        self.edge = Some(from);
+        let found = self.targets(peers);
         let nodes: Vec<Cell> = found.keys().copied().collect();
         let screens: Vec<Cell> = self.screens().into_iter().map(|(cell, _)| cell).collect();
         let chosen = grid::step(&nodes, &screens, from, side, at).map(|(cell, entry)| (cell, entry, Place::of(&found[&cell])));
         match chosen.filter(|_| !self.suspended) {
             Some((cell, entry, place)) => self.visit(peers, place, cell, side, entry, back),
-            None => self.release(Some(back), self.nowhere()),
+            None => match self.leap(&nodes, from, side).filter(|_| !self.suspended) {
+                Some(there) => self.release(Some(there.inside(side.opposite(), at)), "passou para o monitor seguinte da grelha"),
+                None => self.release(Some(back), self.nowhere()),
+            },
         }
     }
 
@@ -116,7 +112,7 @@ impl Pilot {
         let screens = self.screens();
         let dragging = self.held.buttons();
         let beyond = out.filter(|_| !dragging || self.holds_primary()).and_then(|(side, at)| {
-            let found = cells(peers);
+            let found = self.targets(peers);
             let (from, at) = span.leave(side, at);
             // As células do próprio ladrilho não são vizinhas dele.
             let own: Vec<Cell> = span.cells().collect();

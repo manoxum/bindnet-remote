@@ -7,6 +7,7 @@ use super::super::session::Gesture;
 use super::super::{monitors, screen_size};
 use super::{Host, entrance};
 use crate::clipboard::linux;
+use crate::input::edge::{Area, fence};
 use crate::input::{Act, keys};
 
 const PASTED: Duration = Duration::from_millis(150);
@@ -20,7 +21,10 @@ impl Host {
             crate::appwindow::linux::pointer(true);
         }
         match act {
-            Act::Motion(dx, dy) => desktop.send(Gesture::Motion(dx.into(), dy.into())).await?,
+            Act::Motion(dx, dy) => {
+                let (dx, dy) = fence::motion(dx.into(), dy.into());
+                desktop.send(Gesture::Motion(dx, dy)).await?;
+            }
             Act::Button(code, down) => {
                 crate::appwindow::linux::remote_button(code, down);
                 desktop.send(Gesture::Button(code.into(), down)).await?;
@@ -59,10 +63,20 @@ impl Host {
                 for (dx, dy) in entrance::whole(side, at, width.into(), height.into()) {
                     desktop.send(Gesture::Motion(dx, dy)).await?;
                 }
+                let (x, y) = Area { x: 0.0, y: 0.0, width: width.into(), height: height.into() }.inside(side, at);
+                let (dx, dy) = fence::entered(x, y);
+                if (dx, dy) != (0.0, 0.0) {
+                    desktop.send(Gesture::Motion(dx, dy)).await?;
+                }
             }
             Act::EnterScreen(index, side, at) => {
-                for (dx, dy) in entrance::screen(&monitors().await, index.into(), side, at) {
+                let all = monitors().await;
+                for (dx, dy) in entrance::screen(&all, index.into(), side, at) {
                     desktop.send(Gesture::Motion(dx, dy)).await?;
+                }
+                if let Some(monitor) = all.get(usize::from(index)) {
+                    let (x, y) = monitor.area().inside(side, at);
+                    fence::entered(x, y);
                 }
             }
         }

@@ -1,5 +1,6 @@
 //! As portas de transferência que o sistema mostra: uma por lado com vizinho, com o nome dele.
 //! Quem desenha e vê o arrasto é o sistema (extensão do GNOME, fio próprio no Windows).
+use crate::input::edge::Area;
 use crate::wire::frames::Side;
 
 #[cfg(target_os = "linux")]
@@ -10,14 +11,29 @@ pub use gnome::{file_drag, gone, greet, heard, shown};
 #[cfg(any(windows, test))]
 pub mod art;
 
-/// Uma por lado, sempre na mesma ordem: senão a porta redesenhava-se sem nada ter mudado.
-pub fn one_per_side(mut doors: Vec<(Side, String)>) -> Vec<(Side, String)> {
-    doors.sort_by_key(|(side, _)| *side as u8);
-    doors.dedup_by_key(|(side, _)| *side as u8);
-    doors
+/// Uma porta: o lado, quem está para lá dele, e o monitor daqui a que pertence pela grelha. Sem
+/// monitor (a borda por onde alguém entrou), vale em qualquer um.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Door {
+    pub side: Side,
+    pub name: String,
+    pub on: Option<Area>,
 }
 
-pub fn tell(doors: Vec<(Side, String)>) {
+/// Uma por lado de cada monitor, sempre na mesma ordem: senão a porta redesenhava-se sem nada ter
+/// mudado. A que não diz monitor cobre o lado todo.
+pub fn one_per_side(doors: Vec<Door>) -> Vec<Door> {
+    let mut found: Vec<Door> = vec![];
+    for door in doors {
+        if !found.iter().any(|other| other.side == door.side && (other.on.is_none() || other.on == door.on)) {
+            found.push(door);
+        }
+    }
+    found.sort_by_key(|door| (door.side as u8, door.on.map(|area| (area.x as i64, area.y as i64))));
+    found
+}
+
+pub fn tell(doors: Vec<Door>) {
     let _doors = one_per_side(doors);
     #[cfg(all(target_os = "linux", not(test)))]
     gnome::tell(&_doors);
@@ -30,9 +46,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn one_door_per_side_in_a_stable_order() {
-        let named = |side, name: &str| (side, name.to_string());
-        let doors = one_per_side(vec![named(Side::Right, "Sala"), named(Side::Left, "Cave"), named(Side::Right, "Outro")]);
-        assert_eq!(doors, [named(Side::Left, "Cave"), named(Side::Right, "Sala")]);
+    fn one_door_per_side_of_each_screen_in_a_stable_order() {
+        let screen = |x| Some(Area { x, y: 0.0, width: 100.0, height: 50.0 });
+        let door = |side, name: &str, on| Door { side, name: name.into(), on };
+        let (left, right, far) = (door(Side::Left, "Cave", screen(0.0)), door(Side::Right, "Sala", screen(0.0)), door(Side::Left, "Sala", screen(100.0)));
+        let doors = one_per_side(vec![right.clone(), far.clone(), left.clone(), door(Side::Right, "Outro", screen(0.0))]);
+        assert_eq!(doors, [left, far.clone(), right]);
+        // Quem entrou por esse lado fica com ele em todos os monitores.
+        let back = door(Side::Left, "Origem", None);
+        assert_eq!(one_per_side(vec![back.clone(), far]), [back]);
     }
 }

@@ -1,6 +1,5 @@
-//! Um monitor a projetar outro nó («Projetar neste monitor») conta como esse nó vizinho em
-//! qualquer borda sua: é o que o utilizador está a ver, mesmo que a grelha de KVM normal diga
-//! outra coisa (ou nada) para esse monitor.
+//! Um monitor a projetar outro nó («Projetar neste monitor») é um ecrã como os outros, na sua
+//! célula: só tem ao lado o que a grelha lá mostra, e o nó que se vê nele está ali e em mais lado nenhum.
 use tokio::io::duplex;
 
 use super::*;
@@ -8,6 +7,7 @@ use crate::ipc::Ask;
 use crate::wire::messages::Monitor;
 
 mod exits;
+mod order;
 mod window;
 
 /// O nó que se vai projetar num monitor; o nó real, mais além na grelha, que a projeção ofusca.
@@ -53,9 +53,9 @@ async fn neighbours(a: &Computer) -> Vec<(Side, String)> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_projected_monitor_outranks_a_real_neighbour_of_the_kvm_grid() {
+async fn a_projected_monitor_keeps_its_neighbours_of_the_grid() {
     // este: dois monitores (DP-1 em (0,0), HDMI-1 em (1,0)); BESIDE fica mais além, em (2,0) -
-    // sem a projeção, é ele o vizinho real à direita do HDMI-1.
+    // é ele o vizinho à direita do HDMI-1.
     let (a, mut b) = pair(("send", "receive")).await;
     let far = Computer::new(Node { id: BESIDE.into(), key: super::agreement::key(), mode: "receive".into(), ..Node::default() }, 1000.0).await;
     let config = Config {
@@ -76,42 +76,32 @@ async fn a_projected_monitor_outranks_a_real_neighbour_of_the_kvm_grid() {
     monitors(&a, &["DP-1", "HDMI-1"]);
     settle().await;
 
-    // Sem projeção: a borda direita do HDMI-1 (célula (1,0)) já leva ao nó real mais além.
+    // Sem projeção: `b` pedia a célula do HDMI-1 e fica na seguinte, como na grelha que se vê.
     let before = neighbours(&a).await;
-    assert!(before.contains(&(Side::Right, BESIDE.into())), "{before:?}");
+    assert_eq!(before, [(Side::Right, ID.to_string())]);
 
-    // «Projetar neste monitor»: o HDMI-1 passa a mostrar `b` (ID); a sua borda direita passa a
-    // ser dele, mesmo havendo um nó real mais além na mesma direção.
+    // «Projetar neste monitor»: o HDMI-1 passa a mostrar `b` (ID), mas continua na sua célula: à
+    // direita dele está quem a grelha lá mostra.
     let _ = a.events.send(Event::Look(Box::new(|hub| hub.project_monitor(ID, "HDMI-1"))));
     settle().await;
-    let after = neighbours(&a).await;
-    assert!(after.contains(&(Side::Right, ID.into())), "{after:?}");
-    assert!(!after.iter().any(|(_, node)| node == BESIDE), "a projeção devia ganhar ao vizinho real: {after:?}");
+    assert_eq!(neighbours(&a).await, [(Side::Right, BESIDE.to_string())]);
 
     b.did();
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_projected_monitor_opens_a_gate_with_no_kvm_neighbour_at_all() {
-    // Um só computador, dois monitores, sem nenhum nó na grelha: sem projeção não há vizinho
-    // nenhum; com projeção, o monitor projetado ganha-o em todos os lados.
+async fn a_projected_monitor_opens_no_gate_by_itself() {
+    // Nada na grelha à volta: projetar não inventa vizinhos por cima, por baixo nem dos lados.
     let (mut a, _shown) = pair(("send", "receive")).await;
-    // Sem posição na grelha de KVM: só «Projetar neste monitor» é que o vai pôr nalgum lado.
     a.change(|node| {
         node.screen = true;
         node.side.clear();
     });
     monitors(&a, &["DP-1", "HDMI-1"]);
     settle().await;
-
-    assert!(neighbours(&a).await.is_empty(), "sem projeção não há vizinho do segundo monitor");
-
     let _ = a.events.send(Event::Look(Box::new(|hub| hub.project_monitor(ID, "HDMI-1"))));
     settle().await;
-    let after = neighbours(&a).await;
-    for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
-        assert!(after.contains(&(side, ID.into())), "{side:?} devia levar ao nó projetado: {after:?}");
-    }
+    assert_eq!(neighbours(&a).await, []);
 }
 
 #[tokio::test(start_paused = true)]

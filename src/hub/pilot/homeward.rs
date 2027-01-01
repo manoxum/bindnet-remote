@@ -10,7 +10,7 @@ use crate::input::Grab;
 use crate::input::edge::Area;
 use crate::input::grid::{Cell, HOME};
 use crate::input::keys;
-use crate::wire::frames::LEAVE;
+use crate::wire::frames::{LEAVE, Side};
 
 /// Entre empurrar a borda e o nó devolver o arrasto.
 const SHOVE: Duration = Duration::from_secs(3);
@@ -71,11 +71,21 @@ impl Pilot {
         self.away.is_some() && self.holds_primary() && (fresh(self.shoved) || self.leaned.0 >= LEAN && fresh(self.leaned.1))
     }
 
-    /// O monitor daqui onde está o ponto (ou o mais perto dele).
-    pub(super) fn screen_at(&self, x: f64, y: f64) -> (Cell, Area) {
+    /// O monitor daqui cuja borda `side` tem este ponto (ou o mais perto dele). Entre dois encostados
+    /// o ponto é dos dois: é o lado que os distingue.
+    pub(super) fn screen_at(&self, side: Side, x: f64, y: f64) -> (Cell, Area) {
         let away = |area: &Area| (area.x - x).max(x - area.x - area.width).max(0.0) + (area.y - y).max(y - area.y - area.height).max(0.0);
+        let off = |area: &Area| match side {
+            Side::Left => (x - area.x).abs(),
+            Side::Right => (x - area.x - area.width).abs(),
+            Side::Top => (y - area.y).abs(),
+            Side::Bottom => (y - area.y - area.height).abs(),
+        };
         let screens = self.screens();
-        screens.into_iter().min_by(|a, b| away(&a.1).total_cmp(&away(&b.1))).unwrap_or((HOME, Area { x: 0.0, y: 0.0, width: 1.0, height: 1.0 }))
+        screens
+            .into_iter()
+            .min_by(|a, b| away(&a.1).total_cmp(&away(&b.1)).then(off(&a.1).total_cmp(&off(&b.1))))
+            .unwrap_or((HOME, Area { x: 0.0, y: 0.0, width: 1.0, height: 1.0 }))
     }
 
     /// O nó onde se ia entrar. Com o ecrã seguro à frente dele o rato fica em casa, em `back`; vindo de

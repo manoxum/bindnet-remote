@@ -84,11 +84,27 @@ impl Hub {
         self.aim_doors();
     }
 
-    /// Uma porta por lado com quem receba ficheiros ou janelas.
+    /// Uma porta por lado com quem receba ficheiros ou janelas, só no monitor que na grelha dá para ele.
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn doors(&self) -> Vec<crate::appwindow::doors::Door> {
+        let found = self.pilot.beside(&self.peers);
+        let mut beside: Vec<_> = self.drop_sides().into_iter().chain(self.window_sides()).chain(self.mirror_sides()).collect();
+        // Controlado por outro, a grelha que conta é a dele: daqui só se volta para quem entrou.
+        let steered = self.peers.values().any(Peer::is_steering_me);
+        beside.retain(|(side, node)| !steered || self.peers[node].is_steering_me() && self.peers[node].entered_by == Some(*side));
+        let doors = beside.into_iter().flat_map(|(side, node)| {
+            let entry = self.peers[&node].entered_by == Some(side);
+            let on = found.iter().filter(|beside| !entry && beside.side == side && beside.node == node).map(|beside| Some(beside.on));
+            let name = self.peers[&node].node.name.clone();
+            let on: Vec<_> = if entry { vec![None] } else { on.collect() };
+            on.into_iter().map(move |on| crate::appwindow::doors::Door { side, name: name.clone(), on })
+        });
+        doors.collect()
+    }
+
     #[cfg(not(target_os = "macos"))]
     fn aim_doors(&self) {
-        let beside = self.drop_sides().into_iter().chain(self.window_sides()).chain(self.mirror_sides());
-        crate::appwindow::doors::tell(beside.map(|(side, node)| (side, self.peers[&node].node.name.clone())).collect());
+        crate::appwindow::doors::tell(self.doors());
     }
 
     #[cfg(target_os = "macos")]

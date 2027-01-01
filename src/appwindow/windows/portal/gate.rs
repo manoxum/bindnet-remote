@@ -4,8 +4,9 @@ use std::sync::atomic::Ordering;
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-use super::paint::{Window, outer};
+use super::paint::{Window, middle, outer};
 use super::{FILE, detect, snap};
+use crate::appwindow::doors::Door;
 use crate::appwindow::log::note_as;
 use crate::appwindow::windows::watch::{MOVING, button_down};
 use crate::appwindow::windows::window::screen_at;
@@ -48,21 +49,22 @@ fn cursor() -> (f64, f64) {
     (at.x.into(), at.y.into())
 }
 
-fn open(doors: &[(Side, String)], phase: fn() -> Phase, verb: &str) -> Vec<Gate> {
+fn open(doors: &[Door], phase: fn() -> Phase, verb: &str) -> Vec<Gate> {
     let Some(screen) = screen_at(cursor()) else { return vec![] };
-    let made = |(side, name): &(Side, String)| {
-        let middle = outer(screen, *side)?;
+    let made = |Door { side, name, on }: &Door| {
+        // Com monitor, foi a grelha que a pôs ali, mesmo que outro monitor esteja encostado.
+        let middle = if on.is_some() { middle(screen, *side) } else { outer(screen, *side)? };
         // O destino regista-se antes de o círculo se ver.
         let files = matches!(phase(), Phase::Open) && FILE.load(Ordering::Relaxed);
         let catch = files.then(|| Catch::open(*side, screen)).flatten();
         Some(Gate { side: *side, window: Window::new(*side, middle, verb, name)?, phase: phase(), age: 0, hot: false, catch })
     };
-    doors.iter().filter_map(made).collect()
+    doors.iter().filter(|door| door.on.is_none_or(|on| on == screen)).filter_map(made).collect()
 }
 
 impl Show {
     /// `true`: já não há nada a fazer, o relógio pode parar.
-    pub fn step(&mut self, doors: &[(Side, String)]) -> bool {
+    pub fn step(&mut self, doors: &[Door]) -> bool {
         let held = button_down();
         let moving = MOVING.load(Ordering::Relaxed) != 0;
         self.crossed &= held;
@@ -130,7 +132,7 @@ impl Show {
     }
 
     /// Chegou uma coisa de outro computador: a outra metade, na borda mais perto do ponteiro.
-    pub fn arrive(&mut self, doors: &[(Side, String)]) {
+    pub fn arrive(&mut self, doors: &[Door]) {
         let (x, y) = cursor();
         let Some(screen) = screen_at((x, y)) else { return };
         let away = |side: &Side| match side {
@@ -139,7 +141,8 @@ impl Show {
             Side::Top => y - screen.y,
             Side::Bottom => screen.y + screen.height - y,
         };
-        let Some(nearest) = doors.iter().min_by(|a, b| away(&a.0).total_cmp(&away(&b.0))) else { return };
+        let here = doors.iter().filter(|door| door.on.is_none_or(|on| on == screen));
+        let Some(nearest) = here.min_by(|a, b| away(&a.side).total_cmp(&away(&b.side))) else { return };
         let verb = if super::RETURNING.swap(false, Ordering::Relaxed) { "A voltar de" } else { "A chegar de" };
         self.gates.extend(open(std::slice::from_ref(nearest), || Phase::Arriving, verb));
         super::tick(true);

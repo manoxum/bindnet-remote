@@ -195,7 +195,7 @@ impl Hub {
             }
             Event::Monitors(found) => {
                 self.monitors = found;
-                self.lay_out();
+                self.lay_out(false);
                 self.arrange();
             }
             Event::Viewer(event) => self.window(event),

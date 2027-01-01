@@ -231,7 +231,7 @@ impl Hub {
         for id in to_move {
             self.move_monitor(&id);
         }
-        self.lay_out();
+        self.lay_out(true);
         self.arrange();
     }
 

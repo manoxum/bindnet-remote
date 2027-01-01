@@ -1,4 +1,7 @@
 //! A disposição dos monitores deste computador, como foi posta na grelha do painel.
+use std::sync::Mutex;
+use std::time::Duration;
+
 use anyhow::Result;
 
 use super::place::{self, Rect, STEADY};
@@ -7,14 +10,24 @@ use crate::ipc::Cells;
 /// Nome que o GNOME dá aos monitores virtuais.
 const VIRTUAL: &str = "Meta-";
 
-pub async fn apply(cells: Cells) -> Result<()> {
+/// As células dos nós: o que fica entre dois monitores daqui.
+static NODES: Mutex<Vec<(i64, i64)>> = Mutex::new(vec![]);
+
+fn nodes() -> Vec<(i64, i64)> {
+    NODES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+}
+
+/// `soon`: foi a pessoa que mexeu na grelha, e os monitores já estavam assentes.
+pub async fn apply(cells: Cells, between: Vec<(i64, i64)>, soon: bool) -> Result<()> {
+    *NODES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = between;
     if cells.is_empty() {
         return Ok(());
     }
-    place::rearrange(STEADY, |names, rects, _| {
+    let steady = if soon { Duration::from_millis(300) } else { STEADY };
+    place::rearrange(steady, |names, rects, _| {
         // Com um monitor extra, a disposição foi feita quando ele entrou.
         let extended = names.iter().flatten().any(|name| name.starts_with(VIRTUAL));
-        if extended { None } else { positions(rects, &wanted(names, &cells)) }
+        if extended { None } else { positions(rects, &wanted(names, &cells), &nodes()) }
     })
     .await
 }
@@ -29,7 +42,7 @@ pub fn physical(names: &[Vec<String>], rects: &[Rect], cells: &Cells) -> Vec<Rec
     let real: Vec<usize> = (0..rects.len()).filter(|at| !names[*at].iter().any(|name| name.starts_with(VIRTUAL))).collect();
     let pick = |at: &usize| (names[*at].clone(), rects[*at]);
     let (own, sizes): (Vec<_>, Vec<_>) = real.iter().map(pick).unzip();
-    for (at, (x, y)) in real.iter().zip(positions(&sizes, &wanted(&own, cells)).unwrap_or_default()) {
+    for (at, (x, y)) in real.iter().zip(positions(&sizes, &wanted(&own, cells), &nodes()).unwrap_or_default()) {
         (placed[*at].0, placed[*at].1) = (x, y);
     }
     placed
@@ -55,9 +68,17 @@ pub fn next_to(from: Rect, own: (i32, i32), (dx, dy): (i64, i64)) -> (i32, i32) 
     }
 }
 
+/// Com um nó entre os dois, os monitores não se podem encostar por esse lado: o GNOME recusa captar
+/// uma borda entre monitores, e o rato saltava o nó. Ficam a tocar-se num só píxel, que é o menos
+/// que ele aceita, desviados para baixo (ou para a direita, um por cima do outro).
+fn apart(from: Rect, own: (i32, i32), (dx, dy): (i64, i64)) -> (i32, i32) {
+    let (x, y, width, height) = from;
+    if dy == 0 { (if dx < 0 { x - own.0 + 1 } else { x + width - 1 }, y + height) } else { (x + width, if dy < 0 { y - own.1 + 1 } else { y + height - 1 }) }
+}
+
 /// Cada monitor encosta ao vizinho mais perto na grelha. Em diagonal fica de lado, com um
 /// quarto de altura em comum: o GNOME não aceita monitores que só se toquem no canto.
-fn positions(rects: &[Rect], cells: &[Option<(i64, i64)>]) -> Option<Vec<(i32, i32)>> {
+fn positions(rects: &[Rect], cells: &[Option<(i64, i64)>], nodes: &[(i64, i64)]) -> Option<Vec<(i32, i32)>> {
     let far = |a: (i64, i64), b: (i64, i64)| (a.0 - b.0).abs() + (a.1 - b.1).abs();
     let mut order: Vec<(usize, (i64, i64))> = cells.iter().enumerate().filter_map(|(at, cell)| Some((at, (*cell)?))).collect();
     order.sort_by_key(|(_, cell)| (far(*cell, (0, 0)), *cell));
@@ -69,7 +90,11 @@ fn positions(rects: &[Rect], cells: &[Option<(i64, i64)>]) -> Option<Vec<(i32, i
         let &(near, from) = placed.iter().min_by_key(|(_, other)| far(cell, *other))?;
         let ((x, y), (_, _, width, height), (_, _, own_w, own_h)) = (spots[near], rects[near], rects[index]);
         let (dx, dy) = (cell.0 - from.0, cell.1 - from.1);
-        spots[index] = next_to((x, y, width, height), (own_w, own_h), (dx, dy));
+        let amid = |at: i64, a: i64, b: i64| at > a.min(b) && at < a.max(b);
+        let split =
+            nodes.iter().any(|node| dy == 0 && node.1 == cell.1 && amid(node.0, from.0, cell.0) || dx == 0 && node.0 == cell.0 && amid(node.1, from.1, cell.1));
+        let beside = if split { apart } else { next_to };
+        spots[index] = beside((x, y, width, height), (own_w, own_h), (dx, dy));
         placed.push((index, cell));
     }
     // Os que ninguém pôs na grelha ficam à direita de todos.
@@ -98,9 +123,21 @@ mod tests {
     #[test]
     fn follows_the_grid() {
         let screens = [(0, 0, 1920, 1080), (1920, 0, 800, 600)];
-        assert_eq!(positions(&screens, &[Some((0, 0)), Some((-1, 0))]), Some(vec![(800, 0), (0, 0)]));
-        assert_eq!(positions(&screens, &[Some((0, 0)), Some((0, -1))]), Some(vec![(0, 600), (0, 0)]));
-        assert_eq!(positions(&screens, &[Some((0, 0)), Some((1, -1))]), Some(vec![(0, 450), (1920, 0)]));
-        assert_eq!(positions(&screens, &[None, None]), None);
+        assert_eq!(positions(&screens, &[Some((0, 0)), Some((-1, 0))], &[]), Some(vec![(800, 0), (0, 0)]));
+        assert_eq!(positions(&screens, &[Some((0, 0)), Some((0, -1))], &[]), Some(vec![(0, 600), (0, 0)]));
+        assert_eq!(positions(&screens, &[Some((0, 0)), Some((1, -1))], &[]), Some(vec![(0, 450), (1920, 0)]));
+        assert_eq!(positions(&screens, &[None, None], &[]), None);
+    }
+
+    #[test]
+    fn a_node_between_two_monitors_keeps_them_apart() {
+        let screens = [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)];
+        let at = |cell, nodes: &[(i64, i64)]| positions(&screens, &[Some((0, 0)), Some(cell)], nodes).unwrap()[1];
+        // este (0) | nó (1) | HDMI (2): nenhuma das duas bordas a captar encosta a outro monitor.
+        assert_eq!(at((2, 0), &[(1, 0)]), (1919, 1080));
+        assert_eq!(at((2, 0), &[]), (1920, 0), "só um buraco: ficam lado a lado");
+        assert_eq!(at((2, 0), &[(3, 0), (1, 1)]), (1920, 0), "o nó não está no meio");
+        assert_eq!(at((0, 2), &[(0, 1)]), (1920, 1079));
+        assert_eq!(positions(&screens, &[Some((0, 0)), Some((-2, 0))], &[(-1, 0)]), Some(vec![(1919, 0), (0, 1080)]));
     }
 }

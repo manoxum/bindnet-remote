@@ -8,6 +8,7 @@ use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::watch::MOVING;
+use crate::appwindow::doors::Door;
 use crate::input::edge::door;
 use crate::wire::frames::Side;
 
@@ -25,7 +26,7 @@ const BEGIN: u32 = WM_APP + 1;
 const SWALLOW: u32 = WM_APP + 2;
 const ARRIVE: u32 = WM_APP + 3;
 
-static DOORS: Mutex<Vec<(Side, String)>> = Mutex::new(vec![]);
+static DOORS: Mutex<Vec<Door>> = Mutex::new(vec![]);
 static ANY: AtomicBool = AtomicBool::new(false);
 /// Há um arrasto de ficheiros, visto pelo fio da porta.
 pub(super) static FILE: AtomicBool = AtomicBool::new(false);
@@ -35,11 +36,11 @@ static DOWN_Y: AtomicI32 = AtomicI32::new(0);
 static THREAD: OnceLock<u32> = OnceLock::new();
 static RUNNING: AtomicU32 = AtomicU32::new(0);
 
-fn doors() -> MutexGuard<'static, Vec<(Side, String)>> {
+fn doors() -> MutexGuard<'static, Vec<Door>> {
     DOORS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-pub fn set(list: Vec<(Side, String)>) {
+pub fn set(list: Vec<Door>) {
     ANY.store(!list.is_empty(), Ordering::Relaxed);
     *doors() = list;
     THREAD.get_or_init(start);

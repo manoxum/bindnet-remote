@@ -11,7 +11,7 @@ async fn a_node_below_the_second_screen_is_left_only_by_the_top() {
     let _ = a.events.send(Event::Monitors(vec![monitor("eDP-1", 0, true), monitor("HDMI-1", 2000, false)]));
     settle().await;
     let main = Area { x: 0.0, y: 0.0, width: 2000.0, height: 1000.0 };
-    let borders = Borders { sides: vec![Side::Bottom], dead: vec![(main, Side::Bottom)] };
+    let borders = Borders { sides: vec![Side::Bottom], dead: vec![(main, Side::Bottom)], through: vec![] };
     assert_eq!(a.grabbed().last(), Some(&Grab::Edges(borders)));
 
     // Por baixo do principal não há nada: fica-se aqui.

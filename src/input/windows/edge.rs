@@ -18,9 +18,11 @@ const AGAIN: Duration = Duration::from_secs(30);
 static NOTED: Mutex<Option<(&str, Instant)>> = Mutex::new(None);
 
 /// A borda empurrada no monitor onde está o cursor, e o cursor. O ponto vem por cortar: fora de todos os
-/// monitores é um empurrão, e a passagem de um para outro não é borda.
+/// monitores é um empurrão, e a passagem de um para outro só é borda onde a grelha diz que o que se
+/// segue é outra coisa.
 pub(super) fn pushed(edges: &Borders, to: POINT) -> Option<(Side, f64, f64)> {
-    if !unsafe { MonitorFromPoint(to, MONITOR_DEFAULTTONULL) }.is_null() {
+    let onto = !unsafe { MonitorFromPoint(to, MONITOR_DEFAULTTONULL) }.is_null();
+    if onto && edges.through.is_empty() {
         return None;
     }
     let mut at = POINT { x: 0, y: 0 };
@@ -28,7 +30,8 @@ pub(super) fn pushed(edges: &Borders, to: POINT) -> Option<(Side, f64, f64)> {
     let (x, y) = (f64::from(at.x), f64::from(at.y));
     let screen = monitors::list().iter().map(monitors::area).find(|screen| screen.holds(x, y))?;
     let crossed: Vec<Side> = screen.beyond(to.x.into(), to.y.into()).collect();
-    edges.at(x, y).find(|side| crossed.contains(side)).map(|side| (side, x, y))
+    let found = if onto { edges.through(x, y).find(|side| crossed.contains(side)) } else { edges.at(x, y).find(|side| crossed.contains(side)) };
+    found.map(|side| (side, x, y))
 }
 
 /// Só envia: escrever dentro do gancho podia atrasá-lo, e o Windows retira um gancho lento.

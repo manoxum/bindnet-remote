@@ -9,7 +9,7 @@ use super::rules::edges::nearest;
 use super::rules::pointer::{Clicks, Wheel};
 use super::rules::{keys, modifiers};
 use crate::input::Act;
-use crate::input::edge::Area;
+use crate::input::edge::{Area, fence};
 use crate::input::held::Held;
 
 /// O sistema demora a dar a posição nova: em gestos seguidos conta a que pusemos.
@@ -36,7 +36,7 @@ impl Gestures {
         match act {
             Act::Motion(dx, dy) => {
                 let (x, y) = self.position();
-                self.go((x + f64::from(dx), y + f64::from(dy)))
+                self.go(fence::hold((x + f64::from(dx), y + f64::from(dy))))
             }
             Act::Point(x, y) => {
                 let (_, area) = displays::main();
@@ -44,7 +44,7 @@ impl Gestures {
             }
             Act::Enter(side, at) => {
                 let all = Area::around(self.screens().iter().copied())?;
-                self.go(all.inside(side, at))
+                self.go(fence::hold(all.inside(side, at)))
             }
             Act::EnterScreen(index, side, at) => match self.screens().get(usize::from(index)).copied() {
                 Some(screen) => self.go(screen.inside(side, at)),
