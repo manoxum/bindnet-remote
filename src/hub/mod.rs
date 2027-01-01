@@ -269,6 +269,7 @@ impl Hub {
         self.room.moved = true;
         self.settle_room();
         self.tell_room();
+        self.peers.values_mut().for_each(Peer::tell_path);
         self.tell(false);
     }
 }

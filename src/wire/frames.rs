@@ -88,6 +88,9 @@ pub const BLIND: u8 = 126;
 /// Só entre o agente e a janela daqui: 1 se há um UAC que ela pode recusar, 0 se já não; da janela, vazio: recusar.
 pub const UAC_REFUSE: u8 = 131;
 
+/// Só para a janela daqui, em JSON: o meio por onde vem a imagem (`by`) e a latência dele (`ms`).
+pub const PATH: u8 = 132;
+
 /// Quem está sentado mexeu no seu rato: o ponteiro do outro volta para casa. Só a quem disse `yields`.
 pub const SENT_HOME: u8 = 127;
 /// Por onde se chega a este nó pela internet, sem passar pelo gateway (ver direct/).

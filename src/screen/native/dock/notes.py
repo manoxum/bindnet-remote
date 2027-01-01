@@ -6,7 +6,8 @@ DWELL = 1000  # ms com o rato parado na base para abrir a doca
 
 
 class Notes(Wall):
-    held = pressing = resting = 0
+    held = pressing = resting = people = 0
+    path, seated = 'Projetado neste monitor', False
 
     def build_dock(self):
         style = Gtk.CssProvider()
@@ -40,8 +41,30 @@ class Notes(Wall):
         self.resting = 0
         if self.input.held:  # carregou ali entretanto: o gesto é para o outro computador
             return False
-        self.dock.tell('menu', scene(THERE, 'Projetado neste monitor. Para sair também serve manter Esc durante 3 segundos.', acts=(self.quit,), small=True))
+        self.tell_menu()
         return False
+
+    def tell_menu(self):
+        here = [self.path] + ([f'{self.people} pessoas'] if self.people > 1 else [])
+        self.dock.tell('menu', scene(THERE, ' · '.join(here) + '. Manter Esc 3 segundos também sai.', acts=(self.quit,), small=True))
+
+    def refresh_menu(self):
+        """Só escreve se a doca já estiver aberta: nada disto a abre."""
+        if 'menu' in self.dock.scenes:
+            self.tell_menu()
+
+    def on_path(self, told):
+        speed = told.get('ms')
+        self.path = told['by'] + ('' if speed is None else f' · {speed} ms' if speed else ' · menos de 1 ms')
+        self.refresh_menu()
+
+    def on_crowd(self, told):
+        self.people, before, self.seated = len(told.get('people', ())), self.seated, told.get('seated', False)
+        if told.get('refused'):
+            self.dock.tell('busy', scene(told['refused'], icon='avatar-default-symbolic', small=True), 4)
+        elif self.seated and not before:
+            self.dock.tell('busy', scene('Está alguém a usá-lo', 'Quem está no computador tem prioridade', 'avatar-default-symbolic', small=True), 4)
+        self.refresh_menu()
 
     def tell_exit(self, _text):
         self.dock.tell('exit', scene('Mantenha Esc para sair', 'Durante 3 segundos', small=True), 10)

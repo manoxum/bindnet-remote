@@ -105,6 +105,8 @@ pub struct Peer {
     pub hears: bool,
     /// Janela aberta aqui com o ecrã dele.
     pub window: Option<(u64, viewer::Screen)>,
+    /// O que se disse a essa janela: o meio por onde vem a imagem e a latência dele.
+    pub path: Option<(u64, &'static str, Option<u64>)>,
     pub recording: Option<Task>,
     /// Toca aqui o som dele.
     pub player: Player,
@@ -178,6 +180,7 @@ impl Peer {
             monitor: false,
             hears: false,
             window: None,
+            path: None,
             recording: None,
             player: Player::default(),
             usage: Usage::default(),
