@@ -7,7 +7,7 @@ use crate::screen::win::encoder::{Encoder, Shape};
 
 const SIZE: (u32, u32) = (1920, 1080);
 /// De quantas em quantas imagens o centro troca de cor.
-pub const FLIP: u64 = 20;
+pub const FLIP: u64 = 7;
 
 /// Ruído que muda, para a imagem custar o que custa uma verdadeira, e o centro de uma só cor.
 fn picture(card: &ID3D11Device, number: u64) -> ID3D11Texture2D {

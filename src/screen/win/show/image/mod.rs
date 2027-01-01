@@ -1,7 +1,7 @@
 //! O fio da imagem: descodifica tudo o que chega, por ordem, e mostra só a mais recente.
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
@@ -17,15 +17,17 @@ use super::link::Link;
 use crate::screen::win::device::{self, Runtime};
 
 pub mod decode;
+mod dock;
 mod flow;
 mod form;
+mod handle;
 pub mod place;
 mod present;
 
 /// Uma fila de dois segundos quer dizer que este computador não acompanha.
 const LATE: usize = 120;
 /// De quanto em quanto se olha para o resto sem nada a chegar.
-const LOOK: Duration = Duration::from_millis(500);
+const LOOK: Duration = Duration::from_millis(100);
 
 /// O que a leitura entrega: se começa aqui uma imagem inteira, o instante e a unidade H.264.
 pub struct Unit {
@@ -42,13 +44,13 @@ pub enum Sight {
     Stopped,
 }
 
-/// O tamanho do monitor, mudado pela janela e lido aqui.
+/// O tamanho do monitor e a parte de baixo que a doca ocupa, mudados pela janela e lidos aqui.
 #[derive(Clone)]
-pub struct Size(Arc<AtomicU64>);
+pub struct Size(Arc<AtomicU64>, Arc<AtomicU32>);
 
 impl Size {
     pub fn new(size: (u32, u32)) -> Size {
-        let shared = Size(Arc::default());
+        let shared = Size(Arc::default(), Arc::default());
         shared.set(size);
         shared
     }
@@ -60,6 +62,21 @@ impl Size {
     pub fn get(&self) -> (u32, u32) {
         let both = self.0.load(Ordering::Relaxed);
         ((both >> 32) as u32, both as u32)
+    }
+
+    /// A imagem encolhe para dar lugar à doca, em vez de ficar por baixo dela.
+    pub fn keep(&self, height: u32) {
+        self.1.store(height, Ordering::Relaxed);
+    }
+
+    pub fn kept(&self) -> u32 {
+        self.1.load(Ordering::Relaxed)
+    }
+
+    /// O que sobra para a imagem.
+    pub fn free(&self) -> (u32, u32) {
+        let (width, height) = self.get();
+        (width, height.saturating_sub(self.kept()).max(1))
     }
 }
 

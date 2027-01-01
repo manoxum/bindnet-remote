@@ -15,6 +15,7 @@ use crate::screen::viewer::{Event, Viewer, open_window, place};
 use crate::screen::win::device::Runtime;
 use crate::wire::frames::{VIDEO, VIEW_INFO};
 
+mod compare;
 mod decoder;
 mod hand;
 mod screen;
