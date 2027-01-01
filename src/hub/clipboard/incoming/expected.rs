@@ -30,6 +30,9 @@ impl Inbound {
 
     /// Os outros esperam enquanto este nó ainda manda um.
     pub fn renew(&self) {
-        self.inner.lock().unwrap().expected.0.iter_mut().for_each(|expected| expected.1 = Instant::now());
+        let Expected(expected) = &mut self.inner.lock().unwrap().expected;
+        // Um vencido não volta a valer.
+        expected.retain(|(_, at, _)| at.elapsed() < WORTH);
+        expected.iter_mut().for_each(|expected| expected.1 = Instant::now());
     }
 }

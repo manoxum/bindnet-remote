@@ -10,7 +10,8 @@ use super::*;
 use crate::appwindow::system::Moved;
 use crate::dropzone::Spot;
 use crate::hub::tests::edgedrop::tree;
-use crate::wire::frames::POINTER;
+use crate::input::keys;
+use crate::wire::frames::{KEY, POINTER};
 
 /// Carrega no primeiro ponto, passa pelos outros e larga no último (em píxeis).
 async fn along(a: &Computer, points: &[(u32, u32)]) {
@@ -44,8 +45,35 @@ async fn a_scroll_bar_beside_the_border_gives_no_files() {
     assert!(!taken(&shown, &dir).await, "perto da borda, mas fora da porta");
     along(&a, &[(500, 500), (5, 200)]).await;
     assert!(!taken(&shown, &dir).await, "na borda, mas longe da porta");
-    along(&a, &[(40, 100), (200, 300), (60, 500)]).await;
-    assert!(taken(&shown, &dir).await, "um ícone da primeira coluna levado até à porta");
+    along(&a, &[(30, 100), (35, 300), (60, 500)]).await;
+    assert!(!taken(&shown, &dir).await, "a mão desviou-se, mas a barra é a mesma");
+    along(&a, &[(20, 100), (200, 300), (60, 500)]).await;
+    assert!(taken(&shown, &dir).await, "um ícone pegado pela ponta, levado por dentro até à porta");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn an_icon_of_the_first_column_may_go_straight_to_the_door() {
+    let dir = tree("zona-icone");
+    let (a, shown, _neighbour) = within(&dir).await;
+    along(&a, &[(42, 100), (42, 300), (42, 500)]).await;
+    assert!(taken(&shown, &dir).await);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn escape_gives_up_the_drag() {
+    let dir = tree("zona-esc");
+    let (a, shown, _neighbour) = within(&dir).await;
+    let point = |x: u32| mouse(&a, POINTER, [((x * 65535 / 1000) as u16).to_be_bytes(), 32768u16.to_be_bytes()].concat());
+    point(500);
+    button(&a, true);
+    point(300);
+    mouse(&a, KEY, [&keys::ESCAPE.to_be_bytes()[..], &[1]].concat());
+    point(5);
+    button(&a, false);
+    settle().await;
+    assert!(!taken(&shown, &dir).await);
     let _ = std::fs::remove_dir_all(dir);
 }
 

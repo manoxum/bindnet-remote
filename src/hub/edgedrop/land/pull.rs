@@ -6,7 +6,7 @@ use tokio::time::Instant;
 
 use crate::input::edge::{Area, door};
 use crate::input::keys;
-use crate::wire::frames::{BUTTON, LEAVE, POINTER, Side, read_code, read_pointer};
+use crate::wire::frames::{BUTTON, KEY, LEAVE, POINTER, Side, read_code, read_pointer};
 
 /// Entre largar e o nó o dizer.
 const FRESH: Duration = Duration::from_secs(5);
@@ -16,6 +16,9 @@ const DRAGGED: f64 = 0.01;
 const SLACK: f64 = 4.0;
 /// O ecrã vem dito pelo outro lado: por pequeno que o diga, a porta não passa de um sexto dele.
 const SMALLEST: u32 = 720;
+
+/// Até esta distância da borda, em píxeis, o que se arrasta pode ser uma barra de deslocamento (34 com a escala a 200 %).
+const BAR: f64 = 36.0;
 
 type Point = (f64, f64);
 
@@ -57,14 +60,17 @@ impl Pull {
                 _ => {}
             },
             LEAVE => self.pressed = None,
+            // Desistiu: o que soltar a seguir já não é um arrasto.
+            KEY if matches!(read_code(data), Some((keys::ESCAPE, true))) => self.pressed = None,
             _ => {}
         }
     }
 
     /// Largou-se agora, na porta desse lado de um ecrã de `size` píxeis, um arrasto que veio de fora dela? Vale uma vez.
     ///
-    /// O rato tem de ter estado mais para dentro do que a porta: uma barra de deslocamento anda sempre encostada à
-    /// borda, e largá-la a meio não é dar ficheiros a ninguém.
+    /// Uma barra de deslocamento anda sempre encostada à borda, e largá-la a meio não é dar ficheiros a ninguém: o
+    /// que começou tão perto dela tem de ter passado mais para dentro do que a porta. Um ícone da primeira coluna
+    /// começa mais longe, e pode ir a direito.
     pub fn dropped_at(&mut self, side: Side, size: (u32, u32)) -> bool {
         let Some((path, at, since)) = self.dropped.take() else { return false };
         let (width, height) = (f64::from(size.0.max(SMALLEST)), f64::from(size.1.max(SMALLEST)));
@@ -79,7 +85,8 @@ impl Pull {
         // Num canto, o outro lado não escolhe: só conta a borda mais próxima.
         let nearest = [Side::Left, Side::Right, Side::Top, Side::Bottom].into_iter().min_by(|a, b| depth(*a, at).total_cmp(&depth(*b, at)));
         let deepest = depth(side, path.least).max(depth(side, path.most));
-        nearest == Some(side) && inside(at) && !inside(path.from) && deepest > door::LONG / 2.0 + SLACK && since.elapsed() < FRESH
+        let bar = depth(side, path.from) <= BAR && deepest <= door::LONG / 2.0 + SLACK;
+        nearest == Some(side) && inside(at) && !inside(path.from) && !bar && since.elapsed() < FRESH
     }
 }
 
