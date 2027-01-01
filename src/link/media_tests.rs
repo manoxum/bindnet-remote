@@ -106,3 +106,20 @@ async fn the_direct_channel_takes_over_from_the_gateway() {
     direct.close();
     assert_eq!(used(&set, Session::Control), Some("gateway"));
 }
+
+/// No arranque cada canal já leva uma apresentação: a nova tem de ser a última em todos, ou a antiga
+/// chegava depois por outro caminho e ficava a valer.
+#[tokio::test]
+async fn a_new_introduction_is_the_last_word_on_every_link() {
+    let set = Set::new(true);
+    let links = [link("network"), link("usb"), link("p2p"), link("gateway")];
+    for link in &links {
+        assert!(set.add(link.clone()));
+        link.send(HELLO, b"antiga".to_vec());
+    }
+    set.introduce(b"nova");
+    for link in &links {
+        let said: Vec<_> = std::iter::from_fn(|| link.queue.between(1 << 20, false)).collect();
+        assert_eq!(said, [(HELLO, b"antiga".to_vec()), (HELLO, b"nova".to_vec())], "{}", link.medium.kind);
+    }
+}

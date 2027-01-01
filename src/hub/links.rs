@@ -117,7 +117,7 @@ impl Hub {
         for peer in self.peers.values_mut().filter(|peer| peer.greeting.is_some()) {
             let hello = encode(&greeting(&self.name, size, &self.monitors, &self.bluetooth, peer, self.ready, self.session.locks.code(&peer.node.id)));
             if hello != peer.greeted {
-                peer.links.send(HELLO, hello.clone());
+                peer.links.introduce(&hello);
                 peer.greeted = hello;
             }
         }

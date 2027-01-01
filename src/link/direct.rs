@@ -17,6 +17,12 @@ pub fn introduces(kind: u8) -> bool {
 }
 
 impl Set {
+    /// Apresentação nova: segue por todos os canais. Só por um, a antiga ainda a caminho noutro
+    /// chegava depois e ficava a valer: o outro julgava que este computador não se deixa controlar.
+    pub fn introduce(&self, hello: &[u8]) {
+        self.state.lock().unwrap().alive().iter().for_each(|link| link.send(HELLO, hello.to_vec()));
+    }
+
     /// O que o outro nó disse aceitar.
     pub fn respect(&self, theirs: Rules) {
         let mut state = self.state.lock().unwrap();
