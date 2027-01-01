@@ -1,9 +1,5 @@
 <style>
-  #bar.open { transform: translate(-50%, 0); }
-  #interact { background: #2f5bd8; }
-  #interact:hover, #interact:focus-visible { background: #4670e6; }
-  #interact[aria-disabled=true] { background: none; opacity: .6; }
-  #mine { position: fixed; left: 0; top: 0; pointer-events: none; will-change: transform; }
+  #mine { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; will-change: transform; }
 </style>
 <div id="mine" aria-hidden="true" hidden></div>
 <script>
@@ -14,10 +10,6 @@ const MAY_CONTROL = 122, BLIND = 126;
 const interact = $('interact');
 let refusal = '', inside = false, spot = [.5, .5], before = true, blind = false;
 
-// Sem nada feito ainda, a barra fica à vista: escondida, ninguém dava pelo botão.
-$('bar').classList.add('open');
-canvas.addEventListener('pointerdown', () => $('bar').classList.remove('open'));
-
 function may(data) {
   const before = refusal;
   refusal = new TextDecoder().decode(data.slice(1));
@@ -27,7 +19,7 @@ function may(data) {
   if (refusal && inside) { document.exitPointerLock(); hint(refusal, 6000); }
 }
 // Só a ver, ou como monitor extra, não há o que controlar.
-function offer() {
+function withhold() {
   interact.hidden = watching || extend;
   if (interact.hidden && inside) document.exitPointerLock();
 }
@@ -46,13 +38,11 @@ document.addEventListener('pointerlockchange', () => {
   if (inside) {
     before = controlling;
     if (!controlling) $('control').onclick();
-    $('bar').classList.remove('open');
     canvas.focus(); move(0, 0);
-    hint(document.fullscreenElement ? 'O rato está no outro nó. Mantenha Esc premido para o trazer de volta.' : 'O rato está no outro nó. Esc traz-o de volta.', 4000);
+    hint('O rato está no outro nó', 4000, { note: document.fullscreenElement ? 'Mantenha Esc para o trazer de volta' : 'Esc traz-o de volta', icon: 'mouse' });
   } else {
     held.clear(); send(LEAVE);
     if (!before && controlling) $('control').onclick();
-    $('bar').classList.add('open');
   }
   drawMine();
 });
@@ -74,5 +64,6 @@ function drawMine() {
   const { left, top, width, height } = area();
   node.style.transform = `translate(${left + spot[0] * width - 1}px, ${top + spot[1] * height - 1}px)`;
 }
-addEventListener('resize', () => requestAnimationFrame(drawMine));
+// Muda com a janela e com a doca, que empresta e pede espaço à imagem.
+new ResizeObserver(() => { drawMine(); place(); }).observe(canvas);
 </script>

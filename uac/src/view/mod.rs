@@ -5,11 +5,13 @@ mod enrol;
 mod keys;
 mod offer;
 mod pulse;
+mod tries;
 mod viewer;
 
 pub use channel::{Channel, MAX_PIECE, MAX_REPLY, VIEW_SILENCE};
-pub use enrol::{Asked, Enrol, Opened, REPLY_SIZE, REVEAL_SIZE, Tries};
+pub use enrol::{Asked, Enrol, Opened, REPLY_SIZE, REVEAL_SIZE};
 pub use offer::Offer;
+pub use tries::{TRIES_SIZE, Tries};
 pub use viewer::view;
 
 use crate::identity::PublicKey;

@@ -1,0 +1,32 @@
+<script>
+'use strict';
+// O outro computador tem um UAC ou o bloqueio à frente. Daqui só se recusa: aceitar é lá.
+// O nome vem do título da janela, sem a marca dos visores nem outros carateres que não se veem.
+const there = document.title.replace(/\p{C}/gu, '').slice(0, 40);
+let walled = 0, refusable = false, trying = 0, armed = false;
+function wallSays({ title = 'Responda no outro computador', note, part, ready = armed } = {}) {
+  if (!walled) return tell('wall');
+  note ??= refusable ? `${there} pede autorização de administrador.` : `${there} pede uma autorização ou está bloqueado.`;
+  tell('wall', { title, note, part, icon: part ? '' : 'lock', acts: refusable ? [['Recusar', 'danger', refuse, ready]] : [] });
+}
+function unseen(seconds) {
+  clearTimeout(walled);
+  const over = !seconds && walled, fresh = seconds && !walled;
+  walled = seconds ? setTimeout(unseen, Math.min(60, seconds) * 1000, 0) : 0;
+  if (fresh) wallSays();
+  // Ao sair pede-se a imagem inteira: a que ficou é a do ecrã seguro, preta, até algo mudar lá.
+  if (over) { mayRefuse(false); wallSays(); ask(); }
+}
+// Um UAC que daqui só se pode recusar. O outro não aceita nada no primeiro instante.
+function mayRefuse(may) {
+  if (may === refusable) return;
+  refusable = may; armed = false; clearTimeout(trying); wallSays();
+  // O pedido pode chegar antes de a parede estar à vista: o que passou do tempo fica guardado.
+  if (may) trying = setTimeout(() => { armed = true; wallSays(); }, 1000);
+}
+function refuse() {
+  send(UAC_REFUSE); clearTimeout(trying); canvas.focus();
+  wallSays({ title: 'A recusar…', note: `À espera de que ${there} feche o pedido.`, part: 'spin', ready: false });
+  trying = setTimeout(wallSays, 3000, { title: 'O pedido continua aberto', note: `${there} não aceitou a recusa. Responda lá, ou autorize lá este computador.` });
+}
+</script>

@@ -18,7 +18,7 @@ class Shape:
         (width, height), (wide, high) = self.size, self.content()
         fit = fit or min(wide / width, high / height)
         if (round(width * fit), round(height * fit)) != (wide, high):
-            bar = max(0, self.window.get_height() - self.picture.get_height())
+            bar = max(0, self.window.get_height() - high)
             self.hush()
             self.window.set_default_size(round(width * fit), round(height * fit) + bar)
         return False
@@ -31,7 +31,8 @@ class Shape:
         self.settling = GLib.timeout_add(int(ASKS * 1000), self.settled)
 
     def content(self):
-        return self.picture.get_width(), self.picture.get_height()
+        # A doca empresta-se à imagem: abrir ou fechar não muda o tamanho pedido à origem.
+        return self.picture.get_width(), self.picture.get_height() + self.dock.tall()
 
     def settled(self):
         self.settling, self.expected = 0, self.content()

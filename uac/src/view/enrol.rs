@@ -4,11 +4,12 @@
 //! Conta como tentativa cada vez que se começa, e não só cada código errado: quem está no meio fica a saber o
 //! código antes de o revelar, e podia recomeçar às escondidas até calhar o que queria. Do lado de quem controla,
 //! `Enrol::start` só depois de um gesto da pessoa, e nunca sozinho.
-use std::time::{Duration, Instant};
+use std::time::SystemTime;
 
 use ring::digest::{Context, SHA256};
 use ring::rand::{SecureRandom, SystemRandom};
 
+use super::tries::Tries;
 use crate::Refused;
 use crate::identity::PublicKey;
 
@@ -18,29 +19,6 @@ const CODE: &[u8] = b"bindnet-uac view code 1\0";
 /// O que o Windows responde e o que quem controla revela: a identidade e um número ao acaso.
 pub const REPLY_SIZE: usize = 32 + 32;
 pub const REVEAL_SIZE: usize = 32 + 32;
-
-const TRIES: u32 = 3;
-const WAIT: Duration = Duration::from_secs(60);
-
-/// As vezes que o Windows já começou: ao fim de três, espera-se um minuto.
-#[derive(Default)]
-pub struct Tries {
-    used: u32,
-    last: Option<Instant>,
-}
-
-impl Tries {
-    fn take(&mut self, now: Instant) -> Result<(), Refused> {
-        if self.used >= TRIES {
-            if self.last.is_some_and(|last| now.duration_since(last) < WAIT) {
-                return Err(Refused::TooSoon);
-            }
-            self.used = 0;
-        }
-        (self.used, self.last) = (self.used + 1, Some(now));
-        Ok(())
-    }
-}
 
 /// Quem controla, à espera da resposta do Windows.
 pub struct Enrol {
@@ -75,7 +53,9 @@ pub struct Opened {
 }
 
 impl Asked {
-    pub fn answer(helper: &PublicKey, commitment: &[u8], tries: &mut Tries, now: Instant) -> Result<(Self, [u8; REPLY_SIZE]), Refused> {
+    /// As tentativas guardam-se logo a seguir, mesmo recusada, e **antes** de mandar a resposta: fechar o processo a
+    /// meio não pode devolver a tentativa.
+    pub fn answer(helper: &PublicKey, commitment: &[u8], tries: &mut Tries, now: SystemTime) -> Result<(Self, [u8; REPLY_SIZE]), Refused> {
         let commitment = commitment.try_into().map_err(|_| Refused::Malformed)?;
         tries.take(now)?;
         let reply = said(helper).ok_or(Refused::Closed)?;

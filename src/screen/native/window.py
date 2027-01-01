@@ -11,15 +11,14 @@ class Viewer(Notes, Shape, Pin):
             '! h264parse ! vah264dec compliance=flexible ! gtk4paintablesink name=out sync=false')
         self.source = self.pipeline.get_by_name('in')
         self.picture = Gtk.Picture(paintable=self.pipeline.get_by_name('out').get_property('paintable'), focusable=True)
-        self.note = Gtk.Label(wrap=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=16, visible=False)
-        self.note.add_css_class('osd')
-        overlay = Gtk.Overlay(child=self.picture)
-        overlay.add_overlay(self.note)
-        self.exits(overlay)
-        self.window.set_child(overlay)
-        self.input = Input(self.link, self.window, self.picture, lambda text, gone=0: GLib.idle_add(self.say, text, gone))
+        self.picture.set_vexpand(True)
+        whole = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        whole.append(self.picture)
+        whole.append(self.build_dock())
+        self.window.set_child(whole)
+        self.input = Input(self.link, self.window, self.picture, lambda text, gone=0: GLib.idle_add(self.say, text, gone), self.holding)
         self.waiting, self.last, self.fps, self.asked = True, 0, 60, 0.0
-        self.size, self.expected, self.settling, self.clearing = None, None, 0, 0
+        self.size, self.expected, self.settling = None, None, 0
         monitors = Gdk.Display.get_default().get_monitors()
         screen = self.find_monitor(monitors) if self.projecting else monitors.get_item(0)
         box, scale = screen.get_geometry(), screen.get_scale_factor()
@@ -54,7 +53,7 @@ class Viewer(Notes, Shape, Pin):
         if not key and (self.waiting or number <= self.last):
             return
         self.waiting, self.last = False, number
-        if self.leave.get_visible():
+        if 'lost' in self.dock.scenes:
             GLib.idle_add(self.stay)
         # Uma fila de dois segundos quer dizer que este computador não acompanha.
         if self.source.get_property('current-level-buffers') > 120:
@@ -71,7 +70,8 @@ class Viewer(Notes, Shape, Pin):
         self.link.view(self.wide, self.tall, self.fps, why)
 
     def broke(self, why):
-        self.say(f'A imagem parou: {why}', 0)
+        print(f'visor: {why}', file=sys.stderr, flush=True)
+        self.stopped()
         self.pipeline.set_state(Gst.State.NULL)
         self.pipeline.set_state(Gst.State.PLAYING)
         self.again('erro ' + why)
