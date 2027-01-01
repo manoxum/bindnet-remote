@@ -54,9 +54,9 @@ pub fn allows(mode: Mode, message: &[u8]) -> Option<bool> {
     Some(signed_by(mode, &one.authorized, message))
 }
 
-/// Se esta chave está autorizada para o ecrã bloqueado: a quem não está não se pede que assine.
-pub fn knows_lock(key: &PublicKey) -> bool {
-    open()[place(Mode::Lock)].as_ref().is_some_and(|one| one.authorized.contains(key))
+/// Se esta chave está autorizada para a sessão aberta deste modo: a quem não está não se pede que assine.
+pub fn knows(mode: Mode, key: &PublicKey) -> bool {
+    open()[place(mode)].as_ref().is_some_and(|one| one.authorized.contains(key))
 }
 
 /// Quem mexia saiu.

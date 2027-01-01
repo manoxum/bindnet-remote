@@ -37,7 +37,10 @@ impl Wall {
     pub fn words(&self) -> [String; 2] {
         let there = &self.there;
         match self.say {
-            Say::Unseen => [format!("Autorização à espera em {there}"), format!("O Windows pede uma autorização ou está bloqueado. Responda em {there}.")],
+            Say::Unseen => [
+                format!("Autorização à espera em {there}"),
+                format!("O Windows pede uma autorização ou está bloqueado. Responda em {there}. Para abortar pedidos daqui, autorize lá este computador."),
+            ],
             Say::Asked => [
                 format!("Pedido de administrador em {there}"),
                 format!("Aqui só o pode abortar. Para aceitar, responda em {there} ou entre lá com o rato pela borda do ecrã."),

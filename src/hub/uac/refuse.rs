@@ -2,12 +2,13 @@
 //! UAC quer dizer «Não»: quem está na janela não vê o pedido inteiro, e por isso nunca o pode aprovar.
 use bindnet_uac::{Gesture, Key, Mode, refuses};
 
-use super::gate::allows;
+use super::gate::{allows, knows};
 use crate::hub::{Hub, Peer};
 use crate::wire::frames::{UAC_GESTURE, UAC_REFUSE};
 
 impl Hub {
-    /// No Windows: a quem vê este ecrã e o pode controlar diz-se o desafio, mesmo sem o rato cá.
+    /// No Windows: a quem vê este ecrã, o pode controlar e foi autorizado diz-se o desafio, mesmo sem o rato cá. Sem a
+    /// autorização o botão aparecia lá e nunca fazia nada.
     pub(in crate::hub) fn offer_refusal(&mut self) {
         if self.uac_mode() != Some(Mode::Prompt) {
             return;
@@ -31,7 +32,7 @@ impl Hub {
 
 impl Peer {
     fn may_refuse(&self) -> bool {
-        self.showing.is_some() && !self.windowed && self.node.drives_me()
+        self.showing.is_some() && !self.windowed && self.node.drives_me() && self.trust.theirs.is_some_and(|key| knows(Mode::Prompt, &key))
     }
 
     /// Em quem controla: se a janela daqui pode recusar o que está à frente lá.

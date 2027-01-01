@@ -60,17 +60,20 @@ impl Hub {
 #[cfg(all(windows, not(test)))]
 pub(super) use crate::input::uac_allows as allows;
 #[cfg(all(windows, not(test)))]
-use crate::input::uac_knows_lock;
+use crate::input::uac_knows;
 
-/// Se esta chave está autorizada para o ecrã bloqueado daqui.
-pub(super) fn knows_lock(key: &PublicKey) -> bool {
+/// Se esta chave está autorizada para o que está agora à frente, deste modo.
+pub(super) fn knows(mode: Mode, key: &PublicKey) -> bool {
     #[cfg(all(windows, not(test)))]
-    return uac_knows_lock(key);
+    return uac_knows(mode, key);
     #[cfg(test)]
-    return AUTHORIZED.with_borrow(|keys| keys.contains(key));
+    return {
+        _ = mode;
+        AUTHORIZED.with_borrow(|keys| keys.contains(key))
+    };
     #[cfg(all(not(windows), not(test)))]
     {
-        _ = key;
+        _ = (mode, key);
         false
     }
 }
