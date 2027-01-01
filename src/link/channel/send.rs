@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 
 use super::Link;
 use crate::link::direct::introduces;
-use crate::wire::frames::{AUDIO, SPEAKER};
+use crate::wire::frames::{AUDIO, SPEAKER, UAC_VIEW};
 
 impl Link {
     pub(in crate::link) fn restrain(&self, on: bool) {
@@ -19,7 +19,10 @@ impl Link {
             return;
         }
         self.health.used();
-        self.queue.control(kind, data);
+        match kind {
+            UAC_VIEW => self.queue.view(kind, data),
+            _ => self.queue.control(kind, data),
+        }
     }
 
     /// `false` se o canal não está a acompanhar.

@@ -19,6 +19,12 @@ pub fn is_ctrl(code: u16) -> bool {
 }
 
 impl Queue {
+    /// Um pedaço do UAC que o outro lado está a ver.
+    pub fn view(&self, kind: u8, data: Vec<u8>) {
+        self.waiting.lock().unwrap().view.push_back((kind, data));
+        self.ready.notify_one();
+    }
+
     /// O próximo gesto ou som. Com `full` não cabem mais gestos agora: ficam aqui a juntar-se.
     pub async fn urgent(&self, full: bool) -> Frame {
         self.waiting.lock().unwrap().trail.whole();
@@ -45,7 +51,7 @@ impl Queue {
     pub(super) fn take_urgent(&self, full: bool) -> Option<Frame> {
         let mut waiting = self.waiting.lock().unwrap();
         let gesture = if full { None } else { waiting.take_control() };
-        gesture.or_else(|| waiting.sound.pop_front())
+        gesture.or_else(|| waiting.sound.pop_front()).or_else(|| if full { None } else { waiting.view.pop_front() })
     }
 
     /// A próxima imagem ou, sem nenhuma, o próximo bloco. Havendo uma completa à espera, as
