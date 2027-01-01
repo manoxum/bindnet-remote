@@ -10,6 +10,7 @@ use super::link::Link;
 use super::sound::MUTED;
 use dock::{Area, Dock};
 use scene::Scene;
+use veil::{Veil, darkens};
 use wall::Wall;
 
 mod base;
@@ -20,6 +21,7 @@ mod scene;
 #[cfg(test)]
 mod tests;
 mod told;
+mod veil;
 pub mod wall;
 
 pub use dock::{LEFT, PRESSED};
@@ -40,6 +42,7 @@ pub struct Notes {
     window: HWND,
     since: Instant,
     dock: Dock,
+    veil: Veil,
     area: Area,
     room: Size,
     /// Segundos que faltam, com a ligação caída.
@@ -64,6 +67,7 @@ impl Notes {
             window,
             since: Instant::now(),
             dock: Dock::new(window),
+            veil: Veil::new(window),
             area,
             room,
             countdown: 0,
@@ -98,7 +102,9 @@ impl Notes {
 
     /// A imagem encolhe quando a doca sobe com um aviso; os comandos passam-lhe por cima.
     fn show(&self) {
-        self.room.keep(self.dock.show(self.now(), self.area));
+        let scene = self.now();
+        self.veil.show(scene.as_ref().is_some_and(darkens), self.area, self.dock.window);
+        self.room.keep(self.dock.show(scene, self.area));
     }
 
     /// O mais urgente que há para dizer.

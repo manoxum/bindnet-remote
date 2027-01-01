@@ -28,7 +28,7 @@ const BEAT: u32 = 33;
 thread_local! { static SHOWN: RefCell<Option<(Area, Shown)>> = const { RefCell::new(None) }; }
 
 pub struct Dock {
-    window: HWND,
+    pub window: HWND,
 }
 
 impl Dock {

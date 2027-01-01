@@ -11,6 +11,7 @@ use windows::core::Interface;
 
 use super::decode::Frame;
 use super::form::Form;
+use super::handle::Handle;
 use super::place::fit;
 
 /// Uma à vista, uma à espera e uma a desenhar: nunca se espera pelo monitor.
@@ -27,6 +28,7 @@ pub struct Presenter {
     size: (u32, u32),
     /// A altura de baixo que fica para a doca.
     kept: u32,
+    handle: Handle,
     tool: Option<Tool>,
 }
 
@@ -58,7 +60,8 @@ impl Presenter {
             let chain = factory.CreateSwapChainForHwnd(device, window, &about, None, None).context("a placa gráfica não mostra na janela")?;
             // Alt+Enter é do outro computador.
             factory.MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES)?;
-            Ok(Presenter { device: device.clone(), video: device.cast()?, context: context.cast()?, chain, size, kept: 0, tool: None })
+            let handle = Handle::new(context.cast()?, window);
+            Ok(Presenter { device: device.clone(), video: device.cast()?, context: context.cast()?, chain, size, kept: 0, handle, tool: None })
         }
     }
 
@@ -79,6 +82,7 @@ impl Presenter {
             let done = self.context.VideoProcessorBlt(&tool.processor, &tool.output, 0, std::slice::from_ref(&stream));
             ManuallyDrop::drop(&mut stream.pInputSurface);
             done?;
+            self.handle.draw(&tool.output, self.size, self.kept);
             self.chain.Present(0, DXGI_PRESENT(0)).ok().context("o monitor deixou de mostrar a imagem")?;
         }
         Ok(())
