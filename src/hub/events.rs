@@ -1,7 +1,7 @@
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::time::{Duration, Instant, interval, sleep_until};
 
-use super::{Hub, edgedrop};
+use super::{Hub, Peer, edgedrop};
 use crate::input::Input;
 use crate::ipc::Ask;
 use crate::net::Connected;
@@ -137,6 +137,7 @@ impl Hub {
         let mut holds = interval(crate::hub::crowd::CONFIRM_EVERY);
         loop {
             let due = self.room.due();
+            let moves = self.peers.values().filter_map(Peer::moves_due).min();
             tokio::select! {
                 biased;
                 event = events.recv() => match event {
@@ -148,6 +149,7 @@ impl Hub {
                     None => return,
                 },
                 _ = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => self.settle_room(),
+                _ = sleep_until(moves.unwrap_or_else(Instant::now)), if moves.is_some() => self.peers.values_mut().for_each(Peer::send_moves),
                 _ = ticks.tick() => self.tick(),
                 _ = holds.tick() => self.holds_tick(),
             }
