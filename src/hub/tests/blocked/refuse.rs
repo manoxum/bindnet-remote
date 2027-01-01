@@ -63,7 +63,7 @@ async fn one_who_was_not_authorized_is_not_offered_the_button() {
     b.input(Input::Uac(challenge(PROMPT)));
     sleep(Duration::from_millis(1200)).await;
     assert!(!offered(&mut shown).contains(&1));
-    // Autorizado com o pedido ainda à frente: passa a poder.
+    // Com a chave na lista passa a poder. No Windows a lista lê-se quando o pedido aparece: vale no seguinte.
     let _ = b.events.send(Event::Look(Box::new(|hub| {
         let key = hub.peers[ID].trust.theirs.unwrap();
         AUTHORIZED.with_borrow_mut(|keys| keys.push(key));
