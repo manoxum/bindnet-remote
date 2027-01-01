@@ -40,11 +40,11 @@ impl Gestures {
             }
             Act::Point(x, y) => {
                 let (_, area) = displays::main();
-                self.go((area.x + x * (area.width - 1.0), area.y + y * (area.height - 1.0)))
+                self.go(fence::hold((area.x + x * (area.width - 1.0), area.y + y * (area.height - 1.0))))
             }
             Act::Enter(side, at) => {
                 let all = Area::around(self.screens().iter().copied())?;
-                self.go(fence::hold(all.inside(side, at)))
+                self.go(fence::landing(all, side, at))
             }
             Act::EnterScreen(index, side, at) => match self.screens().get(usize::from(index)).copied() {
                 Some(screen) => self.go(screen.inside(side, at)),

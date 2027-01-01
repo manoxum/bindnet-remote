@@ -3,12 +3,13 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
+use super::super::monitors;
 use super::super::session::Gesture;
-use super::super::{monitors, screen_size};
 use super::{Host, entrance};
 use crate::clipboard::linux;
 use crate::input::edge::{Area, fence};
 use crate::input::{Act, keys};
+use crate::wire::messages::Monitor;
 
 const PASTED: Duration = Duration::from_millis(150);
 const VERTICAL: i32 = 0;
@@ -39,6 +40,7 @@ impl Host {
             }
             Act::Scroll(dx, dy) => desktop.send(Gesture::Scroll(f64::from(dx) / 8.0, f64::from(dy) / 8.0)).await?,
             Act::Point(x, y) => {
+                let (x, y) = fence::point(x, y);
                 let shared = desktop.shared().context("a partilha do ecrã não foi autorizada")?;
                 desktop.send(Gesture::Point(x * shared.width, y * shared.height)).await?;
             }
@@ -59,15 +61,22 @@ impl Host {
                 before.give_back().await;
             }
             Act::Enter(side, at) => {
-                let (width, height) = screen_size().await.unwrap_or((1920, 1080));
-                for (dx, dy) in entrance::whole(side, at, width.into(), height.into()) {
+                let all = monitors().await;
+                let whole = Area::around(all.iter().map(Monitor::area)).unwrap_or(Area { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 });
+                let (x, y) = fence::landing(whole, side, at);
+                // Com vários, vai-se ao monitor em que cai: o canto do conjunto pode ser um vazio.
+                let on = all.iter().position(|monitor| monitor.area().holds(x, y)).filter(|_| all.len() > 1);
+                let (steps, (x, y)) = match on {
+                    Some(index) => {
+                        let (area, along) = (all[index].area(), all[index].area().along(side, x, y));
+                        (entrance::screen(&all, index, side, along), area.inside(side, along))
+                    }
+                    None => (entrance::whole(side, at, whole.width, whole.height), (x, y)),
+                };
+                for (dx, dy) in steps {
                     desktop.send(Gesture::Motion(dx, dy)).await?;
                 }
-                let (x, y) = Area { x: 0.0, y: 0.0, width: width.into(), height: height.into() }.inside(side, at);
-                let (dx, dy) = fence::entered(x, y);
-                if (dx, dy) != (0.0, 0.0) {
-                    desktop.send(Gesture::Motion(dx, dy)).await?;
-                }
+                fence::entered(x, y);
             }
             Act::EnterScreen(index, side, at) => {
                 let all = monitors().await;

@@ -11,7 +11,7 @@ use crate::appwindow::log::note_as;
 use crate::appwindow::windows::watch::{MOVING, button_down};
 use crate::appwindow::windows::window::screen_at;
 use crate::dropzone::Catch;
-use crate::input::edge::{Area, door};
+use crate::input::edge::door;
 use crate::wire::frames::Side;
 
 /// Passos de 30 ms de cada animação.

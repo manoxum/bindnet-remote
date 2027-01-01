@@ -18,7 +18,6 @@ pub struct Area {
 
 impl Area {
     /// O retângulo que envolve todos; `None` sem ecrãs.
-    #[cfg(any(target_os = "linux", target_os = "macos", test))]
     pub fn around(zones: impl IntoIterator<Item = Area>) -> Option<Area> {
         zones.into_iter().reduce(|a, b| {
             let (x, y) = (a.x.min(b.x), a.y.min(b.y));

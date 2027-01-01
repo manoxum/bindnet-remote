@@ -64,14 +64,15 @@ impl Pilot {
             return self.release(Some(back), "o único ecrã está a projetar");
         }
         self.edge = Some(from);
-        let found = self.targets(peers);
+        // Com o ecrã seguro à frente não se entra: passa-se adiante, como por um desligado.
+        let found: BTreeMap<_, _> = self.targets(peers).into_iter().filter(|(_, target)| !target.peer.is_walled()).collect();
         let nodes: Vec<Cell> = found.keys().copied().collect();
         let screens: Vec<Cell> = self.screens().into_iter().map(|(cell, _)| cell).collect();
         let chosen = grid::step(&nodes, &screens, from, side, at).map(|(cell, entry)| (cell, entry, Place::of(&found[&cell])));
         match chosen.filter(|_| !self.suspended) {
             Some((cell, entry, place)) => self.visit(peers, place, cell, side, entry, back),
-            None => match self.leap(&nodes, from, side).filter(|_| !self.suspended) {
-                Some(there) => self.release(Some(there.inside(side.opposite(), at)), "passou para o monitor seguinte da grelha"),
+            None => match self.beyond(&nodes, from, side).filter(|_| !self.suspended) {
+                Some((_, there)) => self.release(Some(there.inside(side.opposite(), at)), "passou para o monitor seguinte da grelha"),
                 None => self.release(Some(back), self.nowhere()),
             },
         }

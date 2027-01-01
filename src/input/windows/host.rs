@@ -84,16 +84,18 @@ impl Host {
                 let mut at = POINT { x: 0, y: 0 };
                 unsafe { GetCursorPos(&mut at) };
                 let mut rest = self.rest.lock().unwrap();
-                let (x, y) = fence::hold((f64::from(at.x) + f64::from(dx) + rest.0, f64::from(at.y) + f64::from(dy) + rest.1));
+                let to = (f64::from(at.x) + f64::from(dx) + rest.0, f64::from(at.y) + f64::from(dy) + rest.1);
+                // O empurrão conta por onde se queria ir: já cortado pela cerca nunca saía do ecrã.
+                crate::appwindow::windows::shoved(to.0 as i32, to.1 as i32);
+                let (x, y) = fence::hold(to);
                 *rest = (x.fract(), y.fract());
-                crate::appwindow::windows::shoved(x as i32, y as i32);
-                place(x.trunc(), y.trunc())
+                place((x.trunc(), y.trunc()))
             }
             Act::Point(x, y) => {
                 let (width, height) = monitors::main_screen();
-                place(x * (width - 1.0), y * (height - 1.0))
+                place(fence::hold((x * (width - 1.0), y * (height - 1.0))))
             }
-            Act::Enter(side, at) => enter(desktop(), side, at),
+            Act::Enter(side, at) => place(fence::landing(desktop(), side, at)),
             Act::EnterScreen(index, side, at) => enter(monitors::list().get(usize::from(index)).map_or_else(desktop, monitors::area), side, at),
             Act::Button(code, down) => {
                 // Um arrasto feito com este botão é de outro nó: não solta janelas.
@@ -134,12 +136,11 @@ impl Drop for Host {
 }
 
 fn enter(area: Area, side: Side, at: f64) -> Result<()> {
-    let (x, y) = fence::hold(area.inside(side, at));
-    place(x, y)
+    place(fence::hold(area.inside(side, at)))
 }
 
 /// Põe o cursor num ponto do conjunto dos ecrãs, sem a aceleração do sistema.
-fn place(x: f64, y: f64) -> Result<()> {
+fn place((x, y): (f64, f64)) -> Result<()> {
     if follow(x, y) {
         return Ok(());
     }

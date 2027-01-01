@@ -28,6 +28,7 @@ struct State {
 pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSender<Input>) {
     let _ = inputs.send(Input::Screen(desktop()));
     tokio::spawn(super::elevated::watch(inputs.clone()));
+    tokio::spawn(super::monitors::watch(inputs.clone()));
     *NOW.lock().unwrap() = Some(State { inputs, edges: Borders::default(), suspended: false, active: false });
     let mut hooked = false;
     while let Some(request) = requests.recv().await {
@@ -133,6 +134,9 @@ fn mouse(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
         }
         if appwindow::keeps(side, x, y) {
             edge::note(&state.inputs, appwindow::why_kept(side, x, y));
+            return false;
+        }
+        if edge::carries_on(event.pt) {
             return false;
         }
         state.active = true;

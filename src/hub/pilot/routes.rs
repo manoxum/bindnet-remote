@@ -21,12 +21,25 @@ pub struct Beside {
 impl Pilot {
     /// O monitor daqui que se segue na grelha, sem nenhum nó pelo meio, se o sistema não os tiver
     /// encostados: só saltando é que se lá chega. Sem ecrãs arrumados à mão manda o sistema.
-    pub(super) fn leap(&self, nodes: &[Cell], from: Cell, side: Side) -> Option<Area> {
+    fn leap(&self, nodes: &[Cell], from: Cell, side: Side) -> Option<Area> {
+        self.beyond(nodes, from, side).filter(|(touching, _)| !touching).map(|(_, there)| there)
+    }
+
+    /// O mesmo, encostado (`true`) ou não: no Windows e no macOS também uma passagem entre monitores
+    /// encostados se capta, e quem a captou tem de a acabar.
+    pub(super) fn beyond(&self, nodes: &[Cell], from: Cell, side: Side) -> Option<(bool, Area)> {
         let screens = self.screens();
         let all = nodes.iter().copied().chain(screens.iter().map(|(cell, _)| *cell));
-        let next = grid::next(all, from, side).filter(|_| self.arranged)?;
+        let next = grid::next(all, from, side)?;
         let here = screens.iter().find(|(cell, _)| *cell == from)?.1;
-        screens.iter().find(|(cell, _)| *cell == next).map(|(_, area)| *area).filter(|there| !here.touches(there, side))
+        screens.iter().find(|(cell, _)| *cell == next).map(|(_, area)| (here.touches(area, side), *area)).filter(|(touching, _)| *touching || self.arranged)
+    }
+
+    /// O ponteiro está aqui: é deste monitor que se fala. A mesma borda de dois pode dar para nós diferentes.
+    pub(in crate::hub) fn pointed(&mut self, (x, y): (f64, f64)) {
+        if let Some((cell, _)) = self.screens().into_iter().find(|(_, area)| area.holds(x, y)) {
+            self.edge = Some(cell);
+        }
     }
 
     /// Que nó está ao lado de cada borda de cada monitor daqui.

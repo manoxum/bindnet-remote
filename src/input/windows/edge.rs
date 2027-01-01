@@ -21,12 +21,17 @@ static NOTED: Mutex<Option<(&str, Instant)>> = Mutex::new(None);
 /// monitores é um empurrão, e a passagem de um para outro só é borda onde a grelha diz que o que se
 /// segue é outra coisa.
 pub(super) fn pushed(edges: &Borders, to: POINT) -> Option<(Side, f64, f64)> {
-    let onto = !unsafe { MonitorFromPoint(to, MONITOR_DEFAULTTONULL) }.is_null();
+    let there = unsafe { MonitorFromPoint(to, MONITOR_DEFAULTTONULL) };
+    let onto = !there.is_null();
     if onto && edges.through.is_empty() {
         return None;
     }
     let mut at = POINT { x: 0, y: 0 };
     unsafe { GetCursorPos(&mut at) };
+    // Corre a cada movimento, dentro do gancho: dentro do mesmo monitor acaba aqui.
+    if onto && there == unsafe { MonitorFromPoint(at, MONITOR_DEFAULTTONULL) } {
+        return None;
+    }
     let (x, y) = (f64::from(at.x), f64::from(at.y));
     let screen = monitors::list().iter().map(monitors::area).find(|screen| screen.holds(x, y))?;
     let crossed: Vec<Side> = screen.beyond(to.x.into(), to.y.into()).collect();
@@ -42,4 +47,9 @@ pub(super) fn note(inputs: &UnboundedSender<Input>, why: &'static str) {
     }
     *last = Some((why, Instant::now()));
     let _ = inputs.send(Input::Note(why));
+}
+
+/// Com um botão premido (seleção, barra) o que se leva continua no monitor encostado.
+pub(super) fn carries_on(to: POINT) -> bool {
+    crate::appwindow::windows::buttons::any_down() && !unsafe { MonitorFromPoint(to, MONITOR_DEFAULTTONULL) }.is_null()
 }

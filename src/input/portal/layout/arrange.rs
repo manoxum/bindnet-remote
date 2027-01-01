@@ -79,6 +79,17 @@ fn apart(from: Rect, own: (i32, i32), (dx, dy): (i64, i64)) -> (i32, i32) {
 /// Cada monitor encosta ao vizinho mais perto na grelha. Em diagonal fica de lado, com um
 /// quarto de altura em comum: o GNOME não aceita monitores que só se toquem no canto.
 fn positions(rects: &[Rect], cells: &[Option<(i64, i64)>], nodes: &[(i64, i64)]) -> Option<Vec<(i32, i32)>> {
+    let found = spread(rects, cells, nodes)?;
+    let hides = |a: usize, b: usize| {
+        let ((ax, ay), (bx, by), (_, _, aw, ah), (_, _, bw, bh)) = (found[a], found[b], rects[a], rects[b]);
+        ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
+    };
+    // Com três ou mais, afastar dois podia pô-los em cima de outro, e o GNOME recusava tudo.
+    let clash = (0..rects.len()).any(|a| (0..a).any(|b| hides(a, b)));
+    if clash && !nodes.is_empty() { spread(rects, cells, &[]) } else { Some(found) }
+}
+
+fn spread(rects: &[Rect], cells: &[Option<(i64, i64)>], nodes: &[(i64, i64)]) -> Option<Vec<(i32, i32)>> {
     let far = |a: (i64, i64), b: (i64, i64)| (a.0 - b.0).abs() + (a.1 - b.1).abs();
     let mut order: Vec<(usize, (i64, i64))> = cells.iter().enumerate().filter_map(|(at, cell)| Some((at, (*cell)?))).collect();
     order.sort_by_key(|(_, cell)| (far(*cell, (0, 0)), *cell));
@@ -108,36 +119,5 @@ fn positions(rects: &[Rect], cells: &[Option<(i64, i64)>], nodes: &[(i64, i64)])
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_extra_monitor_does_not_undo_the_grid() {
-        let names = [vec!["eDP-1".to_string()], vec!["HDMI-1".to_string()], vec!["Meta-0".to_string()]];
-        let screens = [(0, 0, 1920, 1080), (1920, 0, 800, 600), (2720, 0, 640, 360)];
-        let cells = serde_json::from_str(r#"{"eDP-1":{"x":0,"y":0},"HDMI-1":{"x":0,"y":-1}}"#).unwrap();
-        assert_eq!(physical(&names, &screens, &cells), [(0, 600, 1920, 1080), (0, 0, 800, 600), (2720, 0, 640, 360)]);
-        assert_eq!(physical(&names, &screens, &Cells::default()), screens);
-    }
-
-    #[test]
-    fn follows_the_grid() {
-        let screens = [(0, 0, 1920, 1080), (1920, 0, 800, 600)];
-        assert_eq!(positions(&screens, &[Some((0, 0)), Some((-1, 0))], &[]), Some(vec![(800, 0), (0, 0)]));
-        assert_eq!(positions(&screens, &[Some((0, 0)), Some((0, -1))], &[]), Some(vec![(0, 600), (0, 0)]));
-        assert_eq!(positions(&screens, &[Some((0, 0)), Some((1, -1))], &[]), Some(vec![(0, 450), (1920, 0)]));
-        assert_eq!(positions(&screens, &[None, None], &[]), None);
-    }
-
-    #[test]
-    fn a_node_between_two_monitors_keeps_them_apart() {
-        let screens = [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)];
-        let at = |cell, nodes: &[(i64, i64)]| positions(&screens, &[Some((0, 0)), Some(cell)], nodes).unwrap()[1];
-        // este (0) | nó (1) | HDMI (2): nenhuma das duas bordas a captar encosta a outro monitor.
-        assert_eq!(at((2, 0), &[(1, 0)]), (1919, 1080));
-        assert_eq!(at((2, 0), &[]), (1920, 0), "só um buraco: ficam lado a lado");
-        assert_eq!(at((2, 0), &[(3, 0), (1, 1)]), (1920, 0), "o nó não está no meio");
-        assert_eq!(at((0, 2), &[(0, 1)]), (1920, 1079));
-        assert_eq!(positions(&screens, &[Some((0, 0)), Some((-2, 0))], &[(-1, 0)]), Some(vec![(1919, 0), (0, 1080)]));
-    }
-}
+#[path = "arrange_tests.rs"]
+mod tests;

@@ -21,6 +21,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::Hub;
+use super::screens::fence::{self, Fenced};
 use crate::input::Watching;
 use crate::wire::frames::{BUTTON, ENTER, HELD, KEY, SCROLL, TEXT};
 use arbiter::Arbiter;
@@ -47,14 +48,15 @@ pub(super) struct Room {
     cursors: Vec<u8>,
     cursors_at: Instant,
     pub moved: bool,
+    pub fenced: Fenced,
     pub(super) stuck: stuck::Stuck,
 }
 
 impl Room {
     pub fn new(shared: watch::Sender<Watching>) -> Room {
         let (arbiter, colors, now) = (Arbiter::default(), Colors::default(), Instant::now());
-        let (told, warned) = (BTreeMap::new(), BTreeMap::new());
-        Room { arbiter, colors, max: 0, shared, told, warned, tried: now, cursors: vec![], cursors_at: now, moved: false, stuck: Default::default() }
+        let (told, warned, stuck) = Default::default();
+        Room { arbiter, colors, max: 0, shared, told, warned, tried: now, cursors: vec![], cursors_at: now, moved: false, fenced: None, stuck }
     }
 
     /// Quando é preciso voltar aqui sem que aconteça mais nada.
@@ -83,9 +85,6 @@ impl Hub {
     /// Um gesto de outro nó, já com o acordo confirmado.
     pub(super) fn gesture(&mut self, node: &str, kind: u8, data: &[u8]) {
         let (admitted, now) = (self.admits(node), Instant::now());
-        if kind == ENTER && admitted {
-            self.fence_in(data);
-        }
         let Some(peer) = self.peers.get_mut(node) else { return };
         if !(peer.node.drives_me() || peer.lent) || !admitted {
             let why = if peer.node.drives_me() { self.full() } else { "Este computador só o deixa ver.".into() };
@@ -99,6 +98,7 @@ impl Hub {
             return;
         }
         peer.sent_home = None;
+        fence::follow(&mut self.room.fenced, peer, (kind, data), &self.monitors, &self.projected);
         // Mudar de canal não é um gesto.
         if kind == ENTER {
             self.pilot.yield_to(peer, "o rato desse nó entrou aqui");
@@ -108,7 +108,6 @@ impl Hub {
             peer.links.used();
             self.pilot.suspend(true);
         }
-        peer.entered |= kind == ENTER;
         let draws = peer.draws_cursors();
         for act in peer.held.read(kind, data) {
             self.room.arbiter.act(node, draws, act, now);
@@ -140,6 +139,7 @@ impl Hub {
 
     /// Quem está sentado ao computador mexeu nele.
     pub(super) fn person_here(&mut self) {
+        crate::input::edge::fence::lost();
         if self.send_home() {
             return self.tell_room();
         }

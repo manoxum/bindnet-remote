@@ -2,6 +2,7 @@
 use std::time::Duration;
 
 use tokio::sync::mpsc::{Sender, channel, error::TrySendError};
+use tokio::time::Instant;
 
 #[cfg(target_os = "macos")]
 use super::mac::run;
@@ -10,6 +11,9 @@ use super::rtp::run;
 
 /// Sem som durante este tempo, larga-se a placa.
 pub const QUIET: Duration = Duration::from_secs(3);
+/// Falhou logo ao arrancar (falta o GStreamer, não há placa): só se volta a tentar passado isto. Cada
+/// pacote, de 5 em 5 ms, lançava outro programa e enchia o registo.
+const REST: Duration = Duration::from_secs(30);
 /// Blocos de 5 ms à espera do leitor; o que não couber perde-se em vez de atrasar.
 const WAITING: usize = 8;
 /// Maior pacote de Opus possível.
@@ -17,7 +21,8 @@ const MAX_PACKET: usize = 1275;
 
 #[derive(Default)]
 pub struct Player {
-    feed: Option<Sender<Vec<u8>>>,
+    feed: Option<(Sender<Vec<u8>>, Instant)>,
+    resting: Option<Instant>,
 }
 
 impl Player {
@@ -26,8 +31,13 @@ impl Player {
         if !(9..=8 + MAX_PACKET).contains(&data.len()) {
             return;
         }
-        let feed = self.feed.get_or_insert_with(start);
+        if self.resting.is_some_and(|until| Instant::now() < until) {
+            return;
+        }
+        let (feed, began) = self.feed.get_or_insert_with(|| (start(), Instant::now()));
         if let Err(TrySendError::Closed(_)) = feed.try_send(data) {
+            // Por falta de som só acaba ao fim de `QUIET`: antes disso foi uma falha.
+            self.resting = (began.elapsed() < QUIET).then(|| Instant::now() + REST);
             self.feed = None;
         }
     }
@@ -67,5 +77,22 @@ mod tests {
             player.play(vec![0; size]);
         }
         assert!(player.feed.is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_player_that_cannot_start_rests_before_trying_again() {
+        let packet = || vec![0; 20];
+        let broken = || channel(1).0;
+        let mut player = Player { feed: Some((broken(), Instant::now())), resting: None };
+        player.play(packet());
+        player.play(packet());
+        assert!(player.feed.is_none(), "não volta a lançar nada logo a seguir");
+        tokio::time::advance(REST).await;
+        player.play(packet());
+        assert!(player.feed.is_some());
+        // Acabou depois de tocar, por falta de som: o próximo bloco recomeça logo.
+        player = Player { feed: Some((broken(), Instant::now() - QUIET)), resting: None };
+        player.play(packet());
+        assert!(player.resting.is_none());
     }
 }

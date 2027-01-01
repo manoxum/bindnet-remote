@@ -2,7 +2,6 @@
 //! própria célula da grelha (em vez do ladrilho «Este»), em ecrã inteiro. O rato, o teclado e o
 //! largar ficheiros no visor já funcionam como na janela solta; aqui só se liga o monitor ao nó.
 use super::super::Hub;
-use super::derive;
 use crate::wire::frames::{LEAVE, VIEW_INFO, VIEW_STOP};
 use crate::wire::messages::{ViewInfo, encode};
 
@@ -23,12 +22,10 @@ impl Hub {
         (peer.viewer_cancelled, peer.usage.windowless) = (false, None);
         match self.viewer.open_projected(node, &peer.node.name, monitor) {
             Ok(()) => {
-                // A posição física do monitor não muda: só o que a grelha mostra lá.
                 self.projected.insert(monitor.to_string(), node.to_string());
                 // Uma falha curta (rede ou este Bindnet a reiniciar) repõe-se sozinha, como «Estender».
                 self.restore.note(node, |open| open.project = monitor.to_string());
-                // O piloto passa a tratar esse monitor como tendo este nó ao lado, em qualquer
-                // borda (gates de ficheiros/janelas e a navegação do rato).
+                // O nó passa a viver na célula desse monitor; a que tinha deixa de contar.
                 self.refresh_projected();
                 self.arrange();
                 self.tell(true);
@@ -71,11 +68,11 @@ impl Hub {
         self.tell(true);
     }
 
-    /// Recalcula a célula de cada monitor e aplica-a ao piloto: para chamar depois de mudar
-    /// `self.projected` sem mexer na disposição física dos monitores (isso é só o `lay_out`).
+    /// Depois de mudar `self.projected`: pode ter aparecido ou saído um nó entre dois monitores daqui.
     pub(super) fn refresh_projected(&mut self) {
-        let cells = derive(&self.monitors, &self.cells);
-        self.apply_projected(&cells);
+        self.lay_out(false);
+        // O tamanho por onde os outros podem andar aqui também mudou.
+        self.greet();
         #[cfg(all(windows, not(test)))]
         self.take_system_keys();
     }

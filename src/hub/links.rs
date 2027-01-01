@@ -7,6 +7,7 @@ mod meeting;
 
 use arrivals::Arrivals;
 
+use super::screens::fence::open_size;
 use super::{Hub, Peer};
 use crate::direct::{Guard, MEDIUM};
 use crate::link::{Link, Media, Rules};
@@ -20,6 +21,7 @@ impl Hub {
     /// Um canal novo, já autenticado.
     pub fn connect(&mut self, new: Connected) {
         let Some(new) = self.join_lane(new).and_then(|new| self.deck.join(new, &self.introduction())) else { return };
+        let size = open_size(self.size, &self.monitors, &self.projected);
         let Some(peer) = self.peers.values_mut().find(|peer| peer.node.secret().is_some_and(|secret| secret.id == new.node)) else { return };
         let link = Link::new(new.medium, new.path, new.remote, new.dialed);
         link.spoke_old(!new.reader.renews());
@@ -27,7 +29,7 @@ impl Hub {
         // Voltou: o aviso de atualização já não explica nada.
         peer.away = None;
         link.through_hotspot(link.medium.kind == "network" && interfaces::hotspot(&link.path, &link.remote));
-        let greeting = greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready, self.session.locks.code(&peer.node.id));
+        let greeting = greeting(&self.name, size, &self.monitors, &self.bluetooth, peer, self.ready, self.session.locks.code(&peer.node.id));
         link.send(HELLO, encode(&greeting));
         let inbox = Arc::new(Arrivals {
             node: peer.node.id.clone(),
@@ -111,8 +113,9 @@ impl Hub {
 
     /// Conta aos outros o que mudou neste computador.
     pub fn greet(&mut self) {
+        let size = open_size(self.size, &self.monitors, &self.projected);
         for peer in self.peers.values_mut().filter(|peer| peer.greeting.is_some()) {
-            let hello = encode(&greeting(&self.name, self.size, &self.monitors, &self.bluetooth, peer, self.ready, self.session.locks.code(&peer.node.id)));
+            let hello = encode(&greeting(&self.name, size, &self.monitors, &self.bluetooth, peer, self.ready, self.session.locks.code(&peer.node.id)));
             if hello != peer.greeted {
                 peer.links.send(HELLO, hello.clone());
                 peer.greeted = hello;
@@ -121,6 +124,7 @@ impl Hub {
     }
 
     pub fn greeted(&mut self, node: &str, data: &[u8]) {
+        let seats = self.pilot.seats(&self.peers);
         let Some(peer) = self.peers.get_mut(node) else {
             eprintln!("apresentação de {node} perdida: nó desconhecido");
             return;
@@ -137,7 +141,11 @@ impl Hub {
             peer.unsent = false;
             peer.links.send(SHOW_MONITOR, vec![]);
         }
+        // Só agora se sabe que monitores tem: cada um pode ter a sua célula entre dois daqui.
         self.bar_changed(node, before);
+        if self.pilot.seats(&self.peers) != seats {
+            self.lay_out(false);
+        }
         self.session_present(node);
         self.resume(node);
         self.arrange();
@@ -151,6 +159,7 @@ impl Hub {
             peer.last_gesture = None;
             peer.entered_by = None;
         }
+        crate::input::edge::fence::lost();
         self.uac_left(node);
         self.release_window(node);
         self.leave_room(node);

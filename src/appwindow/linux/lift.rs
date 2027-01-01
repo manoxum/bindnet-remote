@@ -46,6 +46,7 @@ pub(super) fn heard(line: &str) -> bool {
         note("sem a autorização direta do GNOME não se capta a janela");
         return true;
     }
+    crate::appwindow::doors::at(Some((x, y)));
     super::tell(Moved::Pushed { window: id as isize, side, injected });
     true
 }

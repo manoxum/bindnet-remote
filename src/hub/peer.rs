@@ -114,6 +114,8 @@ pub struct Peer {
     pub debug: Option<super::debug::Asked>,
     /// A borda daqui por onde ele entrou, enquanto cá está: do outro lado dela está ele.
     pub entered_by: Option<Side>,
+    /// O monitor daqui em que entrou, se escolheu um.
+    pub screen: Option<u8>,
     /// O visor aberto (ou a abrir) para ele é uma janela solta: sem barra.
     pub frameless: bool,
     /// Carregou-se em «Parar»: a janela aberta dele fica só a ver.
@@ -182,6 +184,7 @@ impl Peer {
             clip,
             debug: None,
             entered_by: None,
+            screen: None,
             frameless: false,
             stopped: false,
             windowed: false,

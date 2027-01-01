@@ -6,6 +6,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::hub::Hub;
+use crate::hub::screens::fence::open_size;
 use crate::input::edge::Visit;
 use crate::input::keys;
 use crate::wire::frames::{ENTER, MOTION, Side, read_enter, read_motion};
@@ -68,7 +69,8 @@ impl Hub {
             return;
         }
         if kind == ENTER {
-            let size = (f64::from(self.size.0), f64::from(self.size.1));
+            let size = open_size(self.size, &self.monitors, &self.projected);
+            let size = (f64::from(size.0), f64::from(size.1));
             // Num monitor à parte o tamanho é outro: aí não se conta.
             let enter = read_enter(data).filter(|enter| enter.2.is_none());
             self.carry.reach = enter.map(|(side, at, _)| (node.to_string(), Reach::enter(side, f64::from(at) / 65535.0, size)));

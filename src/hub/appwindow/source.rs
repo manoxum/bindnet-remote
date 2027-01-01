@@ -11,6 +11,10 @@ use crate::wire::messages::{ViewInfo, encode};
 
 impl Hub {
     pub(in crate::hub) fn window_moved(&mut self, moved: Moved) {
+        // Largado ou empurrado num monitor, o destino é o vizinho desse monitor: o da porta que se viu.
+        if let Some(at) = crate::appwindow::doors::spot() {
+            self.pilot.pointed(at);
+        }
         match moved {
             Moved::Started { injected } => self.drag_started(injected),
             Moved::Dropped { window, sides, injected } => self.window_dropped(window, &sides, injected),

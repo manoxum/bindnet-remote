@@ -1,11 +1,17 @@
 //! Os monitores deste computador, pela ordem do sistema.
+use std::time::Duration;
+
+use tokio::sync::mpsc::UnboundedSender;
 use windows_sys::Win32::Foundation::{LPARAM, RECT};
 use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, MONITORINFOF_PRIMARY, SM_CXSCREEN, SM_CYSCREEN};
 use windows_sys::core::BOOL;
 
+use crate::input::Input;
 use crate::input::edge::Area;
 use crate::wire::messages::Monitor;
+
+const EVERY: Duration = Duration::from_secs(2);
 
 pub async fn monitors() -> Vec<Monitor> {
     list()
@@ -16,6 +22,22 @@ pub fn list() -> Vec<Monitor> {
     // SAFETY: `one` só é chamada durante esta chamada, com o endereço de `found`.
     unsafe { EnumDisplayMonitors(std::ptr::null_mut(), std::ptr::null(), Some(one), &raw mut found as LPARAM) };
     found
+}
+
+/// Um monitor ligado, retirado ou mudado de sítio não chega por aviso nenhum a um programa sem janela
+/// própria: sem isto a grelha, as portas e a cerca contavam com um ecrã que já não há.
+pub(super) async fn watch(inputs: UnboundedSender<Input>) {
+    let mut before = list();
+    loop {
+        tokio::time::sleep(EVERY).await;
+        let now = list();
+        if now != before {
+            before = now;
+            if inputs.send(Input::Screen(super::desktop())).is_err() {
+                return;
+            }
+        }
+    }
 }
 
 pub fn area(monitor: &Monitor) -> Area {

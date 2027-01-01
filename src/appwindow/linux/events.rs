@@ -64,6 +64,8 @@ pub fn heard(line: &str) {
 /// A mover uma janela o botão também está premido: isso não é arrastar ficheiros.
 fn pressed(side: &str, held: bool) {
     if let Some(side) = Side::from_name(side).filter(|_| held && state().moving.is_none()) {
+        // O centro já sabe por que monitor o rato saiu.
+        crate::appwindow::doors::at(None);
         tell(Moved::Held(side));
     }
 }
@@ -95,6 +97,7 @@ fn end(id: u64, at: (f64, f64), screen: Area) {
     if reached.is_empty() {
         return note(&format!("janela largada longe das bordas do ecrã ({})", whereabouts(at, screen)));
     }
+    crate::appwindow::doors::at(Some(at));
     let targets = state().targets.clone();
     let beside = |side: &Side| targets.contains(side) && crate::appwindow::doors::shown(screen, *side, at);
     let sides: Vec<Side> = reached.iter().copied().filter(beside).collect();

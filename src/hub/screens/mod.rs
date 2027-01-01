@@ -2,7 +2,7 @@
 use tokio::sync::mpsc::UnboundedSender;
 
 mod exit;
-mod fence;
+pub(super) mod fence;
 mod project;
 mod unseat;
 
@@ -69,6 +69,8 @@ impl Hub {
     /// Diz ao piloto que célula de cada monitor está a projetar outro nó (`self.projected`,
     /// `hub/screens/project.rs`), pela ordem de `self.monitors`; coberto o único, fecham-se as bordas.
     pub(super) fn apply_projected(&mut self, cells: &[Cell]) {
+        // Os monitores ou o que mostram mudaram: a cerca volta a fazer-se ao próximo gesto.
+        self.room.fenced = None;
         self.pilot.covered = self.monitors.len() == 1 && !self.projected.is_empty();
         self.pilot.projected = self
             .monitors

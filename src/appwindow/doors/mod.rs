@@ -33,6 +33,25 @@ pub fn one_per_side(doors: Vec<Door>) -> Vec<Door> {
     found
 }
 
+/// Onde foi largado ou empurrado o que se levava, para o centro saber em que monitor.
+#[cfg(target_os = "linux")]
+static SPOT: std::sync::Mutex<Option<(f64, f64)>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "linux")]
+pub fn at(spot: Option<(f64, f64)>) {
+    *SPOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = spot;
+}
+
+/// No GNOME diz-o a extensão e serve uma vez; no Windows o próprio sistema sabe.
+pub fn spot() -> Option<(f64, f64)> {
+    #[cfg(target_os = "linux")]
+    return SPOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+    #[cfg(windows)]
+    return Some(crate::appwindow::windows::cursor());
+    #[cfg(not(any(windows, target_os = "linux")))]
+    None
+}
+
 pub fn tell(doors: Vec<Door>) {
     let _doors = one_per_side(doors);
     #[cfg(all(target_os = "linux", not(test)))]

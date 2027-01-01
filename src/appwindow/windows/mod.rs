@@ -10,6 +10,7 @@ mod side;
 mod watch;
 mod window;
 
+pub use drag::cursor;
 pub use inject::Target;
 pub use lift::{fetch, lift_cancel, lifts, put, skeleton};
 pub use mark::Mark;

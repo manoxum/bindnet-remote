@@ -77,10 +77,45 @@ async fn without_the_node_between_the_mouse_still_reaches_the_other_monitor() {
 #[tokio::test(start_paused = true)]
 async fn whoever_enters_here_cannot_reach_the_node_shown_on_a_monitor() {
     let (a, _financas, _homex) = row().await;
-    let allowed = |screen: Option<u8>| {
-        let enter = crate::wire::frames::enter(Side::Left, 0, screen);
-        look(&a, move |hub| hub.allowed(&enter).iter().map(|area| area.x).collect::<Vec<_>>())
+    let allowed = |screen: Option<Option<u8>>| {
+        look(&a, move |hub| crate::hub::screens::fence::allowed(&hub.monitors, &hub.projected, screen).iter().map(|area| area.x).collect::<Vec<_>>())
     };
-    assert_eq!(allowed(None).await, [0.0], "o HDMI mostra o Financas: fica de fora");
-    assert_eq!(allowed(Some(1)).await, [1920.0], "pôs esse monitor na grelha dele");
+    assert_eq!(allowed(Some(None)).await, [0.0], "o HDMI mostra o Financas: fica de fora");
+    assert_eq!(allowed(Some(Some(1))).await, [1920.0], "pôs esse monitor na grelha dele");
+    assert_eq!(allowed(Some(Some(200))).await, [0.0], "um monitor que não há não abre tudo");
+    assert!(allowed(None).await.is_empty(), "sem ter entrado não há mapa: anda por todos");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_dropped_on_a_monitor_goes_to_the_neighbour_of_that_monitor() {
+    let (a, _financas, _homex) = row().await;
+    // Um nó à esquerda do portátil: a borda esquerda de cada monitor dá para um computador diferente.
+    let first = |at: (f64, f64)| {
+        look(&a, move |hub| {
+            hub.pilot.pointed(at);
+            hub.pilot.beside(&hub.peers).into_iter().find(|beside| beside.side == Side::Left).map(|beside| beside.on.x)
+        })
+    };
+    assert_eq!(first((2000.0, 500.0)).await, Some(1920.0));
+    assert_eq!(first((10.0, 500.0)).await, Some(1920.0), "o portátil não tem ninguém à esquerda");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_node_behind_its_secure_screen_is_passed_over() {
+    let (mut a, _financas, mut homex) = row().await;
+    let _ = a.events.send(Event::Look(Box::new(|hub| {
+        hub.peers.get_mut(BESIDE).unwrap().walled = Some(tokio::time::Instant::now());
+        hub.pilot.home[1].1 = Area { x: 1919.0, y: 1080.0, width: 1920.0, height: 1080.0 };
+    })));
+    settle().await;
+    (a.grabbed(), homex.did());
+    a.input(Input::Activated { side: Side::Right, x: 1919.0, y: 540.0 });
+    settle().await;
+    assert!(matches!(a.grabbed()[..], [Grab::Release(Some((_, y)))] if y > 1080.0), "segue para o HDMI");
+    assert!(homex.did().iter().all(|act| !matches!(act, Act::Enter(..))));
+    // No Windows ficam encostados e a passagem também se capta: chega-se na mesma ao outro lado.
+    let _ = a.events.send(Event::Look(Box::new(|hub| hub.pilot.home[1].1 = Area { x: 1920.0, y: 0.0, width: 1920.0, height: 1080.0 })));
+    a.input(Input::Activated { side: Side::Right, x: 1919.0, y: 540.0 });
+    settle().await;
+    assert!(matches!(a.grabbed()[..], [Grab::Release(Some((x, _)))] if (1920.0..1940.0).contains(&x)));
 }

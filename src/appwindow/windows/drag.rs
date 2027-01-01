@@ -11,7 +11,7 @@ use crate::appwindow::detect::{is_move, touching, whereabouts};
 use crate::appwindow::log::note;
 use crate::wire::frames::Side;
 
-fn cursor() -> (f64, f64) {
+pub fn cursor() -> (f64, f64) {
     let mut at = POINT { x: 0, y: 0 };
     // SAFETY: `at` é nosso.
     unsafe { GetCursorPos(&mut at) };
