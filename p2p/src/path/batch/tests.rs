@@ -1,6 +1,7 @@
 use super::*;
 
-/// Sem rota por um instante (a mudar de rede), os envios seguintes continuam juntos.
+/// Sem rota por um instante (a mudar de rede), os envios seguintes continuam juntos. Só onde há envio junto.
+#[cfg(any(target_os = "linux", target_os = "android"))]
 #[tokio::test]
 async fn a_passing_error_does_not_end_batching() {
     let from = UdpSocket::bind("0.0.0.0:0").await.unwrap();
@@ -26,9 +27,14 @@ async fn packets_sent_together_arrive_apart() {
         from.writable().await.unwrap();
         batch.send(&from, &data, Some(1200), (!connected).then_some(target)).unwrap();
         let mut buffer = [0; 4000];
-        for part in data.chunks(1200) {
+        // Com a máquina ocupada, o Windows entrega-os por outra ordem: o UDP não a promete, e o QUIC não conta com ela.
+        let (mut sent, mut got): (Vec<_>, Vec<_>) = (data.chunks(1200).map(<[u8]>::to_vec).collect(), vec![]);
+        for _ in 0..sent.len() {
             let size = to.recv(&mut buffer).await.unwrap();
-            assert_eq!(&buffer[..size], part);
+            got.push(buffer[..size].to_vec());
         }
+        sent.sort();
+        got.sort();
+        assert!(got == sent, "{:?}", got.iter().map(Vec::len).collect::<Vec<_>>());
     }
 }
