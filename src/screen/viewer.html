@@ -60,19 +60,21 @@ let wallEnd = 0;
 const unseen = seconds => { clearTimeout(wallEnd); const over = !seconds && !$('wall').hidden; $('wall').hidden = !seconds; if (over) { mayRefuse(false); ask(); } if (seconds) wallEnd = setTimeout(unseen, Math.min(60, seconds) * 1000, 0); };
 // Um UAC que daqui só se pode recusar. O outro não aceita nada no primeiro instante.
 let refusable = false, trying = 0;
+// O nome vem do título da janela, sem a marca dos visores nem outros carateres que não se veem.
+const there = document.title.replace(/\p{C}/gu, '').slice(0, 40);
 const wallSays = (title, text) => { $('wallTitle').textContent = title; $('wallNote').textContent = text; };
 const mayRefuse = may => {
   if (may === refusable) return;
   refusable = may; clearTimeout(trying); $('abort').hidden = !may; $('abort').disabled = true;
-  if (!may) return wallSays('Autorização à espera', 'O Windows pede uma autorização ou está bloqueado. Responda no próprio computador.');
-  wallSays('Pedido de administrador', 'Para aceitar, responda no próprio computador. Daqui só o pode abortar.');
+  if (!may) return wallSays(`Autorização à espera em ${there}`, `O Windows pede uma autorização ou está bloqueado. Responda em ${there}.`);
+  wallSays(`Pedido de administrador em ${there}`, `Para aceitar, responda em ${there}. Daqui só o pode abortar.`);
   trying = setTimeout(() => { $('abort').disabled = false; }, 1000);
 };
-wallSays('Autorização à espera', 'O Windows pede uma autorização ou está bloqueado. Responda no próprio computador.');
+wallSays(`Autorização à espera em ${there}`, `O Windows pede uma autorização ou está bloqueado. Responda em ${there}.`);
 $('abort').onclick = () => {
   send(UAC_REFUSE); $('abort').disabled = true; clearTimeout(trying); canvas.focus();
-  wallSays('A abortar o pedido…', 'À espera de que o outro computador o feche.');
-  trying = setTimeout(() => { $('abort').disabled = false; wallSays('O pedido continua aberto', 'O outro computador não aceitou abortar. Responda nele, ou autorize lá este computador.'); }, 3000);
+  wallSays('A abortar o pedido…', `À espera de que ${there} o feche.`);
+  trying = setTimeout(() => { $('abort').disabled = false; wallSays('O pedido continua aberto', `${there} não aceitou abortar. Responda lá, ou autorize lá este computador.`); }, 3000);
 };
 const note = text => { $('note').textContent = text; };
 

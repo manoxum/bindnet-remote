@@ -1,8 +1,10 @@
 # O aviso de que o outro tem um UAC ou o bloqueio à frente: uma faixa ao cimo, para não tapar a imagem.
-UNSEEN = 'Autorização à espera', 'O Windows pede uma autorização ou está bloqueado. Responda no próprio computador.'
-ASKED = 'Pedido de administrador', 'Para aceitar, responda no próprio computador. Daqui só o pode abortar.'
-REFUSING = 'A abortar o pedido…', 'À espera de que o outro computador o feche.'
-KEPT = 'O pedido continua aberto', 'O outro computador não aceitou abortar. Responda nele, ou autorize lá este computador.'
+# O nome vem do título da janela, sem a marca dos visores nem outros carateres que não se veem.
+THERE = ''.join(filter(str.isprintable, TITLE))[:40]
+UNSEEN = f'Autorização à espera em {THERE}', f'O Windows pede uma autorização ou está bloqueado. Responda em {THERE}.'
+ASKED = f'Pedido de administrador em {THERE}', f'Para aceitar, responda em {THERE}. Daqui só o pode abortar.'
+REFUSING = 'A abortar o pedido…', f'À espera de que {THERE} o feche.'
+KEPT = 'O pedido continua aberto', f'{THERE} não aceitou abortar. Responda lá, ou autorize lá este computador.'
 # O ajudante não aceita nada nos primeiros instantes de um pedido.
 READY, ANSWER = 1000, 3
 
