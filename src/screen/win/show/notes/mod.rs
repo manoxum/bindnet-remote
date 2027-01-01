@@ -8,12 +8,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 use super::image::Size;
 use super::link::Link;
 use super::sound::MUTED;
+use company::Company;
 use dock::{Area, Dock};
 use scene::Scene;
 use veil::{Veil, darkens};
 use wall::Wall;
 
 mod base;
+mod company;
 mod dock;
 mod draw;
 mod layout;
@@ -33,10 +35,12 @@ const WALL_TIMER: usize = 13;
 const WALL_READY_TIMER: usize = 14;
 const BACK_TIMER: usize = 15;
 const BASE_TIMER: usize = 16;
+const BUSY_TIMER: usize = 17;
 /// Sem imagem durante isto, diz-se; e quanto dura a explicação de como sair.
 const LATE_AFTER: u32 = 5000;
 const HINT: u32 = 10_000;
 const BACK: u32 = 2600;
+const BUSY: u32 = 4000;
 
 pub struct Notes {
     window: HWND,
@@ -49,6 +53,7 @@ pub struct Notes {
     countdown: u32,
     wall: Wall,
     text: String,
+    company: Company,
     /// A explicar como se sai; a dizer que a ligação voltou; e os comandos abertos.
     exit: bool,
     back: bool,
@@ -73,6 +78,7 @@ impl Notes {
             countdown: 0,
             wall: Wall::new(title),
             text: String::new(),
+            company: Company::default(),
             exit: false,
             back: false,
             deck: false,
@@ -113,11 +119,12 @@ impl Notes {
             () if self.countdown > 0 => scene::countdown(self.countdown),
             () if self.wall.open => scene::wall(&self.wall),
             () if !self.text.is_empty() => scene::told(&self.text),
+            () if !self.company.busy.is_empty() => self.company.scene(),
             () if self.stopped => scene::stopped(),
             () if self.exit => scene::exit(),
             () if self.late => scene::late(),
             () if self.back => scene::back(self.wall.there()),
-            () if self.deck => scene::deck(self.wall.there(), !MUTED.load(Ordering::Relaxed)),
+            () if self.deck => scene::deck(self.wall.there(), &self.company.line(), !MUTED.load(Ordering::Relaxed)),
             () => return None,
         };
         Some(found)
@@ -128,6 +135,7 @@ impl Notes {
         match timer {
             LATE_TIMER => self.late = !self.any,
             TEXT_TIMER => self.text.clear(),
+            BUSY_TIMER => self.company.busy.clear(),
             HINT_TIMER => self.exit = false,
             BACK_TIMER => self.back = false,
             BASE_TIMER => self.deck = self.touching,

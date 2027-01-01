@@ -59,6 +59,6 @@ mod tests {
     #[test]
     fn only_an_image_that_stopped_darkens() {
         assert!(darkens(&countdown(299)) && darkens(&stopped()));
-        assert!(![back("nó"), deck("nó", true), exit(), late(), told("Um aviso.")].iter().any(darkens));
+        assert!(![back("nó"), deck("nó", "", true), exit(), late(), told("Um aviso.")].iter().any(darkens));
     }
 }

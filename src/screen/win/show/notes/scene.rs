@@ -83,14 +83,14 @@ fn scene(size: Size, title: &str, note: &str) -> Scene {
     Scene { size, ring: None, tone: Tone::Plain, still: false, alone: false, badge: None, clock: None, title: title.into(), note: note.into(), buttons: vec![] }
 }
 
-pub fn deck(name: &str, sound: bool) -> Scene {
+pub fn deck(name: &str, note: &str, sound: bool) -> Scene {
     let speaker = if sound { "\u{e767}" } else { "\u{e74f}" };
     let buttons = vec![
         button("Som", Press::Sound, Look::Tool(speaker, sound)),
         button("Como sair", Press::How, Look::Tool("\u{e946}", false)),
         button("Encerrar", Press::End, Look::Tool("\u{e8bb}", false)),
     ];
-    Scene { buttons, ..scene(Size::Deck, name, "Neste monitor") }
+    Scene { buttons, ..scene(Size::Deck, name, note) }
 }
 
 pub fn countdown(left: u32) -> Scene {

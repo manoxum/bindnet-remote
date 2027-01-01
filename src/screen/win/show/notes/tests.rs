@@ -15,7 +15,7 @@ fn all() -> Vec<(&'static str, Scene)> {
     let mut asked = Wall::new(name);
     (asked.say, asked.refusable, asked.ready) = (Say::Asked, true, true);
     vec![
-        ("comandos", scene::deck(name, true)),
+        ("comandos", scene::deck(name, "Rede local · 12 ms · 3 pessoas", true)),
         ("contagem", scene::countdown(299)),
         ("uac", scene::wall(&asked)),
         ("bloqueio", scene::wall(&Wall::new(name))),
@@ -63,7 +63,7 @@ fn a_press_survives_the_trip_to_the_window() {
 
 #[test]
 fn it_rises_from_the_base_of_its_own_monitor_and_goes_when_the_mouse_leaves() {
-    let scene = scene::deck("nó", true);
+    let scene = scene::deck("nó", "", true);
     let plan = plan(&scene, 1920, 96, rough(96));
     let tall = plan.height;
     let mut shown = Shown { scene, plan, dots: 96, hover: None, tall: 0, wanted: tall, away: 0, since: Instant::now(), calm: false };
