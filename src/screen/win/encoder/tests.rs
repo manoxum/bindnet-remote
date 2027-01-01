@@ -1,9 +1,10 @@
-//! Pedem uma placa gráfica: correm-se à mão, com `cargo test -- --ignored pile_up --nocapture`.
+//! Pedem uma placa gráfica: correm-se à mão e cada um sozinho, porque um mantém o COM de que o outro
+//! depende: `cargo test -- --ignored pile_up --nocapture` e o mesmo com `closed_captures`.
 use windows::Win32::Graphics::Direct3D11::{D3D11_BIND_RENDER_TARGET, D3D11_TEXTURE2D_DESC};
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_NV12, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::{DXGI_MEMORY_SEGMENT_GROUP, DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIAdapter3, IDXGIDevice};
 
-use super::super::device;
+use super::super::{capture::Capture, device};
 use super::*;
 
 const SHAPE: Shape = Shape { size: (1920, 1080), fps: 60, rate: 20000 };
@@ -62,4 +63,23 @@ fn closed_encoders_do_not_pile_up_on_the_card() {
         println!("{round}: {} MB, fechado em {} ms", used[round], closed.as_millis());
     }
     assert!(used[19] < used[4] + 64, "sobe a cada abertura: {used:?}");
+}
+
+/// Cada captura vive no seu fio, como em `run`, e fechar a última não pode derrubar o programa.
+#[test]
+#[ignore]
+fn closed_captures_do_not_bring_the_program_down() {
+    for round in 0..20 {
+        std::thread::spawn(|| {
+            let _runtime = device::Runtime::start().unwrap();
+            let (card, context) = device::create().unwrap();
+            let _encoder = Encoder::open(&card, &context, SHAPE).unwrap();
+            let mut capture = Capture::start(&card, "screen", true).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let _ = capture.newest().unwrap();
+        })
+        .join()
+        .unwrap();
+        println!("{round}: fechada");
+    }
 }

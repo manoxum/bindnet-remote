@@ -1,4 +1,6 @@
 //! A placa gráfica, partilhada pela captura, pela conversão e pelo codificador.
+use std::sync::Once;
+
 use anyhow::{Context, Result};
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
@@ -6,8 +8,12 @@ use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET};
 use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_FULL, MFShutdown, MFStartup};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoIncrementMTAUsage, CoInitializeEx, CoUninitialize};
 use windows::core::Interface;
+
+/// O COM fica carregado até o programa acabar. Sem isto, fechar a única captura descarregava-o com
+/// os fios dela ainda a acabar, e o programa caía (visto num Windows real).
+static KEEP_COM: Once = Once::new();
 
 /// Prepara o fio atual para usar o COM e o Media Foundation, até ser largado.
 pub struct Runtime;
@@ -16,6 +22,11 @@ impl Runtime {
     pub fn start() -> Result<Runtime> {
         // SAFETY: chamadas de arranque, desfeitas no `Drop` pelo mesmo fio.
         unsafe {
+            KEEP_COM.call_once(|| {
+                if let Err(problem) = CoIncrementMTAUsage() {
+                    eprintln!("ecra: o COM pode descarregar ao fechar a captura: {problem}");
+                }
+            });
             CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
             if let Err(problem) = MFStartup(MF_VERSION, MFSTARTUP_FULL) {
                 CoUninitialize();
