@@ -7,7 +7,7 @@ mod card;
 mod encode;
 pub mod group;
 #[cfg(any(target_os = "macos", windows, test))]
-mod mac;
+pub(crate) mod mac;
 pub mod outputs;
 mod player;
 #[cfg(not(target_os = "macos"))]
@@ -15,7 +15,7 @@ mod rtp;
 #[cfg(not(target_os = "macos"))]
 mod system;
 #[cfg(windows)]
-mod win;
+pub(crate) mod win;
 
 /// Som à espera de sair: mais do que isto já se ouvia fora do tempo.
 const BACKLOG: usize = 256 << 10;

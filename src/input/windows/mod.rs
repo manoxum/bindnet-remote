@@ -14,7 +14,7 @@ pub use capture::capture;
 pub use capture::viewer_keys::show as take_system_keys;
 pub use elevated::level as elevation;
 pub use host::Host;
-pub use monitors::monitors;
+pub use monitors::{list as monitor_list, monitors};
 pub use uac::{allows as uac_allows, close as uac_close, forward as uac_forward, knows_lock as uac_knows_lock};
 
 use std::time::Duration;

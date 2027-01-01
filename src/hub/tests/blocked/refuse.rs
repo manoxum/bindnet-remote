@@ -97,5 +97,7 @@ fn the_window_reads_the_same_number() {
     use crate::screen::viewer::{DROP_KEY, DROP_SENT, WINDOW_STATE};
     assert!(![WINDOW_STATE, DROP_KEY, DROP_SENT].contains(&UAC_REFUSE));
     assert!(include_str!("../../../screen/viewer.html").contains(&format!("UAC_REFUSE = {UAC_REFUSE};")));
-    assert!(include_str!("../../../screen/native/link.py").contains(&format!("UAC_REFUSE = 20, 21, 71, 125, 128, 129, {UAC_REFUSE}\n")));
+    let same = format!("UAC_REFUSE = 20, 21, 71, 125, 128, 129, {UAC_REFUSE}");
+    // Por linhas: no Windows, o Git pode pôr-lhes outro fim.
+    assert!(include_str!("../../../screen/native/link.py").lines().any(|line| line.ends_with(&same)));
 }

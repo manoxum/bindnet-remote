@@ -34,6 +34,11 @@ use ipc::Ask;
 async fn main() -> anyhow::Result<()> {
     #[cfg(windows)]
     crash::watch();
+    // A janela de «Projetar neste monitor» é este mesmo programa, noutro processo.
+    #[cfg(windows)]
+    if let Some(done) = screen::projection_window() {
+        return done;
+    }
     // O ensaio do arrasto corre sozinho, sem acordos nem ligações.
     if let Some(done) = dragout::command() {
         return done;

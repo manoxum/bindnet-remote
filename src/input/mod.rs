@@ -28,6 +28,8 @@ pub use acts::{inject, next_act};
 pub use presence::{Presence, Watching, watch_person};
 #[cfg(all(windows, not(test)))]
 pub use system::elevation;
+#[cfg(windows)]
+pub use system::monitor_list;
 #[cfg(all(windows, not(test)))]
 pub use system::take_system_keys;
 pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_size};

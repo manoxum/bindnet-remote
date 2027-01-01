@@ -1,6 +1,6 @@
 //! O som que este Windows está a tocar: o sistema entrega-o (WASAPI) e o Opus comprime-o aqui,
 //! em blocos de 5 ms, sem nada para instalar.
-mod capture;
+pub(crate) mod capture;
 mod opus;
 
 use std::thread;

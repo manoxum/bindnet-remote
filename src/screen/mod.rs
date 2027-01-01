@@ -39,6 +39,8 @@ pub use stream::{show_phone, stream};
 #[cfg(windows)]
 #[allow(unused_imports)]
 pub(crate) use win::share_source;
+#[cfg(windows)]
+pub use win::show::run_if_asked as projection_window;
 #[cfg(test)]
 pub(crate) use {pace::Pace, quality::Quality};
 

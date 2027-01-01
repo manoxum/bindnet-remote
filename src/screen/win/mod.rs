@@ -7,6 +7,7 @@ mod encoder;
 mod meter;
 mod pointer;
 mod run;
+pub(super) mod show;
 pub mod veil;
 
 pub use run::{share, share_source};

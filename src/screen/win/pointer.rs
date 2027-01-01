@@ -2,13 +2,31 @@
 //! esperar que a imagem vá e volte.
 use std::time::{Duration, Instant};
 
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::PCWSTR;
 
 use super::super::{Media, Output};
 
 /// De quanto em quanto se olha, e se repete mesmo sem mudar (quem chega a meio precisa de a saber).
 const LOOK: Duration = Duration::from_millis(20);
 const AGAIN: Duration = Duration::from_secs(1);
+
+/// As setas do sistema e o nome que o CSS lhes dá.
+const KNOWN: [(PCWSTR, &str); 12] = [
+    (IDC_IBEAM, "text"),
+    (IDC_HAND, "pointer"),
+    (IDC_WAIT, "wait"),
+    (IDC_APPSTARTING, "progress"),
+    (IDC_CROSS, "crosshair"),
+    (IDC_SIZEWE, "ew-resize"),
+    (IDC_SIZENS, "ns-resize"),
+    (IDC_SIZENWSE, "nwse-resize"),
+    (IDC_SIZENESW, "nesw-resize"),
+    (IDC_SIZEALL, "move"),
+    (IDC_NO, "not-allowed"),
+    (IDC_HELP, "help"),
+];
 
 pub struct Pointer {
     shape: &'static str,
@@ -44,20 +62,24 @@ fn shape() -> &'static str {
         if GetCursorInfo(&mut info).is_err() {
             return "default";
         }
-        let known = [
-            (IDC_IBEAM, "text"),
-            (IDC_HAND, "pointer"),
-            (IDC_WAIT, "wait"),
-            (IDC_APPSTARTING, "progress"),
-            (IDC_CROSS, "crosshair"),
-            (IDC_SIZEWE, "ew-resize"),
-            (IDC_SIZENS, "ns-resize"),
-            (IDC_SIZENWSE, "nwse-resize"),
-            (IDC_SIZENESW, "nesw-resize"),
-            (IDC_SIZEALL, "move"),
-            (IDC_NO, "not-allowed"),
-            (IDC_HELP, "help"),
-        ];
-        known.iter().find(|(id, _)| LoadCursorW(None, *id).is_ok_and(|cursor| cursor == info.hCursor)).map_or("default", |(_, name)| name)
+        KNOWN.iter().find(|(id, _)| LoadCursorW(None, *id).is_ok_and(|cursor| cursor == info.hCursor)).map_or("default", |(_, name)| name)
+    }
+}
+
+/// Põe no ponteiro deste computador a forma com este nome; uma que não se conheça fica a normal.
+pub fn show(name: &str) {
+    let id = KNOWN.iter().find(|(_, known)| *known == name).map_or(IDC_ARROW, |(id, _)| *id);
+    // SAFETY: setas do sistema, que não se libertam.
+    unsafe { SetCursor(LoadCursorW(None, id).ok()) };
+}
+
+/// A forma mudou com o ponteiro parado: se estiver sobre a janela, ela volta a pô-la.
+pub fn refresh(window: *mut std::ffi::c_void) {
+    let mut at = Default::default();
+    // SAFETY: estrutura local; a mensagem só vai para a janela de quem chama.
+    unsafe {
+        if GetCursorPos(&mut at).is_ok() && WindowFromPoint(at) == HWND(window) {
+            let _ = PostMessageW(Some(HWND(window)), WM_SETCURSOR, Default::default(), Default::default());
+        }
     }
 }
