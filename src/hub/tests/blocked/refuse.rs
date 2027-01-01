@@ -90,3 +90,12 @@ async fn only_an_escape_passes_without_the_mouse_there() {
     assert!(!refuses(&[]) && !refuses(&[2; 10]));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Na conversa entre o agente e a janela, cada número quer dizer uma só coisa, e o que se diz é igual dos dois lados.
+#[test]
+fn the_window_reads_the_same_number() {
+    use crate::screen::viewer::{DROP_KEY, DROP_SENT, WINDOW_STATE};
+    assert!(![WINDOW_STATE, DROP_KEY, DROP_SENT].contains(&UAC_REFUSE));
+    assert!(include_str!("../../../screen/viewer.html").contains(&format!("UAC_REFUSE = {UAC_REFUSE};")));
+    assert!(include_str!("../../../screen/native/link.py").contains(&format!("UAC_REFUSE = 20, 21, 71, 125, 128, 129, {UAC_REFUSE}\n")));
+}

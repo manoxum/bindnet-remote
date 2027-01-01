@@ -47,7 +47,7 @@
 <div id="wall" role="alert" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z"/></svg><span><b id="wallTitle"></b><span id="wallNote"></span></span><button id="abort" tabindex="-1" hidden>Abortar pedido</button></div>
 <script>
 'use strict';
-const VIEW = 40, INFO = 42, VIDEO = 43, AUDIO = 44, POINTER = 45, LEAVE = 11, BUTTON = 13, SCROLL = 14, KEY = 15, CROWD = 120, CURSORS = 121, UAC_REFUSE = 130;
+const VIEW = 40, INFO = 42, VIDEO = 43, AUDIO = 44, POINTER = 45, LEAVE = 11, BUTTON = 13, SCROLL = 14, KEY = 15, CROWD = 120, CURSORS = 121, UAC_REFUSE = 131;
 const $ = id => document.getElementById(id);
 const canvas = $('screen'), paint = canvas.getContext('2d', { desynchronized: true, alpha: false });
 const [secret, title, mode] = location.hash.slice(1).split('/');
