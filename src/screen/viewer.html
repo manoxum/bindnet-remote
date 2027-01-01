@@ -67,7 +67,7 @@ const mayRefuse = may => {
   if (may === refusable) return;
   refusable = may; clearTimeout(trying); $('abort').hidden = !may; $('abort').disabled = true;
   if (!may) return wallSays(`Autorização à espera em ${there}`, `O Windows pede uma autorização ou está bloqueado. Responda em ${there}.`);
-  wallSays(`Pedido de administrador em ${there}`, `Para aceitar, responda em ${there}. Daqui só o pode abortar.`);
+  wallSays(`Pedido de administrador em ${there}`, `Aqui só o pode abortar. Para aceitar, responda em ${there} ou entre lá com o rato pela borda do ecrã.`);
   trying = setTimeout(() => { $('abort').disabled = false; }, 1000);
 };
 wallSays(`Autorização à espera em ${there}`, `O Windows pede uma autorização ou está bloqueado. Responda em ${there}.`);

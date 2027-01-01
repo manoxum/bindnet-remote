@@ -63,7 +63,9 @@ impl Level {
                  e tornar-se administrador dele.",
             ),
         };
-        format!("Deixar o computador com esta chave {what}?\n\n{print}\n\n{risk} Confirme que o outro computador mostra exatamente a mesma impressão.")
+        format!(
+            "Deixar o computador com esta chave {what}?\n\n{print}\n\nSó vale quando se entra aqui com o rato pela borda do ecrã. Dentro da projeção, por agora, só se aborta um pedido.\n\n{risk} Confirme que o outro computador mostra exatamente a mesma impressão."
+        )
     }
 }
 
@@ -101,7 +103,10 @@ pub fn enable(key: &str, level: Level) -> Result {
     // Já a correr não é falha.
     sc(&["start", service::NAME]);
     log::line(&format!("ligado ({word}) para {}", fingerprint(&key)));
-    message("Ligado. Para retirar: bindnet-uac disable", INFORMATION);
+    message(
+        "Ligado, para quem entra com o rato pela borda do ecrã. Dentro da projeção, por agora, só se aborta um pedido. Para retirar: bindnet-uac disable",
+        INFORMATION,
+    );
     Ok(())
 }
 

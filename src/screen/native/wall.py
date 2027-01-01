@@ -2,7 +2,7 @@
 # O nome vem do título da janela, sem a marca dos visores nem outros carateres que não se veem.
 THERE = ''.join(filter(str.isprintable, TITLE))[:40]
 UNSEEN = f'Autorização à espera em {THERE}', f'O Windows pede uma autorização ou está bloqueado. Responda em {THERE}.'
-ASKED = f'Pedido de administrador em {THERE}', f'Para aceitar, responda em {THERE}. Daqui só o pode abortar.'
+ASKED = f'Pedido de administrador em {THERE}', f'Aqui só o pode abortar. Para aceitar, responda em {THERE} ou entre lá com o rato pela borda do ecrã.'
 REFUSING = 'A abortar o pedido…', f'À espera de que {THERE} o feche.'
 KEPT = 'O pedido continua aberto', f'{THERE} não aceitou abortar. Responda lá, ou autorize lá este computador.'
 # O ajudante não aceita nada nos primeiros instantes de um pedido.
