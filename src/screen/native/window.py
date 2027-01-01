@@ -13,8 +13,10 @@ class Viewer(Notes, Shape, Pin):
         self.picture = Gtk.Picture(paintable=self.pipeline.get_by_name('out').get_property('paintable'), focusable=True)
         self.picture.set_vexpand(True)
         whole = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        whole.append(self.picture)
-        whole.append(self.build_dock())
+        dock = self.build_dock()
+        dock.dim = lambda still: self.picture.set_opacity(0.6 if still else 1)
+        whole.append(self.with_handle(self.picture) if self.projecting else self.picture)
+        whole.append(dock)
         self.window.set_child(whole)
         self.input = Input(self.link, self.window, self.picture, lambda text, gone=0: GLib.idle_add(self.say, text, gone), self.holding)
         self.waiting, self.last, self.fps, self.asked = True, 0, 60, 0.0
