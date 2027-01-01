@@ -65,7 +65,8 @@ fn watch() {
         std::thread::sleep(Duration::from_millis(200));
         // SAFETY: sem argumentos.
         let session = unsafe { WTSGetActiveConsoleSessionId() };
-        let consent = observe::consent(session).filter(|_| observe::unlocked(session) && !registry::controllers().is_empty());
+        let consent =
+            observe::consent(session).filter(|_| observe::unlocked(session) && !(registry::controllers().is_empty() && registry::viewers().is_empty()));
         if consent != prompt.as_ref().map(|(consent, _)| *consent) {
             stop(prompt.take());
             prompt = consent.and_then(|consent| launch(session, consent).map(|process| (consent, process)));

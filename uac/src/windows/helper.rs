@@ -10,8 +10,10 @@ use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use super::{Result, inject, observe, registry};
 
 mod serve;
+mod view;
 
 use serve::serve;
+pub use view::LARGEST;
 
 /// Quanto dura a sessão depois de a janela de administrador sair do foco e de debaixo do cursor.
 const LINGER: Duration = Duration::from_secs(1);
@@ -36,15 +38,27 @@ pub fn prompt(consent: u32) -> Result {
     let session = session();
     observe::true_pixels();
     let allowed = move || Mode::Prompt.may_inject(observe::desktop(session, Some(consent)));
-    let authorized = registry::controllers();
+    let (authorized, started) = (registry::controllers(), Instant::now());
     settle(allowed);
-    if authorized.is_empty() || !allowed() {
+    if authorized.is_empty() && registry::viewers().is_empty() || !allowed() {
         return Ok(());
     }
-    serve(session, Mode::Prompt, authorized, allowed, move || {
-        std::thread::sleep(Duration::from_millis(100));
-        observe::consent(session) == Some(consent)
-    })
+    view::start(session, consent, started);
+    // Sem ninguém para a borda, este canal fica à espera e é quem dá o fim ao processo.
+    serve(
+        session,
+        Mode::Prompt,
+        authorized,
+        move || !view::busy() && allowed(),
+        move || {
+            std::thread::sleep(Duration::from_millis(100));
+            let there = observe::consent(session) == Some(consent);
+            if !there {
+                view::farewell();
+            }
+            there
+        },
+    )
 }
 
 /// O ecrã de bloqueio, até a sessão ser desbloqueada.

@@ -21,9 +21,11 @@ pub struct Desktop {
 pub struct Asking {
     /// A pessoa é administradora com o acesso reduzido: confirma, em vez de escrever a senha de outro.
     pub reduced: Option<bool>,
-    /// `ConsentPromptBehaviorAdmin`; 5 se não estiver definido.
+    /// Há na sessão programas de outra pessoa. O Windows não diz quem fez cada pedido, e a essa pedia a senha.
+    pub others: Option<bool>,
+    /// `ConsentPromptBehaviorAdmin`. Em falta conta como dúvida.
     pub behavior: Option<u32>,
-    /// `TypeOfAdminApprovalMode`; 1 se não estiver definido. O 2 é a proteção de administrador, que pede sempre o PIN ou a senha.
+    /// `TypeOfAdminApprovalMode`. Em falta conta como dúvida. O 2 é a proteção de administrador, que pede sempre o PIN ou a senha.
     pub kind: Option<u32>,
 }
 
@@ -31,7 +33,7 @@ impl Asking {
     /// O pedido só tem «Sim» e «Não». Na dúvida conta como pedindo senha, e desses nunca vai imagem: o ritmo dela
     /// dizia quantas teclas se escreveram.
     pub fn only_confirms(self) -> bool {
-        self.reduced == Some(true) && matches!(self.behavior, Some(2 | 4 | 5)) && matches!(self.kind, Some(0 | 1))
+        self.reduced == Some(true) && self.others == Some(false) && matches!(self.behavior, Some(2 | 4 | 5)) && matches!(self.kind, Some(0 | 1))
     }
 }
 
@@ -42,11 +44,13 @@ mod tests {
 
     #[test]
     fn in_doubt_it_asks_for_a_password() {
-        let usual = Asking { reduced: Some(true), behavior: Some(5), kind: Some(1) };
+        let usual = Asking { reduced: Some(true), others: Some(false), behavior: Some(5), kind: Some(1) };
         assert!(usual.only_confirms());
         for other in [
             Asking { reduced: Some(false), ..usual },
             Asking { reduced: None, ..usual },
+            Asking { others: Some(true), ..usual },
+            Asking { others: None, ..usual },
             Asking { behavior: None, ..usual },
             Asking { behavior: Some(1), ..usual },
             Asking { behavior: Some(3), ..usual },

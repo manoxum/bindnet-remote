@@ -2,6 +2,7 @@
 //! menos, repetida ou mexida acaba com a sessão. Sem isto, o agente podia retirar pedaços e deixar o nome de
 //! um pedido por cima de outro.
 mod body;
+mod pulse;
 
 use std::time::{Duration, Instant};
 
@@ -9,8 +10,9 @@ use ring::aead::{Aad, LessSafeKey, Nonce};
 
 use body::{content, padded, sized};
 
+use pulse::Pulse;
+
 use super::SEALED;
-use super::pulse::Pulse;
 use crate::{Mode, Refused};
 
 const HEAD: usize = 1 + 8 + 8;
