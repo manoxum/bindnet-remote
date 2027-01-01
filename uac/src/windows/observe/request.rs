@@ -69,7 +69,8 @@ impl Target {
         let (place, covers) = place(window, self.pid).unwrap_or((Place::default(), true));
         let desktop =
             Desktop { secure: receiving().eq_ignore_ascii_case("Winlogon"), consent: self.alive(), unlocked: unlocked(self.session), ..Desktop::default() };
-        let focus = (place != Place::default()).then_some(Prompt { process: self.pid, born: self.born, window: window as usize as u64 });
+        let prompt = Prompt { process: self.pid, born: self.born, window: window as usize as u64 };
+        let focus = (place != Place::default() && bare(prompt, place)).then_some(prompt);
         (Watch { desktop, focus, covers }, place)
     }
 
@@ -88,6 +89,15 @@ impl Target {
         let (watch, now) = self.watch();
         watch.prompt() == Some(prompt) && now == place
     }
+}
+
+/// Capta-se um retângulo do ecrã, e não a janela: nada pode estar por cima, no meio nem perto dos cantos (que são
+/// redondos).
+fn bare(prompt: Prompt, Place { left, top, width, height }: Place) -> bool {
+    let (x, y) = (12.min(width / 2), 12.min(height / 2));
+    [(width / 2, height / 2), (x, y), (width - 1 - x, y), (x, height - 1 - y), (width - 1 - x, height - 1 - y)]
+        .into_iter()
+        .all(|(x, y)| owns(prompt, left + x, top + y))
 }
 
 /// O ponto do ecrã pertence mesmo à janela deste pedido, e não a outra por cima.

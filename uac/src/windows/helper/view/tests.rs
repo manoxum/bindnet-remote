@@ -42,7 +42,13 @@ fn from_the_prompt_to_the_click_through_the_real_pipe() {
     let end = stop.0 as usize;
     let seen = std::thread::spawn(move || {
         let (mut agent, mut buffer) = (agent, vec![0; MAX_PIECE + 1024]);
-        let mut read = |agent: &mut std::fs::File| agent.read(&mut buffer).map(|size| buffer[..size].to_vec());
+        let mut read = |agent: &mut std::fs::File| {
+            agent.read(&mut buffer).map(|size| {
+                let (length, message) = buffer[..size].split_first_chunk::<4>().unwrap();
+                assert_eq!(u32::from_be_bytes(*length) as usize, message.len());
+                message.to_vec()
+            })
+        };
         let challenge = read(&mut agent).unwrap();
         let offer = read(&mut agent).unwrap();
         let (answer, mut channel) = view(&other, &pinned, &challenge, &offer, Instant::now()).unwrap();

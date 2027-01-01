@@ -6,7 +6,8 @@ use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
     AUDIO, AWAY, BLOCKED, BUTTON, CARRY, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, DEBUG_ANSWER, ENTER, HELD, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL,
-    SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UAC, UAC_GESTURE, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_MOVE, WINDOW_OPEN, WINDOW_RESIZE,
+    SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UAC, UAC_ANSWER, UAC_GESTURE, UAC_VIEW, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_MOVE, WINDOW_OPEN,
+    WINDOW_RESIZE,
 };
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
@@ -53,6 +54,8 @@ impl Hub {
             BLOCKED => self.node_blocked(node, &data),
             UAC => self.node_uac(node, &data),
             UAC_GESTURE if peer.node.controls_me() => self.uac_gesture(node, data),
+            UAC_VIEW => self.node_uac_view(node, &data),
+            UAC_ANSWER if peer.node.controls_me() => self.uac_view_answered(node, data),
             AWAY => {
                 if let Some(peer) = self.peers.get_mut(node) {
                     peer.away = Some(tokio::time::Instant::now());

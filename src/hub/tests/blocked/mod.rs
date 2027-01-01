@@ -7,6 +7,7 @@ mod locked;
 mod refuse;
 mod signed;
 mod unseen;
+mod viewed;
 mod wall;
 
 /// Empurra o rato de `a` contra a borda de `b`.

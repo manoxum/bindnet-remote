@@ -7,7 +7,7 @@ use bindnet_uac::Mode;
 use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 
-use super::{Result, inject, observe, registry};
+use super::{Result, inject, log, observe, registry};
 
 mod serve;
 mod view;
@@ -43,9 +43,8 @@ pub fn prompt(consent: u32) -> Result {
     if authorized.is_empty() && registry::viewers().is_empty() || !allowed() {
         return Ok(());
     }
-    view::start(session, consent, started);
-    // Sem ninguém para a borda, este canal fica à espera e é quem dá o fim ao processo.
-    serve(
+    let seen = view::start(session, consent, started);
+    let edge = serve(
         session,
         Mode::Prompt,
         authorized,
@@ -58,7 +57,18 @@ pub fn prompt(consent: u32) -> Result {
             }
             there
         },
-    )
+    );
+    // O canal da borda pode acabar antes do pedido, por erro ou por sair quem lá mexia: quem vê continua.
+    if seen {
+        if let Err(problem) = &edge {
+            log::line(&format!("borda: {problem}"));
+        }
+        while observe::consent(session) == Some(consent) && started.elapsed() < Mode::Prompt.life() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        view::farewell();
+    }
+    edge
 }
 
 /// O ecrã de bloqueio, até a sessão ser desbloqueada.

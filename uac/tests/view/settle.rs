@@ -75,3 +75,21 @@ fn only_what_changed_is_sent() {
     assert_eq!(give(&mut seat.board, &pieces), Ok(Seen::Picture(2)));
     assert_eq!(seat.board.picture(), Some(&hovered));
 }
+
+/// O agente é o adversário: guarda um clique dado cedo demais e entrega-o quando a espera já passou.
+#[test]
+fn an_early_click_held_back_still_does_not_count() {
+    let first = prompt(456, 376, 1);
+    let lag = |millis| Some(Duration::from_millis(millis));
+    let mut seat = Seat::new();
+    seat.show(&first).arm(&first).after(1000);
+    let click = Reply::Click(1, 40, 300).write();
+    assert_eq!(seat.desk.hear(&click, seat.now, lag(201), || Some(look(&first))), Ok(Act::Refuse), "escrito aos 799 ms");
+    assert_eq!(seat.desk.hear(&click, seat.now, lag(200), || Some(look(&first))), Ok(Act::Click(40, 300)));
+    let second = paint(&first, (40, 300));
+    seat.after(5000).show(&second).after(400);
+    for message in [Reply::Click(2, 40, 300), Reply::Press(2, Key::Enter)] {
+        assert_eq!(seat.desk.hear(&message.write(), seat.now, lag(101), || Some(look(&second))), Ok(Act::Refuse), "viu-o há 299 ms");
+    }
+    assert_eq!(seat.desk.hear(&Reply::Click(2, 40, 300).write(), seat.now, lag(100), || Some(look(&second))), Ok(Act::Click(40, 300)));
+}

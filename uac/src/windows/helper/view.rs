@@ -3,23 +3,29 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use bindnet_uac::view::{Channel, HELLO_SIZE, Offer, Stage, Talk, challenge};
-use bindnet_uac::{Mode, PublicKey, Refused, fingerprint};
-use windows_sys::Win32::Foundation::HANDLE;
+use bindnet_uac::view::{HELLO_SIZE, Offer, Talk, challenge};
+use bindnet_uac::{Mode, fingerprint};
 
+mod exchange;
 mod stage;
 #[cfg(test)]
 mod tests;
 
 use crate::windows::observe::{Target, asks};
-use crate::windows::pipe::{Heard, Line, view_line};
+use crate::windows::pipe::{Line, view_line};
 use crate::windows::{Result, inject, log, registry};
+use exchange::{exchange, goodbye, greet};
 use stage::Screen;
 
-/// Um agente que não lê durante isto não está a mostrar nada.
-const PATIENCE: Duration = Duration::from_secs(1);
 /// Depois de uma conversa falhada, para não se recomeçar sem parar.
 const PAUSE: Duration = Duration::from_millis(300);
+
+/// Há quem possa ver este pedido.
+static WANTED: AtomicBool = AtomicBool::new(false);
+
+pub fn wanted() -> bool {
+    WANTED.load(Ordering::SeqCst)
+}
 
 /// Alguém responde pela projeção: os gestos da borda esperam, porque não dizem que imagem foi vista.
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -36,16 +42,19 @@ pub fn farewell() {
     }
 }
 
-/// À parte, para não atrasar quem entra pela borda. Sem ninguém autorizado, nem começa.
-pub fn start(session: u32, consent: u32, started: Instant) {
+/// À parte, para não atrasar quem entra pela borda. `false`: sem ninguém autorizado, nem começa.
+pub fn start(session: u32, consent: u32, started: Instant) -> bool {
     if registry::viewers().is_empty() {
-        return;
+        return false;
     }
+    WANTED.store(true, Ordering::SeqCst);
     std::thread::spawn(move || {
         if let Err(problem) = run(session, consent, started) {
             log::once(&format!("ver na projeção: {problem}"));
         }
+        WANTED.store(false, Ordering::SeqCst);
     });
+    true
 }
 
 fn run(session: u32, consent: u32, started: Instant) -> Result {
@@ -78,10 +87,14 @@ fn converse(line: &mut Line, offer: &mut Offer, challenge: &[u8], target: &Targe
     let Some((who, channel)) = greet(line, offer, challenge, stop) else {
         return !target.alive();
     };
+    // Pode ter sido retirado desde que o pedido apareceu.
+    if !registry::may_view(&who) {
+        return !target.alive();
+    }
     BUSY.store(true, Ordering::SeqCst);
     inject::release(false);
     log::line(&format!("a ver um UAC na projeção: {}", fingerprint(&who)));
-    let (mut talk, mut screen) = (Talk::new(channel), Screen::new(target, session));
+    let (mut talk, mut screen) = (Talk::new(channel), Screen::new(target, session, who));
     exchange(line, &mut talk, &mut screen, stop);
     // Pergunta-se ao processo: a conversa pode ter acabado por ele sair, e não o contrário.
     let over = !target.alive();
@@ -91,52 +104,6 @@ fn converse(line: &mut Line, offer: &mut Offer, challenge: &[u8], target: &Targe
         goodbye(line, talk);
     }
     over
-}
-
-/// A apresentação: só depois dela se capta alguma coisa.
-fn greet(line: &mut Line, offer: &mut Offer, challenge: &[u8], stop: HANDLE) -> Option<(PublicKey, Channel)> {
-    if !line.write(challenge, PATIENCE) || !line.write(offer.message(), PATIENCE) {
-        return None;
-    }
-    loop {
-        match line.read(stop, PATIENCE) {
-            Heard::Message(answer) => match offer.accept(&answer, Instant::now()) {
-                Ok(joined) => return Some(joined),
-                Err(Refused::Closed | Refused::Expired) => return None,
-                Err(_) => {}
-            },
-            Heard::Nothing => {}
-            Heard::Stop | Heard::Closed => return None,
-        }
-    }
-}
-
-/// Diz-se que o pedido saiu.
-fn goodbye(line: &mut Line, talk: Talk) {
-    if let Some(last) = talk.end(Instant::now()) {
-        line.write(&last, Duration::from_millis(150));
-    }
-}
-
-/// Até o pedido sair, quem vê se ir embora ou alguma coisa não bater certo.
-fn exchange(line: &mut Line, talk: &mut Talk, screen: &mut impl Stage, stop: HANDLE) {
-    loop {
-        // Entre dois pedaços ouve-se sempre: a mandar tudo de seguida, os dois ficavam à espera um do outro.
-        let patience = match talk.next(Instant::now(), screen) {
-            Ok(Some(message)) if line.write(&message, PATIENCE) => Duration::ZERO,
-            Ok(None) => talk.idle(Instant::now()),
-            _ => return,
-        };
-        match line.read(stop, patience) {
-            Heard::Message(message) => {
-                if !talk.hear(&message, Instant::now(), screen).unwrap_or(false) {
-                    return;
-                }
-            }
-            Heard::Nothing => {}
-            Heard::Stop | Heard::Closed => return,
-        }
-    }
 }
 
 /// O maior que quem vê manda: a resposta à oferta.

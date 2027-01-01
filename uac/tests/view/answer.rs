@@ -26,7 +26,7 @@ pub fn paint(picture: &Picture, (x, y): (usize, usize)) -> Picture {
 pub struct Seat {
     pub desk: Desk,
     pub board: Board,
-    now: Instant,
+    pub now: Instant,
     number: u32,
 }
 
@@ -55,9 +55,10 @@ impl Seat {
         self
     }
 
-    /// `current` é o que está agora no ecrã seguro.
+    /// `current` é o que está agora no ecrã seguro. Chega no instante em que se escreve: assim os limites são exatos, e o
+    /// atraso tem o seu teste (`settle`).
     pub fn say(&mut self, reply: Reply, current: &Picture) -> Result<Act, Refused> {
-        self.desk.hear(&reply.write(), self.now, SOON, || Some(look(current)))
+        self.desk.hear(&reply.write(), self.now, Some(Duration::ZERO), || Some(look(current)))
     }
 
     pub fn click(&mut self, current: &Picture) -> Result<Act, Refused> {

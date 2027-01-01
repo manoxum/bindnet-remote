@@ -65,6 +65,9 @@ impl Desk {
         if content.is_empty() {
             return Ok(Act::Nothing);
         }
+        // As esperas contam-se até quando a resposta foi escrita, e não até chegar: retida pelo agente, um clique cedo
+        // demais passava por um a tempo.
+        let written = lag.filter(|lag| *lag <= FRESH).and_then(|lag| now.checked_sub(lag));
         match Reply::read(content).ok_or(Refused::Malformed)? {
             Reply::Leave => Ok(Act::Leave),
             Reply::Shown(number) => {
@@ -82,14 +85,14 @@ impl Desk {
                 if usize::from(x) >= width || usize::from(y) >= height {
                     return Err(Refused::Malformed);
                 }
-                let still = self.settle.as_ref().is_some_and(|settle| settle.still_at(x, y, now));
-                Ok(self.decide(now, lag, still, current, Act::Click(x, y)))
+                let still = written.is_some_and(|at| self.settle.as_ref().is_some_and(|settle| settle.still_at(x, y, at)));
+                Ok(self.decide(now, written, still, current, Act::Click(x, y)))
             }
             Reply::Press(number, key) => {
                 self.seen(number)?;
                 // Recusar nunca faz mal: a Esc não espera.
-                let still = key == Key::Escape || self.settle.as_ref().is_some_and(|settle| settle.still(now));
-                Ok(self.decide(now, lag, still, current, Act::Press(key)))
+                let still = key == Key::Escape || written.is_some_and(|at| self.settle.as_ref().is_some_and(|settle| settle.still(at)));
+                Ok(self.decide(now, written, still, current, Act::Press(key)))
             }
         }
     }
@@ -112,12 +115,13 @@ impl Desk {
         self.shown = Some(sent);
     }
 
-    fn decide(&mut self, now: Instant, lag: Option<Duration>, still: bool, current: impl FnOnce() -> Option<Look>, act: Act) -> Act {
-        let ready = self.armed.is_some_and(|at| now.duration_since(at) >= Mode::Prompt.grace());
-        let apart = self.acted.is_none_or(|at| now.duration_since(at) >= APART);
-        let fresh = lag.is_some_and(|lag| lag <= FRESH);
+    fn decide(&mut self, now: Instant, written: Option<Instant>, still: bool, current: impl FnOnce() -> Option<Look>, act: Act) -> Act {
+        let ready = written.is_some_and(|written| {
+            let since = |at: Instant| written.saturating_duration_since(at);
+            self.armed.is_some_and(|at| since(at) >= Mode::Prompt.grace()) && self.acted.is_none_or(|at| since(at) >= APART)
+        });
         let same = |now: Look| now.prompt == self.prompt && self.shown.as_ref().is_some_and(|(_, seen)| *seen == now.picture);
-        if !(ready && still && apart && fresh && current().is_some_and(same)) {
+        if !(ready && still && current().is_some_and(same)) {
             return Act::Refuse;
         }
         self.acted = Some(now);

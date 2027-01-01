@@ -64,7 +64,8 @@ fn open(name: &str, rules: &str, flags: u32, size: u32) -> Result<Handle> {
         );
         let problem = (pipe == INVALID_HANDLE_VALUE).then(|| failed("criar o canal"));
         LocalFree(descriptor.cast());
-        problem.map_or(Ok(Handle(pipe)), Err)
+        // Só se guarda um canal que existe: guardar o inválido mandava fechá-lo.
+        problem.map_or_else(|| Ok(Handle(pipe)), Err)
     }
 }
 

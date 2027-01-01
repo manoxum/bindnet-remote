@@ -75,6 +75,40 @@ pub(super) fn knows_lock(key: &PublicKey) -> bool {
     }
 }
 
+/// Se esta chave está autorizada a ver os UAC daqui.
+pub(super) fn knows_view(key: &PublicKey) -> bool {
+    #[cfg(all(windows, not(test)))]
+    return crate::input::uac_knows_view(key);
+    #[cfg(test)]
+    return AUTHORIZED.with_borrow(|keys| keys.contains(key));
+    #[cfg(all(not(windows), not(test)))]
+    {
+        _ = key;
+        false
+    }
+}
+
+/// Para o ajudante que oferece a visão de um UAC.
+pub(super) fn view_forward(message: Vec<u8>) {
+    #[cfg(all(windows, not(test)))]
+    crate::input::uac_view_forward(message);
+    #[cfg(test)]
+    FORWARDED.with_borrow_mut(|all| all.push(Some(message)));
+    #[cfg(all(not(windows), not(test)))]
+    drop(message);
+}
+
+pub(super) fn view_close() {
+    #[cfg(all(windows, not(test)))]
+    crate::input::uac_view_close();
+    #[cfg(test)]
+    FORWARDED.with_borrow_mut(|all| all.push(None));
+}
+
+// O que os testes veem chegar ao ajudante; `None`: fechou-se o canal.
+#[cfg(test)]
+thread_local! { pub static FORWARDED: std::cell::RefCell<Vec<Option<Vec<u8>>>> = const { std::cell::RefCell::new(vec![]) }; }
+
 /// Fora do Windows não há ajudante; os testes, em qualquer sistema, dizem a chave que ele autorizava.
 #[cfg(any(not(windows), test))]
 pub(super) fn allows(mode: Mode, message: &[u8]) -> Option<bool> {

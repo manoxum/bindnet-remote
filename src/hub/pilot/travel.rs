@@ -51,7 +51,14 @@ impl Pilot {
                 self.tell_suspended();
                 self.announce();
             }
-            Input::Motion(..) | Input::Activated { .. } | Input::Screen(_) | Input::Problem(_) | Input::Blocked(_) | Input::Uac(_) | Input::Note(_) => {}
+            Input::Motion(..)
+            | Input::Activated { .. }
+            | Input::Screen(_)
+            | Input::Problem(_)
+            | Input::Blocked(_)
+            | Input::Uac(_)
+            | Input::UacView(_)
+            | Input::Note(_) => {}
         }
     }
 

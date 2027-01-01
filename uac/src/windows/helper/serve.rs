@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use bindnet_uac::{GESTURE_SIZE, Helper, Mode, PublicKey, Refused, fingerprint};
 
+use super::view;
 use crate::windows::pipe::Pipe;
 use crate::windows::{Result, inject, log};
 
@@ -27,7 +28,8 @@ impl Count {
             Mode::Lock => 3,
         });
         let started = Instant::now();
-        while !inject::release(true) && started.elapsed() < patience {
+        // Com alguém a ver o pedido na projeção, larga-se o que a borda tinha premido, mas a injeção fica aberta.
+        while !inject::release(!view::wanted()) && started.elapsed() < patience {
             if mode == Mode::Lock {
                 inject::follow_input();
             }

@@ -27,6 +27,7 @@ pub(super) async fn watch(inputs: UnboundedSender<Input>) {
     if !own {
         tokio::spawn(super::uac::standing(Mode::Window, inputs.clone()));
     }
+    tokio::spawn(super::uac::view::offers(inputs.clone()));
     // Ao bloqueio nenhum programa da pessoa chega, nem elevado.
     tokio::spawn(super::uac::standing(Mode::Lock, inputs.clone()));
     let (mut was, mut tried) = (Barrier::None, false);

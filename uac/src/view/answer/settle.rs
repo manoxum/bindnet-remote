@@ -32,12 +32,12 @@ impl Settle {
         let (column, row) = (usize::from(x) / TILE, usize::from(y) / TILE);
         self.tiles.iter().enumerate().all(|(tile, changed)| {
             let near = (tile % self.columns).abs_diff(column) <= 1 && (tile / self.columns).abs_diff(row) <= 1;
-            !near || changed.is_none_or(|at| now.duration_since(at) >= NOTICE)
+            !near || changed.is_none_or(|at| now.saturating_duration_since(at) >= NOTICE)
         })
     }
 
     /// Nada mudou há pouco: uma tecla não diz onde cai.
     pub fn still(&self, now: Instant) -> bool {
-        now.duration_since(self.last) >= NOTICE
+        now.saturating_duration_since(self.last) >= NOTICE
     }
 }

@@ -12,6 +12,11 @@ pub fn viewers() -> Vec<PublicKey> {
     super::read(VIEWERS)
 }
 
+/// Ainda agora pode.
+pub fn may_view(key: &PublicKey) -> bool {
+    viewers().contains(key)
+}
+
 /// A identidade deste ajudante; `None` se nunca se ligou.
 pub fn identity() -> Option<Identity> {
     let (mut data, mut size) = ([0u8; 256], 256);

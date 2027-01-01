@@ -1,7 +1,7 @@
 //! As chaves públicas autorizadas, em HKLM, onde só um administrador escreve.
 mod view;
 
-pub use view::{identity, viewers};
+pub use view::{identity, may_view, viewers};
 
 use bindnet_uac::{MAX_CONTROLLERS, PublicKey};
 use windows_sys::Win32::System::Registry::{

@@ -15,11 +15,13 @@ pub(super) mod keys;
 mod offer;
 mod refuse;
 mod steering;
+mod view;
 
 #[cfg(test)]
-pub use gate::AUTHORIZED;
+pub use gate::{AUTHORIZED, FORWARDED};
 pub use offer::{Trust, met};
 pub use steering::Steering;
+pub use view::Viewing;
 
 #[derive(Default)]
 pub struct Uac {
@@ -33,6 +35,8 @@ pub struct Uac {
     late: BTreeSet<String>,
     /// Quem só vê o ecrã e já sabe deste UAC, para o poder recusar.
     told: BTreeSet<String>,
+    /// A visão do UAC de agora, e a quem se ofereceu.
+    seen: view::Offered,
 }
 
 impl Hub {

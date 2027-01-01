@@ -96,6 +96,9 @@ pub struct Abilities {
     /// Num UAC daqui, aceita de quem só vê o ecrã um Escape assinado: recusar, nunca aprovar.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub uac_refusals: bool,
+    /// Mostra, na janela da projeção, um UAC de um Windows que o autorizou, e responde-lhe (UAC_VIEW e UAC_ANSWER).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shows_uac: bool,
 }
 
 impl Abilities {
@@ -131,6 +134,8 @@ impl Abilities {
         signs_windows: cfg!(any(target_os = "linux", windows)),
         signs_lock: cfg!(any(target_os = "linux", windows)),
         uac_refusals: cfg!(any(windows, test)),
+        // Ainda não há janela que o mostre.
+        shows_uac: cfg!(test),
     };
 
     /// Lidas de um HELLO.

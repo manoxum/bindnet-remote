@@ -13,6 +13,7 @@ use crate::input::Input;
 
 mod pipe;
 mod registry;
+pub mod view;
 
 use registry::authorized;
 
@@ -57,6 +58,11 @@ pub fn allows(mode: Mode, message: &[u8]) -> Option<bool> {
 /// Se esta chave está autorizada para o ecrã bloqueado: a quem não está não se pede que assine.
 pub fn knows_lock(key: &PublicKey) -> bool {
     open()[place(Mode::Lock)].as_ref().is_some_and(|one| one.authorized.contains(key))
+}
+
+/// Se esta chave está autorizada a ver os UAC dentro da projeção.
+pub fn knows_view(key: &PublicKey) -> bool {
+    authorized("View").contains(key)
 }
 
 /// Quem mexia saiu.

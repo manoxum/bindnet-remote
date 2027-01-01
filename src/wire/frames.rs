@@ -56,6 +56,11 @@ pub const WINDOW_RESIZE: u8 = 71;
 pub const UAC: u8 = 78;
 /// Um gesto assinado para esse UAC.
 pub const UAC_GESTURE: u8 = 79;
+/// A visão de um UAC do nó controlado, cifrada pelo `bindnet-uac` dele: a oferta, e depois os pedaços; vazio: acabou. Só
+/// a quem disse `shows_uac`.
+pub const UAC_VIEW: u8 = 80;
+/// A resposta à oferta, e depois o que a pessoa faz; vazio: não pode, ou já não vê.
+pub const UAC_ANSWER: u8 = 81;
 /// Há (1) ou deixou de haver (0) em foco uma janela que recusa os gestos. Só a quem disse `hears_blocked`.
 pub const BLOCKED: u8 = 72;
 /// Um arrasto de ficheiros atravessou com o botão premido (`1`) ou foi cancelado (`0`), seguido do
