@@ -9,6 +9,8 @@ use super::{Hub, Peer};
 use crate::input::{Act, Barrier};
 use crate::wire::frames::{BLOCKED, BUTTON, HELD, KEY, SENT_HOME, TEXT};
 
+mod unseen;
+
 const HERE: &str = "Janela de administrador: use o rato deste computador, ou clique noutra janela.";
 pub const THERE: &str = "Janela de administrador: use o rato desse computador, ou clique noutra janela.";
 
@@ -23,6 +25,8 @@ pub struct Blocked {
     warn: bool,
     /// O que estava premido por outro: a largada recusada repete-se quando voltar a ser aceite.
     stuck: Vec<Act>,
+    /// Já se disse a quem vê este ecrã que há algo que a imagem não mostra.
+    unseen: bool,
 }
 
 impl Blocked {
@@ -35,6 +39,7 @@ impl Blocked {
 impl Hub {
     pub(super) fn blocked_here(&mut self, barrier: Barrier) {
         (self.blocked.here, self.blocked.warn) = (barrier, false);
+        self.tell_unseen();
         if barrier == Barrier::None {
             for act in std::mem::take(&mut self.blocked.stuck) {
                 let _ = self.acts.send(act);

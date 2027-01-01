@@ -5,6 +5,7 @@ use crate::input::Barrier;
 
 mod locked;
 mod signed;
+mod unseen;
 mod wall;
 
 /// Empurra o rato de `a` contra a borda de `b`.

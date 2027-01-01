@@ -27,6 +27,9 @@
   #extend::before { content: ""; position: absolute; left: -9px; top: 20%; height: 60%; width: 1px; background: rgba(255, 255, 255, .12); }
   #note { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; pointer-events: none; }
   #note:empty { display: none; }
+  #wall { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: min(520px, 88vw); padding: 28px 32px; text-align: center;
+    background: #1b1d23; color: #c3c6ce; border: 1px solid rgba(255, 255, 255, .1); border-radius: 22px; box-shadow: 0 24px 70px rgba(0, 0, 0, .55); pointer-events: none; z-index: 5; }
+  #wall b { display: block; margin-bottom: 8px; color: #fff; font-size: 1.25em; }
 </style>
 <canvas id="screen" tabindex="0" aria-label="Ecrã do outro nó"></canvas>
 <div id="bar">
@@ -37,6 +40,7 @@
   <button id="full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Ecrã inteiro</button>
 </div>
 <div id="note" role="status">A ligar…</div>
+<div id="wall" role="alert" hidden><b>Autorização à espera no outro computador</b>O Windows pede uma autorização de administrador, ou o ecrã está bloqueado. Por segurança, isso não aparece aqui: responda no próprio computador.</div>
 <script>
 'use strict';
 const VIEW = 40, INFO = 42, VIDEO = 43, AUDIO = 44, POINTER = 45, LEAVE = 11, BUTTON = 13, SCROLL = 14, KEY = 15, CROWD = 120, CURSORS = 121;
@@ -47,6 +51,9 @@ document.title = decodeURIComponent(title || 'Ecrã');
 history.replaceState(null, '', '/');
 const socket = new WebSocket(`ws://${location.host}/${secret}`);
 socket.binaryType = 'arraybuffer';
+let wallEnd = 0;
+// Ao sair pede-se a imagem inteira: a que ficou é a do ecrã seguro, preta, até algo mudar lá.
+const unseen = seconds => { clearTimeout(wallEnd); const over = !seconds && !$('wall').hidden; $('wall').hidden = !seconds; if (over) ask(); if (seconds) wallEnd = setTimeout(unseen, Math.min(60, seconds) * 1000, 0); };
 const note = text => { $('note').textContent = text; };
 
 function send(kind, bytes = []) {
@@ -160,7 +167,7 @@ socket.onmessage = ({ data }) => {
   else if (kind === BLIND) { blind = !!view.getUint8(1); own(); drawMine(); }
   else if (kind === LOCKED) askFor(!!view.getUint8(1));
   else if (kind === UNLOCKED) unlocked(view.getUint8(1));
-  else if (kind === INFO) { const info = JSON.parse(new TextDecoder().decode(data.slice(1))); if (info.frameless) $('bar').style.display = 'none'; if (info.icon && info.icon.startsWith('data:image/png;base64,')) { const link = document.querySelector('link[rel=icon]') || document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon' })); link.href = info.icon; } if (info.error && info.gone) { hold = performance.now() + info.gone * 1000; note(info.error); setTimeout(() => note(why), info.gone * 1000); } else if (info.error) { note(why = info.error); if (document.pointerLockElement) document.exitPointerLock(); } if (info.cursor && ownPointer()) canvas.style.cursor = info.cursor; if (info.close) close(); }
+  else if (kind === INFO) { const info = JSON.parse(new TextDecoder().decode(data.slice(1))); if (Number.isInteger(info.unseen)) unseen(info.unseen); if (info.frameless) $('bar').style.display = 'none'; if (info.icon && info.icon.startsWith('data:image/png;base64,')) { const link = document.querySelector('link[rel=icon]') || document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon' })); link.href = info.icon; } if (info.error && info.gone) { hold = performance.now() + info.gone * 1000; note(info.error); setTimeout(() => note(why), info.gone * 1000); } else if (info.error) { note(why = info.error); if (document.pointerLockElement) document.exitPointerLock(); } if (info.cursor && ownPointer()) canvas.style.cursor = info.cursor; if (info.close) close(); }
 };
 
 // Controle

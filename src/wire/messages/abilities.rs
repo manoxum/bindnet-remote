@@ -67,6 +67,9 @@ pub struct Abilities {
     /// Mostra o aviso de janela de administrador do outro (BLOCKED).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hears_blocked: bool,
+    /// As janelas dele mostram que há um UAC ou o bloqueio à frente (`ViewInfo::unseen`). O celular não o diz:
+    /// tomava o aviso por uma imagem sem tamanho.
+    pub shows_unseen: bool,
     /// Enquanto tem teclas ou botões premidos num nó, confirma-os (HELD): sem confirmação, o nó larga-os.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub confirms_held: bool,
@@ -107,6 +110,7 @@ impl Abilities {
         window_icons: true,
         window_state: cfg!(any(windows, test)),
         hears_blocked: true,
+        shows_unseen: true,
         confirms_held: true,
         away: true,
         signs_uac: cfg!(any(target_os = "linux", windows)),

@@ -134,6 +134,10 @@ pub struct ViewInfo {
     /// Idem, com a ligação caída: segundos que faltam para a projeção acabar sozinha.
     #[serde(skip_serializing_if = "is_no_countdown")]
     pub countdown: u32,
+    /// O ecrã seguro (UAC ou bloqueio) está à frente e não vai na imagem: segundos que o aviso dura sem
+    /// outro; 0 = acabou. Repete-se enquanto durar, e um visor antigo ignora-o.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unseen: Option<u8>,
 }
 
 fn is_no_countdown(seconds: &u32) -> bool {

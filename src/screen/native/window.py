@@ -81,6 +81,8 @@ class Viewer(Notes, Shape, Pin):
             info = json.loads(data)
             if info.get('close'):
                 self.window.close()
+            elif info.get('unseen') is not None:
+                self.unseen(min(60, int(info['unseen'])))
             elif info.get('hint'):
                 self.tell_exit(info['hint'])
             elif info.get('countdown'):

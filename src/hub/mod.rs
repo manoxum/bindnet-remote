@@ -257,6 +257,7 @@ impl Hub {
         self.announce_update();
         self.note_stuck();
         self.exit_tick();
+        self.tell_unseen();
         self.watch_copies();
         self.carry_tick();
         self.check_window();

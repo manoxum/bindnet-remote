@@ -35,6 +35,7 @@ pub struct Uac {
 impl Hub {
     pub(super) fn uac_here(&mut self, challenge: Vec<u8>) {
         self.uac.here = challenge;
+        self.tell_unseen();
         self.uac.proven.clear();
         self.uac.late.clear();
         let open = !self.uac.here.is_empty();
