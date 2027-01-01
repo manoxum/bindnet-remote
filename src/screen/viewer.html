@@ -217,6 +217,7 @@ canvas.onkeydown = canvas.onkeyup = event => {
   const code = CODES[event.code];
   // O PIN escreve-se aqui: enquanto o pedem, nenhuma tecla carregada segue para o outro lado.
   if (asking && event.type === 'keydown') return box.focus();
+  if (asking && !held.has(code)) return;
   if (!controlling || !code) return;
   event.preventDefault();
   // O mesmo atalho que traz o rato de volta quando atravessa a borda.
