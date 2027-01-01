@@ -2,7 +2,7 @@
 //! outro lado, e regista o que o impede.
 use std::path::PathBuf;
 
-use super::note::note;
+use super::note::{fresh, note};
 
 pub(super) mod reach;
 use crate::appwindow::drag::Dragger;
@@ -42,7 +42,6 @@ impl Hub {
             return dropzone::dismiss();
         }
         if self.carry.offer.is_some() {
-            note("há uma travessia a meio: não se abre outra faixa");
             self.offer_crossed();
             return dropzone::dismiss();
         }
@@ -80,6 +79,7 @@ impl Hub {
         // Por referência não há faixa onde largar: apanham-se os caminhos e o rato segue.
         let take = accepts && (beyond || theirs) && peer.takes_ghost() && dropzone::can_take();
         let carries = !take && accepts && beyond && dragger == Dragger::Person && peer.takes_carries() && dropzone::can_carry();
+        fresh();
         note(match () {
             _ if take => "a apanhar o arrasto para atravessar por referência",
             _ if !accepts => "faixa só com aviso: «Copiar e colar ficheiros» desligado cá ou lá",

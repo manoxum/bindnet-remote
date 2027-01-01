@@ -12,21 +12,36 @@ use crate::hub::Hub;
 const QUIET: Duration = Duration::from_secs(15);
 
 /// A travessia em curso: o número, quando começou e a última linha.
-static TRACE: Mutex<Option<(u64, Instant, Instant)>> = Mutex::new(None);
-
-pub(super) fn note(why: &str) {
-    note_as("atravessar ficheiros", &format!("{} {why}", stamp(Instant::now())));
+#[derive(Default)]
+struct Trace {
+    number: u64,
+    now: Option<(Instant, Instant)>,
 }
 
-fn stamp(now: Instant) -> String {
-    let mut trace = TRACE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let (number, start) = match *trace {
-        Some((number, start, last)) if now.saturating_duration_since(last) < QUIET => (number, start),
-        Some((number, ..)) => (number + 1, now),
-        None => (1, now),
-    };
-    *trace = Some((number, start, now));
-    format!("[#{number} +{} ms]", now.saturating_duration_since(start).as_millis())
+static TRACE: Mutex<Trace> = Mutex::new(Trace { number: 0, now: None });
+
+pub(super) fn note(why: &str) {
+    let stamp = TRACE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).stamp(Instant::now());
+    note_as("atravessar ficheiros", &format!("{stamp} {why}"));
+}
+
+/// Começa outra travessia: sem isto, tentar de novo em menos de 15 s continuava o número da anterior.
+pub(super) fn fresh() {
+    TRACE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).now = None;
+}
+
+impl Trace {
+    fn stamp(&mut self, at: Instant) -> String {
+        let start = match self.now {
+            Some((start, last)) if at.saturating_duration_since(last) < QUIET => start,
+            _ => {
+                self.number += 1;
+                at
+            }
+        };
+        self.now = Some((start, at));
+        format!("[#{} +{} ms]", self.number, at.saturating_duration_since(start).as_millis())
+    }
 }
 
 impl Hub {
@@ -52,10 +67,11 @@ mod tests {
 
     #[test]
     fn a_quiet_gap_starts_another_crossing() {
-        let start = Instant::now();
-        let first = stamp(start);
-        let number: u64 = first[2..first.find(' ').unwrap()].parse().unwrap();
-        assert_eq!(stamp(start + Duration::from_millis(40)), format!("[#{number} +40 ms]"));
-        assert_eq!(stamp(start + QUIET * 2), format!("[#{} +0 ms]", number + 1));
+        let (start, mut trace) = (Instant::now(), Trace::default());
+        assert_eq!(trace.stamp(start), "[#1 +0 ms]");
+        assert_eq!(trace.stamp(start + Duration::from_millis(40)), "[#1 +40 ms]");
+        assert_eq!(trace.stamp(start + QUIET * 2), "[#2 +0 ms]");
+        trace.now = None;
+        assert_eq!(trace.stamp(start + QUIET * 2), "[#3 +0 ms]", "outra tentativa logo a seguir");
     }
 }

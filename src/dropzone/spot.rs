@@ -37,4 +37,14 @@ pub struct Aim {
     pub y: i32,
     pub since: Instant,
     pub local: bool,
+    /// Era a janela que mostra outro computador: o nome dele. O que lá se larga é para ele.
+    pub shows: Option<String>,
+}
+
+impl Aim {
+    /// O computador que a janela com este título mostra; `None`: é uma aplicação qualquer.
+    #[cfg(any(windows, target_os = "linux", test))]
+    pub fn shown_by(title: &str) -> Option<String> {
+        title.strip_prefix(crate::appwindow::protocol::VIEWER_MARK).map(str::to_string)
+    }
 }

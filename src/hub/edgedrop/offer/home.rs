@@ -94,6 +94,7 @@ impl Hub {
         let mine = |offer: &mut Offer| offer.home && offer.node == node && offer.batch == batch;
         let Some(offer) = self.carry.offer.take_if(mine) else { return false };
         dropzone::carrying(false);
+        note("largado deste lado: a travessia acabou");
         match (spot, offer.load) {
             (None, _) => note("desistiu-se já em casa (Escape, ou a referência não se pôde mostrar)"),
             (Some(_), Load::Window(window, _)) => system::put(window),

@@ -102,7 +102,7 @@ impl Inbound {
         }
         let mut inner = self.inner.lock().unwrap();
         if !inner.allowed {
-            return Err(REFUSED.into());
+            return Err(batch::refused(dropped, "«Copiar e colar ficheiros» está desligado cá para esse nó"));
         }
         if entry == 0 {
             // Largar na borda é um gesto de quem controla este computador; um pedido nosso não o traz.
@@ -111,13 +111,14 @@ impl Inbound {
             let wanted = |(id, at, drive): &mut (u32, Instant, bool)| *id == batch && at.elapsed() < EXPECTED * 3 && (drives || !*drive);
             let ours = carried && inner.expected.take_if(wanted).is_some();
             if !(inner.drives || asked || ours) || notice.size == 0 || notice.size > MAX_LIST {
-                return Err(REFUSED.into());
+                return Err(batch::refused(dropped, "esse nó não manda neste computador, ou não foi pedido"));
             }
             let slot = if carried { 2 } else { usize::from(dropped) };
             if let Some(old) = inner.batches[slot].take() {
                 store::remove(old.root);
             }
             let root = store::batch(&self.dir.lock().unwrap(), &self.node, dropped).map_err(|_| REFUSED)?;
+            batch::accepted(dropped);
             inner.batches[slot] = Some(Batch { id: batch, dropped, carried, root, entries: vec![], missing: HashSet::new() });
             return Ok(targets::list(self.clone(), batch, notice.size));
         }

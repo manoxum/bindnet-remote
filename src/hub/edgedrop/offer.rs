@@ -21,6 +21,7 @@ mod follow;
 mod home;
 mod resume;
 mod state;
+mod through;
 mod window;
 pub(in crate::hub::edgedrop) use state::Offer;
 use window::Load;

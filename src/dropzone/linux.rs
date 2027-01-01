@@ -65,7 +65,8 @@ pub fn ghost(label: String, local: bool, size: Option<(u16, u16)>) -> impl Futur
     async move {
         match spot.await {
             Ok(Some(spot)) if spot.at == "app" && spot.id != 0 => {
-                Some(super::Spot::App(super::Aim { window: spot.id, x: 0, y: 0, since: std::time::Instant::now(), local }))
+                let shows = super::Aim::shown_by(&spot.title);
+                Some(super::Spot::App(super::Aim { window: spot.id, x: 0, y: 0, since: std::time::Instant::now(), local, shows }))
             }
             Ok(Some(spot)) => Some(super::Spot::Folder(crate::appwindow::linux::folder(spot).await)),
             _ => None,

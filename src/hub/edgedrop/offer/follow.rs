@@ -33,7 +33,11 @@ impl Hub {
             Gesture::Cancelled => self.give_up_offer("cancelado com Escape"),
             // O rato voltou atrás, com o botão premido: a coisa volta com ele.
             Gesture::Other if offer.shown && target.is_none() => self.offer_home(),
-            Gesture::Other if offer.shown && !there => self.give_up_offer("o rato passou para um terceiro computador"),
+            Gesture::Other if offer.shown && !there => {
+                if !target.is_some_and(|node| self.offer_onwards(&node)) {
+                    self.give_up_offer("o rato passou para um terceiro computador que não recebe este arrasto");
+                }
+            }
             Gesture::Other => {}
         }
     }

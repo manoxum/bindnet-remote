@@ -112,6 +112,7 @@ impl Hub {
     /// poder fazer, ficam onde estão. `None`: o arrasto acabou.
     pub(in crate::hub) fn deliver(&mut self, found: Option<(String, Aim, Vec<PathBuf>)>) {
         let Some((node, aim, paths)) = found else { return self.carry.delivering = None };
+        let Some(paths) = self.through_window(&aim, paths) else { return };
         if let Some(why) = self.delivery_refusal(&node, &aim, &paths) {
             return note(why);
         }

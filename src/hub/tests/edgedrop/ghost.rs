@@ -55,7 +55,7 @@ async fn dropped_on_an_application_it_is_saved_and_then_dragged_from_there() {
     let (a, b) = crossed(&dir).await;
     let store = dir.clone();
     let _ = b.events.send(Event::Look(Box::new(move |hub| hub.dir = store)));
-    SPOT.set(Spot::App(Aim { window: 7, x: 0, y: 0, since: std::time::Instant::now(), local: false }));
+    SPOT.set(Spot::App(Aim { window: 7, x: 0, y: 0, since: std::time::Instant::now(), local: false, shows: None }));
     a.input(Input::Button(272, false));
     assert!(arrives(&dir.join("downloads/pasta/dentro")).await);
     sleep(Duration::from_millis(200)).await;
@@ -68,12 +68,12 @@ async fn dropped_on_an_application_it_is_saved_and_then_dragged_from_there() {
 async fn an_application_gets_nothing_without_the_permission_to_act_here() {
     let dir = tree("sem-licenca");
     let (a, b) = crossed(&dir).await;
-    SPOT.set(Spot::App(Aim { window: 7, x: 0, y: 0, since: std::time::Instant::now(), local: false }));
+    SPOT.set(Spot::App(Aim { window: 7, x: 0, y: 0, since: std::time::Instant::now(), local: false, shows: None }));
     a.input(Input::Button(272, false));
     assert!(arrives(&dir.join("downloads/pasta/dentro")).await);
     let _ = b.events.send(Event::Look(Box::new(|hub| {
         hub.ready = false;
-        let aim = Aim { window: 7, x: 0, y: 0, since: std::time::Instant::now(), local: false };
+        let aim = Aim { window: 7, x: 0, y: 0, since: std::time::Instant::now(), local: false, shows: None };
         DELIVERED.with_borrow_mut(Vec::clear);
         hub.deliver(Some((ID.into(), aim, vec!["x".into()])));
     })));
@@ -126,8 +126,8 @@ async fn dragging_back_to_the_door_on_the_controlled_side_catches_the_drag() {
     assert!(ASKED.with_borrow(|all| !all.contains(&Side::Left)), "longe da borda não se pergunta nada");
     a.input(Input::Motion(-5000.0, 0.0));
     settle().await;
-    assert_eq!(ASKED.with_borrow(|all| all.iter().filter(|side| **side == Side::Left).count()), 1);
-    // A resposta do sistema: o botão injetado está premido.
+    // No Windows quem injeta o rato avisa da borda sozinho: ali o centro não pergunta.
+    assert_eq!(ASKED.with_borrow(|all| all.iter().filter(|side| **side == Side::Left).count()), usize::from(cfg!(target_os = "linux")));
     let _ = b.events.send(Event::Window(Moved::Held(Side::Left)));
     settle().await;
     let shown = SHOWN.with_borrow(Clone::clone);

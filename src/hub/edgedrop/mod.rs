@@ -84,6 +84,13 @@ impl Hub {
         self.aim_doors();
     }
 
+    /// Há um arrasto a meio, daqui ou para aqui.
+    #[cfg(test)]
+    pub(super) fn carrying_anything(&self) -> bool {
+        let carry = &self.carry;
+        carry.offer.is_some() || carry.out.is_some() || carry.into.is_some() || carry.land.ghost.is_some() || carry.delivering.is_some()
+    }
+
     /// Uma porta por lado com quem receba ficheiros ou janelas, só no monitor que na grelha dá para ele.
     #[cfg(not(target_os = "macos"))]
     pub(super) fn doors(&self) -> Vec<crate::appwindow::doors::Door> {

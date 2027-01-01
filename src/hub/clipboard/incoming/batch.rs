@@ -2,7 +2,8 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use super::Inner;
+use super::{Inner, REFUSED};
+use crate::appwindow::log::note_as;
 use crate::clipboard::files::manifest::Entry;
 
 pub(super) struct Batch {
@@ -23,5 +24,19 @@ impl Inner {
 
     pub(super) fn slot(&mut self, id: u32) -> Option<&mut Option<Batch>> {
         self.batches.iter_mut().find(|slot| slot.as_ref().is_some_and(|now| now.id == id))
+    }
+}
+
+/// Um lote largado numa porta deixa no registo o que aqui lhe aconteceu, só com textos fixos.
+pub(super) fn refused(dropped: bool, why: &str) -> String {
+    if dropped {
+        note_as("largar na borda", &format!("envio recusado aqui: {why}"));
+    }
+    REFUSED.into()
+}
+
+pub(super) fn accepted(dropped: bool) {
+    if dropped {
+        note_as("largar na borda", "envio aceite aqui: a receber");
     }
 }

@@ -39,7 +39,11 @@ pub fn spot() -> Spot {
     if root.is_null() || system(&class) {
         return Spot::Folder(folder::under_cursor());
     }
-    Spot::App(Aim { window: root as usize as u64, x: at.x, y: at.y, since: Instant::now(), local: false })
+    let mut title = [0u16; 128];
+    // SAFETY: o sistema escreve no máximo o tamanho dado.
+    let length = unsafe { GetWindowTextW(root, title.as_mut_ptr(), title.len() as i32) }.max(0) as usize;
+    let shows = Aim::shown_by(&String::from_utf16_lossy(&title[..length]));
+    Spot::App(Aim { window: root as usize as u64, x: at.x, y: at.y, since: Instant::now(), local: false, shows })
 }
 
 pub struct Under {
