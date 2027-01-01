@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Ecrã</title>
+<body>
+<main id="stage"><canvas id="screen" tabindex="0" aria-label="Ecrã do outro nó"></canvas></main>
+<footer id="dock">
+  <div id="sheet" role="status" aria-live="polite" hidden><div class="orb"></div><div id="clock" hidden></div><div id="words"><b></b><span></span></div><div id="acts"></div></div>
+  <div id="bar">
+    <div><div id="name"><b></b></div>
+      <button id="control" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></svg><span>Controlar</span></button>
+      <button id="interact"><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg><span>Interagir</span></button>
+      <button id="sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.500z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg><span>Som</span></button></div>
+    <div class="orb"></div>
+    <div><button id="extend" aria-pressed="false" title="Este ecrã passa a ser um monitor a mais do outro computador"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 7.500v6M9 10.500h6M8 21h8"/></svg><span>Monitor extra</span></button>
+      <button id="full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Ecrã inteiro</span></button>
+      <button id="leaving"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg><span>Fechar</span></button></div>
+  </div>
+</footer>
+<script>
+'use strict';
+// A doca: a base da janela é do Bindnet. O que há para dizer sobe daí e a imagem encolhe para lhe dar lugar, sem
+// nunca ficar tapada. De cada vez vê-se uma cena, a mais urgente.
+const $ = id => document.getElementById(id);
+const ORDER = ['fail', 'lost', 'wall', 'lock', 'drop', 'extend', 'back', 'note', 'hint', 'send', 'late', 'link', 'black', 'exit'];
+const SIGNS = { lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', info: '<path d="M12 11v6M12 7h.01"/>', eye: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>',
+  check: '<path d="m5 12 5 5 9-10"/>', file: '<path d="M7 3h7l4 4v14H7zM14 3v4h4"/>', phone: '<rect x="7" y="3" width="10" height="18" rx="2"/>', mouse: '<rect x="7" y="4" width="10" height="16" rx="5"/><path d="M12 8v3"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/>' };
+const LOGO = `<svg viewBox="-46 -46 212 212" aria-hidden="true"><mask id="ma" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><rect width="120" height="120" fill="#fff"/><path d="M56.41 68.43A54 54 0 0 1 43.24 6.16" stroke="#000" stroke-width="19" fill="none"/></mask><mask id="mb" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><rect width="120" height="120" fill="#fff"/><path d="M63.59 51.57A54 54 0 0 1 76.76 113.84" stroke="#000" stroke-width="19" fill="none"/></mask><circle cx="60" cy="60" r="74" fill="#F4F8F5" stroke="#1E8A64" stroke-opacity=".35" stroke-width="2"/><g fill="none" stroke-width="12" stroke-linecap="round"><g mask="url(#ma)"><path d="M22 38.73A54 54 0 0 1 66.09 53.91A54 54 0 0 1 81.27 98" stroke="#0B2B24"/></g><g mask="url(#mb)"><path d="M98 81.27A54 54 0 0 1 53.91 66.09A54 54 0 0 1 38.73 22" stroke="#1E8A64"/></g></g><circle cx="28.48" cy="91.52" r="11" fill="#B8F24A"/><circle cx="91.52" cy="28.48" r="11" fill="#0B2B24"/></svg>`;
+const sheet = $('sheet'), orb = sheet.querySelector('.orb'), scenes = new Map(), ends = new Map();
+orb.innerHTML = `${LOGO}<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle class="go" cx="50" cy="50" r="46" pathLength="1" stroke-dasharray="1" transform="rotate(-90 50 50)"/></svg><i class="sign"></i>`;
+$('bar').querySelector('.orb').innerHTML = LOGO.replaceAll('"ma"', '"mc"').replaceAll('"mb"', '"md"').replaceAll('#ma', '#mc').replaceAll('#mb', '#md');
+let offered = '', body = null;
+
+/** Mostra, ou sem `scene` retira: { title, note, icon, tone, part: 0 a 1 ou 'spin', clock, acts: [texto, estilo, faz, pronto], body, small }. */
+function tell(key, scene, stay) {
+  clearTimeout(ends.get(key)); ends.delete(key);
+  if (!scene && !scenes.has(key)) return;
+  if (scene) scenes.set(key, scene); else scenes.delete(key);
+  if (scene && stay) ends.set(key, setTimeout(tell, stay, key));
+  const top = scenes.get(ORDER.find(one => scenes.has(one)));
+  sheet.hidden = !top;
+  if (!top) return offer([]);
+  const [title, about] = $('words').children, ring = orb.querySelector('.ring'), sign = orb.querySelector('.sign');
+  sheet.classList.toggle('small', !!top.small);
+  const words = [[title, top.title], [about, top.note], [$('clock'), top.clock]];
+  for (const [node, text] of words) { if (node.textContent !== (text ?? '')) node.textContent = text ?? ''; node.hidden = !text; }
+  ring.style.display = top.part == null ? 'none' : ''; ring.setAttribute('class', `ring ${top.part === 'spin' ? 'spin' : ''} ${top.tone ?? ''}`);
+  ring.lastElementChild.setAttribute('stroke-dashoffset', top.part === 'spin' ? .72 : 1 - (top.part ?? 0));
+  sign.hidden = !top.icon; sign.className = `sign ${top.tone ?? ''}`; sign.innerHTML = top.icon ? `<svg viewBox="0 0 24 24">${SIGNS[top.icon]}</svg>` : '';
+  if (body !== (top.body ?? null)) { body?.remove(); body = top.body ?? null; if (body) $('words').append(body); }
+  offer(top.acts ?? []);
+}
+// Os mesmos botões ficam no lugar: refazê-los a cada segundo perdia um clique a meio.
+function offer(acts) {
+  const look = JSON.stringify(acts.map(([text, style, , ready = true]) => [text, style, ready]));
+  if (look === offered) return;
+  offered = look; $('acts').hidden = !acts.length;
+  $('acts').replaceChildren(...acts.map(([text, style, act, ready = true]) => Object.assign(document.createElement('button'), { type: 'button', textContent: text, className: style, onclick: act, disabled: !ready, tabIndex: -1 })));
+}
+// Carregar na doca não tira o teclado ao outro computador.
+$('dock').addEventListener('mousedown', event => { if (!event.target.closest('input')) event.preventDefault(); });
+</script>

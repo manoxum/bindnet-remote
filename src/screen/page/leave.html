@@ -1,42 +1,39 @@
-<style>
-  #hint { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); width: max-content; max-width: 90%; padding: 14px 18px;
-    background: #1b1d21; color: #fff; border-radius: 14px; text-align: center; z-index: 5; box-shadow: 0 8px 30px #0008; pointer-events: none; }
-  #leave { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(8, 9, 12, .72); z-index: 6; }
-  #leave > div { display: grid; justify-items: center; gap: 10px; max-width: 100%; padding: 34px 44px; text-align: center; color: #fff;
-    background: #1b1d23; border: 1px solid rgba(255, 255, 255, .1); border-radius: 22px; box-shadow: 0 24px 70px rgba(0, 0, 0, .55); }
-  #leave b { font-size: 26px; font-weight: 800; }
-  #left { font-size: 76px; font-weight: 800; line-height: 1.1; color: #ffb454; font-variant-numeric: tabular-nums; }
-  #leave span { font-size: 17px; font-weight: 500; color: #c3c6ce; }
-  #leave button { margin-top: 16px; padding: 13px 34px; border: 0; border-radius: 14px; background: #fff; color: #14161b; font-size: 17px; font-weight: 800; }
-  #leave button:hover, #leave button:focus-visible { background: #dfe6ff; color: #14161b; }
-  #leave[hidden], #hint[hidden] { display: none; }
-</style>
-<div id="hint" role="status" hidden></div>
-<div id="leave" role="alertdialog" hidden>
-  <div><b>A ligação caiu</b><div id="left"></div><span>A projeção encerra quando a contagem acabar.</span><button type="button">Encerrar agora</button></div>
-</div>
 <script>
 'use strict';
 // «Projetar neste monitor»: como sair e, com a ligação caída, quanto falta para acabar sozinha.
 // Só em ecrã inteiro o navegador entrega Alt+Tab e a tecla Windows: o primeiro clique põe-no.
 // Uma projeção serve para controlar: sem «só ver», as teclas do sistema vão sempre para a origem.
 if (mode === 'project') $('control').hidden = true;
-if (mode === 'project') addEventListener('pointerdown', event => { if (!document.fullscreenElement && !event.target.closest('#full')) $('full').onclick(); }, true);
+if (mode === 'project') addEventListener('pointerdown', event => { if (!document.fullscreenElement && !event.target.closest('#dock')) $('full').onclick(); }, true);
+// Em ecrã inteiro a doca esconde-se: abre com o rato parado ao meio da última linha, e fecha ao sair dela.
 {
-  let away = 0;
-  $('leave').querySelector('button').onclick = () => { socket.close(); close(); };
+  const DWELL = 1000, GRACE = 300;
+  let resting = 0;
+  const bare = () => mode === 'project' || !!document.fullscreenElement;
+  const open = on => { if (!$('bar').dataset.never) $('bar').hidden = bare() && !on; };
+  document.addEventListener('fullscreenchange', () => open(false)); open(false);
+  canvas.addEventListener('pointermove', event => {
+    clearTimeout(resting);
+    if (!bare() || inside) return;
+    const box = canvas.getBoundingClientRect();
+    if (event.clientY >= box.bottom - 2 && Math.abs(event.clientX - box.width / 2) < 90 && !held.size) resting = setTimeout(open, DWELL, true);
+    else if (!$('bar').hidden) open(false);
+  });
+  canvas.addEventListener('pointerleave', () => clearTimeout(resting));
+  $('dock').addEventListener('pointerleave', () => open(false));
   socket.addEventListener('message', ({ data }) => {
     const kind = new DataView(data).getUint8(0);
-    if (kind === VIDEO) { $('leave').hidden = true; return; }
+    if (kind === VIDEO) {
+      if (!scenes.has('lost')) return;
+      tell('lost'); return tell('back', { title: 'Ligado outra vez', note: document.title, icon: 'check', tone: 'good', small: true }, 2600);
+    }
     if (kind !== INFO) return;
     const info = JSON.parse(new TextDecoder().decode(data.slice(1)));
-    if (info.hint) { $('hint').textContent = info.hint; $('hint').hidden = false; clearTimeout(away); away = setTimeout(() => { $('hint').hidden = true; }, 10000); }
-    if (info.countdown) {
-      const seconds = String(info.countdown % 60).padStart(2, '0');
-      $('left').textContent = `${Math.floor(info.countdown / 60)}:${seconds}`;
-      $('leave').hidden = false;
-      if (document.pointerLockElement) document.exitPointerLock();
-    }
+    if (info.hint) tell('exit', { title: 'Mantenha Esc para sair', note: 'Durante 3 segundos', small: true }, 10000);
+    if (!info.countdown) return;
+    const clock = `${Math.floor(info.countdown / 60)}:${String(info.countdown % 60).padStart(2, '0')}`;
+    tell('lost', { title: 'A ligação caiu', note: `Volta sozinha. Se não voltar, ${mode === 'project' ? 'este monitor fica livre' : 'a janela fecha'}.`, clock, part: info.countdown / GRACE, tone: 'warn', acts: [['Encerrar agora', '', quit]] });
+    if (document.pointerLockElement) document.exitPointerLock();
   });
 }
 </script>

@@ -1,0 +1,29 @@
+.bn-view { background: #05070b; }
+.bn-dock { background: #151b28; color: #f2f5f9; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.bn-sheet { padding: 20px 32px; }
+.bn-line { padding: 6px 24px; }
+.bn-title { font-size: 25px; font-weight: 600; }
+.bn-line .bn-title { font-size: 17px; }
+.bn-note { font-size: 16px; color: #a9b4c4; }
+.bn-line .bn-note { font-size: 14px; }
+.bn-clock { font-size: 62px; font-weight: 500; color: #ffb454; font-feature-settings: "tnum"; }
+.bn-dock button { min-height: 0; padding: 11px 24px; border: none; border-radius: 12px; font-size: 15px; font-weight: 600; box-shadow: none;
+  background: rgba(255, 255, 255, 0.09); color: #f2f5f9; }
+.bn-dock button:hover { background: rgba(255, 255, 255, 0.16); }
+.bn-dock button.bn-main { background: #1fc98b; color: #06231a; }
+.bn-dock button.bn-danger { background: rgba(240, 97, 106, 0.18); color: #ff8b92; }
+.bn-dock button.bn-danger:hover { background: rgba(240, 97, 106, 0.30); }
+.bn-dock button:disabled { opacity: 0.45; }
+.bn-sign { border-radius: 99px; padding: 5px; background: #f2f5f9; color: #10151f; }
+.bn-sign.bn-good { background: #1fc98b; }
+.bn-sign.bn-warn { background: #ffb454; }
+.bn-sign.bn-bad { background: #f0616a; }
+.bn-light { background: #ffffff; color: #141a24; border-top-color: rgba(20, 30, 50, 0.12); }
+.bn-light .bn-note { color: #56616f; }
+.bn-light .bn-clock { color: #a86400; }
+.bn-light button { background: rgba(20, 30, 50, 0.08); color: #141a24; }
+.bn-light button:hover { background: rgba(20, 30, 50, 0.14); }
+.bn-light button.bn-danger { color: #b3202b; }
+.bn-light .bn-sign { background: #141a24; color: #ffffff; }
+@keyframes bn-turn { to { transform: rotate(1turn); } }
+.bn-spin { animation: bn-turn 1.3s linear infinite; }

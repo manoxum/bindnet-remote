@@ -1,43 +1,30 @@
 <style>
-  #lock { position: fixed; inset: 0; display: grid; place-items: center; background: #0c0d0fe6; }
-  #lock[hidden] { display: none; }
-  #lock form { display: grid; gap: 12px; width: min(300px, 84vw); padding: 20px; background: #1b1d21; border-radius: 12px; }
-  #lock b { font-size: 16px; }
-  #lock p { margin: 0; color: #b9bbc2; overflow-wrap: anywhere; }
-  #lock input { font: inherit; font-size: 16px; color: inherit; background: #0c0d0f; border: 1px solid #44474f; border-radius: 8px; padding: 9px 11px; }
-  #lock button { background: #2f5bd8; padding: 9px; }
-  #lock button:disabled { opacity: .5; }
-  #lock [role=alert] { color: #ff9a8f; }
+  #lock { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  #lock input { flex: 1 1 180px; font: inherit; font-size: 16px; color: var(--ink); background: var(--soft); border: 1px solid var(--edge); border-radius: 12px; padding: 9px 14px; }
+  #lock [role=alert] { flex: 1 0 100%; margin: 0; color: var(--bad); }
   #lock [role=alert]:empty { display: none; }
 </style>
-<div id="lock" hidden>
-  <form autocomplete="off">
-    <b>Voltar a entrar</b><p></p>
-    <input type="password" autocomplete="off" maxlength="128" aria-label="PIN ou senha">
-    <p role="alert"></p>
-    <button>Entrar</button>
-  </form>
-</div>
 <script>
 'use strict';
 // O ecrã do nó apagou-se: o PIN do Bindnet acende-o. O bloqueio do aparelho resolve-se depois no ecrã dele.
 // O que se escreve segue uma vez para o agente e apaga-se daqui; quem confere é o nó.
 const UNLOCK = 123, UNLOCKED = 124, LOCKED = 125;
-const lock = $('lock'), [line, wrong] = lock.querySelectorAll('p'), box = lock.querySelector('input'), go = lock.querySelector('button');
+const lock = Object.assign(document.createElement('form'), { id: 'lock', autocomplete: 'off', innerHTML: '<input type="password" autocomplete="off" maxlength="128" placeholder="PIN ou senha" aria-label="PIN ou senha"><button class="main">Entrar</button><p role="alert"></p>' });
+const [box, go, wrong] = lock.children;
 const REFUSED = { 1: 'Não está certo. Tente outra vez.', 2: 'Erros a mais. Tente daqui a 15 minutos.',
   3: 'Não foi possível acender o ecrã. Tente outra vez.', 4: 'De longe o PIN não serve: escreva a senha.' };
 let asking = false, answer = 0;
 
 function askFor(on) {
   if (on === asking) return;
-  asking = on; lock.hidden = !on; box.value = ''; wrong.textContent = '';
-  if (!on) return canvas.focus();
+  asking = on; box.value = ''; wrong.textContent = '';
+  if (!on) { tell('lock'); return canvas.focus(); }
   if (inside) document.exitPointerLock();
-  line.textContent = `O ecrã de ${document.title} apagou-se. Escreva o PIN ou a senha que o Bindnet deu a este computador. Se o aparelho estiver bloqueado, desbloqueie-o depois no próprio ecrã.`;
+  tell('lock', { title: `Acordar ${document.title}`, note: 'O ecrã apagou-se. Escreva o PIN ou a senha que o Bindnet deu a este computador. Se o aparelho estiver bloqueado, desbloqueie-o depois no próprio ecrã.', icon: 'phone', body: lock });
   free(); box.focus();
 }
 function free() { clearTimeout(answer); go.disabled = false; }
-lock.querySelector('form').onsubmit = event => {
+lock.onsubmit = event => {
   event.preventDefault();
   if (!box.value || go.disabled) return;
   wrong.textContent = ''; go.disabled = true;

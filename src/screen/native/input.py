@@ -7,8 +7,8 @@ MOST, SIZE = 20, 128 << 20
 
 
 class Input:
-    def __init__(self, link, window, picture, say):
-        self.link, self.picture, self.say = link, picture, say
+    def __init__(self, link, window, picture, say, escape):
+        self.link, self.picture, self.say, self.escape = link, picture, say, escape
         self.held, self.key, self.files, self.sending = set(), '', [], False
         self.window, self.projecting, self.inhibited = window, MODE == 'project', False
         motion = Gtk.EventControllerMotion()
@@ -62,11 +62,14 @@ class Input:
             return
         (self.held.add if down else self.held.discard)((kind, code))
         self.link.send(kind, struct.pack('>HB', code, down))
+        if self.projecting and (kind, code) == (KEY, 1):
+            self.escape(down)
 
     def release(self):
         if self.held:
             self.held.clear()
             self.link.send(LEAVE)
+            self.escape(False)
 
     def scroll(self, controller, dx, dy):
         unit = 120 if controller.get_unit() == Gdk.ScrollUnit.WHEEL else 1.2

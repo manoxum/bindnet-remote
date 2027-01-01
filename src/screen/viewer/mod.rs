@@ -30,7 +30,12 @@ mod tests;
 mod upload;
 
 const PAGE: &str = concat!(
+    include_str!("../page/dock.html"),
+    "<style>\n",
+    include_str!("../page/dock.css"),
+    "</style>\n",
     include_str!("../viewer.html"),
+    include_str!("../page/wall.html"),
     include_str!("../crowd.html"),
     include_str!("../page/interact.html"),
     include_str!("../page/lock.html"),
