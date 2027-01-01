@@ -7,19 +7,19 @@ READY, ANSWER = 1000, 3
 
 class Wall:
     hiding = trying = 0
-    refusable = walled = False
+    refusable = walled = armed = False
 
-    def wall_says(self, title='Responda no outro computador', note='', icon='system-lock-screen-symbolic', part=None, ready=False):
+    def wall_says(self, title='Responda no outro computador', note='', icon='system-lock-screen-symbolic', part=None, ready=None):
         if not self.walled:
             return self.dock.tell('wall', None)
-        acts = (('Recusar', 'danger', self.refuse, ready), self.quit) if self.refusable else (self.quit,)
+        acts = (('Recusar', 'danger', self.refuse, self.armed if ready is None else ready), self.quit) if self.refusable else (self.quit,)
         self.dock.tell('wall', scene(title, note or (REFUSABLE if self.refusable else UNSEEN), icon, part=part, acts=acts))
 
     def may_refuse(self, may):
         """O agente diz se há um pedido que daqui se pode recusar."""
         if may == self.refusable:
             return
-        self.refusable = may
+        self.refusable, self.armed = may, False  # o pedido pode chegar antes de a parede estar à vista
         self.stop_trying()
         self.wall_says()
         if may:
@@ -31,14 +31,14 @@ class Wall:
             self.trying = 0
 
     def ready(self, **words):
-        self.trying = 0
-        self.wall_says(ready=True, **words)
+        self.trying, self.armed = 0, True
+        self.wall_says(**words)
         return False
 
     def refuse(self):
         self.stop_trying()
         self.link.send(UAC_REFUSE)
-        self.wall_says('A recusar…', f'À espera de que {THERE} feche o pedido.', '', 'spin')
+        self.wall_says('A recusar…', f'À espera de que {THERE} feche o pedido.', '', 'spin', ready=False)
         self.trying = GLib.timeout_add_seconds(ANSWER, self.kept)
 
     def kept(self):

@@ -48,7 +48,7 @@ function tell(key, scene, stay) {
   ring.style.display = top.part == null ? 'none' : ''; ring.setAttribute('class', `ring ${top.part === 'spin' ? 'spin' : ''} ${top.tone ?? ''}`);
   ring.lastElementChild.setAttribute('stroke-dashoffset', top.part === 'spin' ? .72 : 1 - (top.part ?? 0));
   sign.hidden = !top.icon; sign.className = `sign ${top.tone ?? ''}`; sign.innerHTML = top.icon ? `<svg viewBox="0 0 24 24">${SIGNS[top.icon]}</svg>` : '';
-  if (body !== (top.body ?? null)) { body?.remove(); body = top.body ?? null; if (body) $('words').append(body); }
+  if (body !== (top.body ?? null)) { body?.remove(); body = top.body ?? null; if (body) { $('words').append(body); body.querySelector('input')?.focus(); } }
   offer(top.acts ?? []);
 }
 // Os mesmos botões ficam no lugar: refazê-los a cada segundo perdia um clique a meio.

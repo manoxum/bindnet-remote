@@ -38,6 +38,8 @@ class Notes(Wall):
 
     def open_menu(self):
         self.resting = 0
+        if self.input.held:  # carregou ali entretanto: o gesto é para o outro computador
+            return False
         self.dock.tell('menu', scene(THERE, 'Projetado neste monitor. Para sair também serve manter Esc durante 3 segundos.', acts=(self.quit,), small=True))
         return False
 

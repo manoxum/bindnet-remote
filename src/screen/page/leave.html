@@ -16,7 +16,7 @@ if (mode === 'project') addEventListener('pointerdown', event => { if (!document
     clearTimeout(resting);
     if (!bare() || inside) return;
     const box = canvas.getBoundingClientRect();
-    if (event.clientY >= box.bottom - 2 && Math.abs(event.clientX - box.width / 2) < 90 && !held.size) resting = setTimeout(open, DWELL, true);
+    if (event.clientY >= box.bottom - 2 && Math.abs(event.clientX - box.width / 2) < 90 && !held.size) resting = setTimeout(() => open(!held.size), DWELL);
     else if (!$('bar').hidden) open(false);
   });
   canvas.addEventListener('pointerleave', () => clearTimeout(resting));

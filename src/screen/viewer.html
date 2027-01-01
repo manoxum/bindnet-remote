@@ -215,6 +215,8 @@ for (let i = 1; i <= 10; i++) CODES['F' + i] = 58 + i;
 [71, 72, 73, 75, 76, 77, 79, 80, 81, 82].forEach((code, i) => { CODES['Numpad' + [7, 8, 9, 4, 5, 6, 1, 2, 3, 0][i]] = code; });
 canvas.onkeydown = canvas.onkeyup = event => {
   const code = CODES[event.code];
+  // O PIN escreve-se aqui: enquanto o pedem, nenhuma tecla carregada segue para o outro lado.
+  if (asking && event.type === 'keydown') return box.focus();
   if (!controlling || !code) return;
   event.preventDefault();
   // O mesmo atalho que traz o rato de volta quando atravessa a borda.
