@@ -1,7 +1,7 @@
 # A doca: a base da janela é do Bindnet. O que há para dizer sobe daí e a imagem encolhe para lhe dar
 # lugar, sem nunca ficar tapada. Sem nada a dizer, a doca não ocupa espaço nenhum.
 THERE = ''.join(filter(str.isprintable, TITLE))[:40]  # sem a marca dos visores nem outros carateres que não se veem
-ORDER = 'lost', 'wall', 'hold', 'back', 'note', 'late', 'link', 'exit', 'menu'  # de cada vez vê-se a mais urgente
+ORDER = 'lost', 'wall', 'hold', 'back', 'note', 'busy', 'late', 'link', 'exit', 'menu'  # de cada vez vê-se a mais urgente
 
 
 def scene(title, note='', icon='', tone='', part=None, clock='', acts=(), small=False):

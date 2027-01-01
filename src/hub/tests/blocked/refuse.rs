@@ -95,7 +95,7 @@ async fn only_an_escape_passes_without_the_mouse_there() {
 #[test]
 fn the_window_reads_the_same_number() {
     use crate::screen::viewer::{DROP_KEY, DROP_SENT, WINDOW_STATE};
-    assert!(![WINDOW_STATE, DROP_KEY, DROP_SENT].contains(&UAC_REFUSE));
+    assert!(![crate::wire::frames::PATH, WINDOW_STATE, DROP_KEY, DROP_SENT].contains(&UAC_REFUSE));
     assert!(include_str!("../../../screen/viewer.html").contains(&format!("UAC_REFUSE = {UAC_REFUSE};")));
     let same = format!("UAC_REFUSE = 20, 21, 71, 125, 128, 129, {UAC_REFUSE}");
     // Por linhas: no Windows, o Git pode pôr-lhes outro fim.
