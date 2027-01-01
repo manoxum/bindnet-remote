@@ -19,20 +19,49 @@ impl Expected {
         let found = self.0.iter().position(wanted);
         found.map(|at| self.0.swap_remove(at)).is_some()
     }
+
+    fn add(&mut self, batch: u32, needs_drive: bool) {
+        self.prune();
+        self.0.push((batch, Instant::now(), needs_drive));
+    }
+
+    fn renew(&mut self) {
+        // Um vencido não volta a valer.
+        self.prune();
+        self.0.iter_mut().for_each(|expected| expected.1 = Instant::now());
+    }
+
+    fn prune(&mut self) {
+        self.0.retain(|(_, at, _)| at.elapsed() < WORTH);
+    }
 }
 
 impl Inbound {
     pub fn expect(&self, batch: u32, needs_drive: bool) {
-        let Expected(expected) = &mut self.inner.lock().unwrap().expected;
-        expected.retain(|(_, at, _)| at.elapsed() < WORTH);
-        expected.push((batch, Instant::now(), needs_drive));
+        self.inner.lock().unwrap().expected.add(batch, needs_drive);
     }
 
     /// Os outros esperam enquanto este nó ainda manda um.
     pub fn renew(&self) {
-        let Expected(expected) = &mut self.inner.lock().unwrap().expected;
-        // Um vencido não volta a valer.
-        expected.retain(|(_, at, _)| at.elapsed() < WORTH);
-        expected.iter_mut().for_each(|expected| expected.1 = Instant::now());
+        self.inner.lock().unwrap().expected.renew();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn what_expired_is_not_brought_back_by_renewing() {
+        let mut expected = Expected::default();
+        expected.add(1, false);
+        tokio::time::advance(WORTH / 2).await;
+        expected.0.push((2, Instant::now(), false));
+        tokio::time::advance(WORTH / 2).await;
+        expected.renew();
+        assert!(!expected.take(1, false), "já tinha vencido");
+        tokio::time::advance(WORTH * 3 / 4).await;
+        assert!(expected.take(2, false), "este ainda valia, e renovou-se");
+        assert!(!expected.take(2, false), "cada um vale uma vez");
     }
 }
