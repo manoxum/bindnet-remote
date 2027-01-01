@@ -4,7 +4,7 @@ use bindnet_uac::Mode;
 
 use super::{Hub, Peer};
 use crate::input::Barrier;
-use crate::wire::frames::VIEW_INFO;
+use crate::wire::frames::{BLOCKED, VIEW_INFO};
 use crate::wire::messages::{ViewInfo, encode};
 
 /// Segundos que o aviso dura sem outro. Repete-se a cada um: perdido o do fim, sai sozinho.
@@ -26,6 +26,20 @@ impl Hub {
         let reads = |peer: &&Peer| peer.showing.is_some() && !peer.windowed && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.shows_unseen);
         for peer in self.peers.values().filter(reads) {
             peer.links.send(VIEW_INFO, note.clone());
+        }
+    }
+
+    /// Repete a quem controla este computador que o ecrã seguro continua à frente. Dito só a quem batia na
+    /// borda, ela reabria a cada segundo: o rato entrava, era devolvido, e andava aos saltos.
+    pub(in crate::hub) fn keep_walls(&self) {
+        if self.blocked.here != Barrier::Secure || self.uac_mode() == Some(Mode::Prompt) {
+            return;
+        }
+        let hears = |peer: &Peer| peer.node.drives_me() && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.hears_blocked);
+        for (node, peer) in self.peers.iter().filter(|(_, peer)| hears(peer)) {
+            if !self.uac_passes(node, Barrier::Secure) {
+                peer.links.send(BLOCKED, vec![1, 1]);
+            }
         }
     }
 }

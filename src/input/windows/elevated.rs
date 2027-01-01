@@ -73,7 +73,11 @@ fn secure() -> bool {
 
 fn barrier() -> Barrier {
     match (secure(), blocked()) {
-        (true, _) => Barrier::Secure,
+        (true, _) => {
+            // O recusado por causa do ecrã seguro não é, no fim dele, uma janela de administrador.
+            *super::events::REFUSED.lock().unwrap() = None;
+            Barrier::Secure
+        }
         (false, true) => Barrier::Window,
         (false, false) => Barrier::None,
     }

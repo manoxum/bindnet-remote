@@ -258,6 +258,7 @@ impl Hub {
         self.note_stuck();
         self.exit_tick();
         self.tell_unseen();
+        self.keep_walls();
         self.watch_copies();
         self.carry_tick();
         self.check_window();

@@ -7,7 +7,7 @@ use tokio::time::{Duration, Instant};
 
 use super::{Hub, Peer};
 use crate::input::{Act, Barrier};
-use crate::wire::frames::{BLOCKED, BUTTON, HELD, KEY, SENT_HOME, TEXT};
+use crate::wire::frames::{BLOCKED, BUTTON, HELD, KEY, MOTION, POINTER, SCROLL, SENT_HOME, TEXT};
 
 mod unseen;
 
@@ -15,8 +15,8 @@ const HERE: &str = "Janela de administrador: use o rato deste computador, ou cli
 pub const THERE: &str = "Janela de administrador: use o rato desse computador, ou clique noutra janela.";
 
 /// Quanto dura, em quem controla, a borda fechada por cada aviso de ecrã seguro. Curto: se o aviso do
-/// fim se perder numa troca de canal, a borda abre na mesma, e o nó volta a avisar se for preciso.
-const WALL: Duration = Duration::from_secs(1);
+/// fim se perder numa troca de canal, a borda abre na mesma. O nó repete-o a cada segundo (`keep_walls`).
+const WALL: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 pub struct Blocked {
@@ -117,7 +117,8 @@ impl Hub {
         match self.blocked.here {
             Barrier::None => false,
             Barrier::Window => matches!(kind, KEY | TEXT | HELD),
-            Barrier::Secure => matches!(kind, KEY | BUTTON | TEXT | HELD),
+            // Dados ao sistema, perdiam-se um a um; o último podia já passar e levar o cursor ao canto.
+            Barrier::Secure => matches!(kind, KEY | BUTTON | TEXT | HELD | MOTION | POINTER | SCROLL),
         }
     }
 

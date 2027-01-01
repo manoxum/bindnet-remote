@@ -82,7 +82,7 @@ impl Host {
         match act {
             Act::Motion(dx, dy) => {
                 let mut at = POINT { x: 0, y: 0 };
-                unsafe { GetCursorPos(&mut at) };
+                anyhow::ensure!(unsafe { GetCursorPos(&mut at) } != 0, "o Windows não diz onde está o cursor (ecrã seguro)"); // a contar do zero, saltava para o canto
                 let mut rest = self.rest.lock().unwrap();
                 let to = (f64::from(at.x) + f64::from(dx) + rest.0, f64::from(at.y) + f64::from(dy) + rest.1);
                 // O empurrão conta por onde se queria ir: já cortado pela cerca nunca saía do ecrã.

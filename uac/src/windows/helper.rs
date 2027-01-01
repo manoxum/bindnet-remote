@@ -34,6 +34,7 @@ fn settle(allowed: impl Fn() -> bool) {
 /// Um UAC, o do processo `consent`.
 pub fn prompt(consent: u32) -> Result {
     let session = session();
+    observe::true_pixels();
     let allowed = move || Mode::Prompt.may_inject(observe::desktop(session, Some(consent)));
     let authorized = registry::controllers();
     settle(allowed);

@@ -2,7 +2,7 @@
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
-use bindnet_uac::{Gesture, Held, Key, Mode};
+use bindnet_uac::{Gesture, Held, Key};
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, DESKTOP_READOBJECTS, DESKTOP_WRITEOBJECTS, OpenInputDesktop, SetThreadDesktop};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
@@ -38,17 +38,21 @@ fn button(button: u8, down: bool) -> INPUT {
     mouse(0, 0, 0, flags)
 }
 
-/// O deslocamento sem a aceleração do sistema, como o agente faz nas outras janelas.
-fn glide(x: i16, y: i16) -> INPUT {
+/// O deslocamento sem a aceleração do sistema, como o agente faz nas outras janelas. `None`: não se
+/// sabe onde está o cursor, e a contar do zero saltava para o canto.
+fn glide(x: i16, y: i16) -> Option<INPUT> {
     let mut at = POINT { x: 0, y: 0 };
     // SAFETY: `at` é nosso; o resto só devolve números.
     let [left, top, width, height] = unsafe {
-        GetCursorPos(&mut at);
+        if GetCursorPos(&mut at) == 0 {
+            return None;
+        }
         [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|what| i64::from(GetSystemMetrics(what)))
     };
     let scale =
         |at: i32, by: i16, start: i64, size: i64| (((i64::from(at) + i64::from(by) - start).clamp(0, size.max(1) - 1) * 65536 + 32768) / size.max(1)) as i32;
-    mouse(scale(at.x, x, left, width), scale(at.y, y, top, height), 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)
+    let flags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+    Some(mouse(scale(at.x, x, left, width), scale(at.y, y, top, height), 0, flags))
 }
 
 /// `false`: o Windows recusou, por exemplo com um UAC à frente.
@@ -57,10 +61,9 @@ fn send(inputs: &[INPUT]) -> bool {
     unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) == inputs.len() as u32 }
 }
 
-fn perform(mode: Mode, gesture: Gesture) -> bool {
+fn perform(gesture: Gesture) -> bool {
     match gesture {
-        Gesture::Move(x, y) if mode != Mode::Prompt => send(&[glide(x, y)]),
-        Gesture::Move(x, y) => send(&[mouse(x.into(), y.into(), 0, MOUSEEVENTF_MOVE)]),
+        Gesture::Move(x, y) => glide(x, y).is_some_and(|moved| send(&[moved])),
         Gesture::Button(which, down) => send(&[button(which, down)]),
         // Aqui a roda positiva sobe.
         Gesture::Wheel(x, y) => send(&[mouse(0, 0, -i32::from(y), MOUSEEVENTF_WHEEL), mouse(0, 0, x.into(), MOUSEEVENTF_HWHEEL)]),
@@ -73,13 +76,13 @@ fn perform(mode: Mode, gesture: Gesture) -> bool {
 }
 
 /// `false`: já se fechou.
-pub fn act(mode: Mode, gesture: Gesture) -> bool {
+pub fn act(gesture: Gesture) -> bool {
     let mut state = held();
     if state.1 {
         return false;
     }
     state.0.get_or_insert_default().see(gesture, Instant::now());
-    perform(mode, gesture);
+    perform(gesture);
     true
 }
 
@@ -107,12 +110,12 @@ pub fn keep(allowed: impl Fn() -> bool) {
     if held.lapsed(now) || !allowed() {
         let_go(held);
     } else if let Some(gesture) = held.due(now) {
-        perform(Mode::Window, gesture);
+        perform(gesture);
     }
 }
 
 fn let_go(held: &mut Held) {
-    let failed = held.release().into_iter().filter(|gesture| !perform(Mode::Window, *gesture)).collect();
+    let failed = held.release().into_iter().filter(|gesture| !perform(*gesture)).collect();
     held.still(failed);
 }
 

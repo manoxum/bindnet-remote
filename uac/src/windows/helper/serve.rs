@@ -52,7 +52,7 @@ pub(super) fn serve(session: u32, mode: Mode, authorized: Vec<PublicKey>, allowe
     let mut known = false;
     while let Some(message) = pipe.read(&mut buffer) {
         match helper.gesture(message, Instant::now()) {
-            Ok(gesture) if allowed() && inject::act(mode, gesture) => _ = count.accepted.fetch_add(1, Ordering::SeqCst),
+            Ok(gesture) if allowed() && inject::act(gesture) => _ = count.accepted.fetch_add(1, Ordering::SeqCst),
             Ok(_) => _ = count.refused.fetch_add(1, Ordering::SeqCst),
             // Perdeu-se um gesto (troca de canal) ou alguém o reteve: nova sessão, no mesmo canal.
             Err(Refused::Gap) => {
