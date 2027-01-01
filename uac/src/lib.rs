@@ -20,6 +20,7 @@ pub use policy::Desktop;
 /// Onde o ajudante atende o agente da pessoa.
 pub const PIPE: &str = r"\\.\pipe\bindnet-uac";
 pub const WINDOW_PIPE: &str = r"\\.\pipe\bindnet-uac-window";
+pub const LOCK_PIPE: &str = r"\\.\pipe\bindnet-uac-lock";
 /// Os tamanhos fixos das duas mensagens.
 pub const CHALLENGE_SIZE: usize = 1 + 16;
 /// Marca, sessão, fluxo, número, gesto e assinatura.

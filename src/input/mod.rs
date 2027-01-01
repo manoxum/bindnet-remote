@@ -34,7 +34,7 @@ pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_
 #[cfg(target_os = "linux")]
 pub use system::{identify, layout_notice, window_capture_allowed, window_cast};
 #[cfg(windows)]
-pub use system::{uac_allows, uac_close, uac_forward};
+pub use system::{uac_allows, uac_close, uac_forward, uac_knows_lock};
 
 /// Só o GNOME tem esta proteção.
 #[cfg(not(target_os = "linux"))]

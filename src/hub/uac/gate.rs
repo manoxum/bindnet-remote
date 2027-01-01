@@ -1,17 +1,21 @@
 //! No controlado: a quem se deixa assinar. Isto só evita deixar alguém sem rato; quem decide é o ajudante.
-use bindnet_uac::Mode;
+use bindnet_uac::{Mode, PublicKey};
 use tokio::time::Instant;
 
 use crate::hub::Hub;
 
 impl Hub {
     pub(in crate::hub) fn uac_gesture(&mut self, node: &str, message: Vec<u8>) {
-        if self.uac_mode() == Some(Mode::Window) {
+        // Quem só vê não mexe, seja qual for o ecrã.
+        if !self.peers.get(node).is_some_and(|peer| peer.node.drives_me()) {
+            return;
+        }
+        if let Some(mode @ (Mode::Window | Mode::Lock)) = self.uac_mode() {
             if !self.uac_serves(node) {
                 return;
             }
             if !self.uac.proven.contains(node) {
-                match allows(&message) {
+                match allows(mode, &message) {
                     Some(true) if self.uac.proven.is_empty() => _ = self.uac.proven.insert(node.into()),
                     Some(true) => {
                         self.uac.late.insert(node.into());
@@ -32,7 +36,7 @@ impl Hub {
 
     /// A chave dele não está autorizada: volta aos gestos comuns, que nas outras janelas servem.
     fn uac_refuse(&mut self, node: &str) {
-        eprintln!("janela de administrador: um nó não está autorizado a mexer nela");
+        eprintln!("janela de administrador ou ecrã bloqueado: um nó não está autorizado a mexer");
         self.uac.refused.insert(node.into());
         self.uac_unserved(node);
     }
@@ -52,16 +56,29 @@ impl Hub {
 }
 
 #[cfg(windows)]
-use crate::input::uac_allows as allows;
+use crate::input::{uac_allows as allows, uac_knows_lock};
+
+/// Se esta chave está autorizada para o ecrã bloqueado daqui.
+pub(super) fn knows_lock(key: &PublicKey) -> bool {
+    #[cfg(windows)]
+    return uac_knows_lock(key);
+    #[cfg(all(not(windows), test))]
+    return AUTHORIZED.with_borrow(|keys| keys.contains(key));
+    #[cfg(all(not(windows), not(test)))]
+    {
+        _ = key;
+        false
+    }
+}
 
 /// Fora do Windows não há ajudante; os testes dizem a chave que ele autorizava.
 #[cfg(not(windows))]
-fn allows(message: &[u8]) -> Option<bool> {
+fn allows(mode: Mode, message: &[u8]) -> Option<bool> {
     #[cfg(test)]
-    return Some(bindnet_uac::signed_by(Mode::Window, &AUTHORIZED.with_borrow(Clone::clone), message));
+    return Some(bindnet_uac::signed_by(mode, &AUTHORIZED.with_borrow(Clone::clone), message));
     #[cfg(not(test))]
     return {
-        _ = message;
+        _ = (mode, message);
         None
     };
 }

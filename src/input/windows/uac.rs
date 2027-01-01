@@ -1,15 +1,20 @@
-//! Liga-se ao `bindnet-uac` enquanto há um UAC ou uma janela de administrador: só transporta o desafio
-//! dele e os gestos já assinados por quem controla. Desligado (sem chaves em HKLM), nada disto acontece.
+//! Liga-se ao `bindnet-uac` enquanto há um UAC, o ecrã bloqueado ou uma janela de administrador: só
+//! transporta o desafio dele e os gestos já assinados por quem controla. Desligado (sem chaves em
+//! HKLM), nada disto acontece. Nunca se regista o que passa (no bloqueio é o PIN ou a senha).
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-use bindnet_uac::{CHALLENGE_SIZE, Mode, PIPE, PublicKey, WINDOW_PIPE, signed_by};
+use bindnet_uac::{CHALLENGE_SIZE, LOCK_PIPE, Mode, PIPE, PublicKey, WINDOW_PIPE, signed_by};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
+use tokio::net::windows::named_pipe::NamedPipeClient;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
-use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_BINARY, RegGetValueW};
 
 use crate::input::Input;
+
+mod pipe;
+mod registry;
+
+use registry::authorized;
 
 struct Open {
     challenge: Vec<u8>,
@@ -19,11 +24,20 @@ struct Open {
     helper: UnboundedSender<Vec<u8>>,
 }
 
-/// O UAC e a janela de administrador; o primeiro manda enquanto durar.
-static OPEN: Mutex<[Option<Open>; 2]> = Mutex::new([None, None]);
+/// O UAC, o bloqueio e a janela de administrador; o primeiro manda enquanto durar (o ajudante das
+/// janelas pode demorar a sair depois de bloquear).
+static OPEN: Mutex<[Option<Open>; 3]> = Mutex::new([None, None, None]);
 
-fn open() -> MutexGuard<'static, [Option<Open>; 2]> {
+fn open() -> MutexGuard<'static, [Option<Open>; 3]> {
     OPEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn place(mode: Mode) -> usize {
+    match mode {
+        Mode::Prompt => 0,
+        Mode::Lock => 1,
+        Mode::Window => 2,
+    }
 }
 
 /// Só segue o que foi assinado para uma sessão ainda aberta: o atrasado não conta contra a seguinte.
@@ -33,56 +47,60 @@ pub fn forward(message: Vec<u8>) {
     }
 }
 
-/// Se quem assinou pode mexer nas janelas de administrador. O que já não é desta sessão não diz nada.
-pub fn allows(message: &[u8]) -> Option<bool> {
+/// Se quem assinou pode usar esta sessão. O que já não é dela não diz nada.
+pub fn allows(mode: Mode, message: &[u8]) -> Option<bool> {
     let open = open();
-    let one = open[1].as_ref().filter(|one| message.get(1..17) == one.challenge.get(1..17))?;
-    Some(signed_by(Mode::Window, &one.authorized, message))
+    let one = open[place(mode)].as_ref().filter(|one| message.get(1..17) == one.challenge.get(1..17))?;
+    Some(signed_by(mode, &one.authorized, message))
 }
 
-/// Quem mexia numa janela de administrador saiu.
+/// Se esta chave está autorizada para o ecrã bloqueado: a quem não está não se pede que assine.
+pub fn knows_lock(key: &PublicKey) -> bool {
+    open()[place(Mode::Lock)].as_ref().is_some_and(|one| one.authorized.contains(key))
+}
+
+/// Quem mexia saiu.
 pub fn close() {
-    open()[1] = None;
+    let mut open = open();
+    open[place(Mode::Lock)] = None;
+    open[place(Mode::Window)] = None;
 }
 
-fn authorized(value: &str) -> Vec<PublicKey> {
-    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let (key, value) = (wide(r"SOFTWARE\Bindnet\Uac"), wide(value));
-    let mut data = [0u8; 32 * bindnet_uac::MAX_CONTROLLERS];
-    let mut size = data.len() as u32;
-    // SAFETY: `size` é o tamanho do tampão.
-    let read =
-        unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr(), RRF_RT_REG_BINARY, std::ptr::null_mut(), data.as_mut_ptr().cast(), &mut size) };
-    if read != 0 { vec![] } else { data[..size as usize].chunks_exact(32).filter_map(|key| key.try_into().ok()).collect() }
-}
-
-/// Acompanha um UAC do princípio ao fim. `false`: não há ajudante, segue-se o aviso de sempre.
+/// Acompanha um UAC do princípio ao fim. `false`: não há ajudante de UAC, segue-se o aviso de sempre;
+/// no bloqueio isso acontece já com o canal dele aberto, para quem está autorizado não ser mandado
+/// para casa.
 pub(super) async fn session(inputs: &UnboundedSender<Input>) -> bool {
     let authorized = authorized("Controllers");
     if authorized.is_empty() {
         return false;
     }
     for _ in 0..16 {
-        if let Ok(pipe) = ClientOptions::new().open(PIPE) {
+        if let Some(pipe) = pipe::open(PIPE) {
             return carry(pipe, Mode::Prompt, authorized, inputs).await;
+        }
+        if open()[place(Mode::Lock)].is_some() {
+            return false;
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     false
 }
 
-/// O canal das janelas de administrador só existe enquanto há uma em foco ou debaixo do cursor.
-pub(super) async fn windows(inputs: UnboundedSender<Input>) {
+/// Os canais que o serviço mantém enquanto há razão para eles: o do ecrã bloqueado existe só com a
+/// sessão bloqueada; o das janelas de administrador, só com uma em foco ou debaixo do cursor.
+pub(super) async fn standing(mode: Mode, inputs: UnboundedSender<Input>) {
+    let (list, name) = if mode == Mode::Lock { ("Lock", LOCK_PIPE) } else { ("Windows", WINDOW_PIPE) };
     while !inputs.is_closed() {
-        let authorized = authorized("Windows");
+        let authorized = authorized(list);
         if authorized.is_empty() {
             tokio::time::sleep(Duration::from_secs(3)).await;
             continue;
         }
-        if let Ok(pipe) = ClientOptions::new().open(WINDOW_PIPE) {
-            carry(pipe, Mode::Window, authorized, &inputs).await;
+        if let Some(pipe) = pipe::open(name) {
+            carry(pipe, mode, authorized, &inputs).await;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        // O bloqueio dura: não precisa de se procurar tão depressa.
+        tokio::time::sleep(Duration::from_millis(if mode == Mode::Lock { 200 } else { 50 })).await;
     }
 }
 
@@ -93,7 +111,7 @@ async fn carry(pipe: NamedPipeClient, mode: Mode, authorized: Vec<PublicKey>, in
         return false;
     }
     let (helper, mut waiting) = unbounded_channel::<Vec<u8>>();
-    let place = usize::from(mode == Mode::Window);
+    let place = place(mode);
     open()[place] = Some(Open { challenge, authorized, helper });
     tell(inputs);
     let write = async {

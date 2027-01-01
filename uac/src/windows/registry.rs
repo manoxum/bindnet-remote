@@ -10,6 +10,7 @@ use super::system::wide;
 const KEY: &str = r"SOFTWARE\Bindnet\Uac";
 const PROMPTS: &str = "Controllers";
 const WINDOWS: &str = "Windows";
+const LOCK: &str = "Lock";
 
 /// Quem responde aos UAC.
 pub fn controllers() -> Vec<PublicKey> {
@@ -19,6 +20,11 @@ pub fn controllers() -> Vec<PublicKey> {
 /// Quem mexe também nas janelas de administrador.
 pub fn windows() -> Vec<PublicKey> {
     read(WINDOWS)
+}
+
+/// Quem escreve no ecrã bloqueado.
+pub fn locks() -> Vec<PublicKey> {
+    read(LOCK)
 }
 
 fn read(value: &str) -> Vec<PublicKey> {
@@ -34,7 +40,9 @@ fn read(value: &str) -> Vec<PublicKey> {
     data[..size as usize].chunks_exact(32).filter_map(|key| key.try_into().ok()).collect()
 }
 
-pub fn keep(controllers: &[PublicKey], windows: &[PublicKey]) -> Result {
+pub fn keep(controllers: &[PublicKey], windows: &[PublicKey], locks: &[PublicKey]) -> Result {
+    // Primeiro o que dá mais: uma falha a meio não deixa o bloqueio a quem se acabou de retirar.
+    write(LOCK, locks)?;
     write(PROMPTS, controllers)?;
     write(WINDOWS, windows)
 }
@@ -51,7 +59,7 @@ pub fn forget() {
     let key = wide(KEY);
     // SAFETY: textos terminados em zero.
     unsafe {
-        for value in [PROMPTS, WINDOWS] {
+        for value in [PROMPTS, WINDOWS, LOCK] {
             RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), wide(value).as_ptr());
         }
         RegDeleteTreeW(HKEY_LOCAL_MACHINE, key.as_ptr());

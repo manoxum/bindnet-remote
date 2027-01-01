@@ -1,5 +1,7 @@
 //! O rato é de quem mexe no seu. Com um só a controlar, quem está sentado manda o ponteiro dele
 //! para casa; com vários, fica a regra de sempre: a pessoa passa à frente e eles esperam.
+use std::collections::BTreeSet;
+
 use tokio::time::{Duration, Instant};
 
 use crate::hub::{Hub, Peer};
@@ -30,10 +32,15 @@ impl Hub {
 
     /// Diz se havia quem mandar para casa.
     pub(in crate::hub) fn send_home(&mut self) -> bool {
+        self.send_home_but(&BTreeSet::new())
+    }
+
+    /// O mesmo, deixando ficar quem consegue mexer apesar do que está à frente.
+    pub(in crate::hub) fn send_home_but(&mut self, stay: &BTreeSet<String>) -> bool {
         if self.room.arbiter.crowded(Instant::now()) {
             return false;
         }
-        let inside: Vec<String> = self.peers.iter().filter(|(_, peer)| peer.yields_to_person()).map(|(id, _)| id.clone()).collect();
+        let inside: Vec<String> = self.peers.iter().filter(|(id, peer)| peer.yields_to_person() && !stay.contains(*id)).map(|(id, _)| id.clone()).collect();
         for id in &inside {
             let Some(peer) = self.peers.get_mut(id) else { continue };
             eprintln!("ponteiro de {} mandado para casa: alguém mexe neste computador", peer.node.name);

@@ -11,6 +11,15 @@ fn file() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.ancestors().nth(3)?.join("uac.log"))
 }
 
+/// O mesmo, mas uma falha que se repete de 10 em 10 segundos escreve-se uma vez: senão enchia o
+/// registo e apagava quem controlou.
+pub fn once(text: &str) {
+    let last = file().and_then(|path| std::fs::read_to_string(path).ok());
+    if !last.is_some_and(|all| all.lines().next_back().is_some_and(|one| one.ends_with(text))) {
+        line(text);
+    }
+}
+
 pub fn line(text: &str) {
     let Some(path) = file() else { return };
     let full = std::fs::metadata(&path).is_ok_and(|about| about.len() > 256 * 1024);

@@ -3,6 +3,7 @@ use super::*;
 use crate::hub::Event;
 use crate::input::Barrier;
 
+mod locked;
 mod signed;
 
 async fn blocked(computer: &Computer) -> bool {

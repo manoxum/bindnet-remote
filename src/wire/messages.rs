@@ -14,6 +14,10 @@ pub struct Greeting {
     pub accepts: bool,
     pub addresses: Vec<String>,
     pub bluetooth: String,
+    /// A chave pública (64 hex) com que quem controla assina para este computador; só a um Windows.
+    /// Não vale nada sozinha: quem a autoriza é a pessoa à frente dele, comparando a impressão.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub uac_key: String,
     /// Os monitores, quando são mais do que um: cada um pode ter a sua célula.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub screens: Vec<Monitor>,

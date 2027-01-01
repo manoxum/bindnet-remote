@@ -1,5 +1,6 @@
-//! No Windows, uma janela de administrador e o ecrã seguro não aceitam os gestos deste programa. Não se
-//! contorna: avisa-se dos dois lados e nada fica premido. Só o ecrã seguro manda o ponteiro do outro para
+//! No Windows, uma janela de administrador e o ecrã seguro não aceitam os gestos deste programa. Só o
+//! `bindnet-uac` lá chega, para quem foi autorizado (`hub/uac`); aos outros avisa-se dos dois lados e nada
+//! fica premido. Só o ecrã seguro manda o ponteiro do outro para
 //! casa; com uma janela de administrador ele fica, para poder clicar noutra e sair dela.
 use super::Hub;
 use crate::input::{Act, Barrier};
@@ -15,6 +16,13 @@ pub struct Blocked {
     warn: bool,
     /// O que estava premido por outro: a largada recusada repete-se quando voltar a ser aceite.
     stuck: Vec<Act>,
+}
+
+impl Blocked {
+    /// Uma largada que o ecrã de agora recusa: repete-se quando ele sair.
+    pub(super) fn owe(&mut self, act: Act) {
+        self.stuck.push(act);
+    }
 }
 
 impl Hub {
@@ -39,13 +47,15 @@ impl Hub {
             }
         }
         if barrier == Barrier::Secure {
-            self.send_home();
+            // Quem está autorizado para o ecrã bloqueado fica; os outros voltam a casa.
+            let stay = inside.into_iter().filter(|node| self.uac_passes(node, barrier)).collect();
+            self.send_home_but(&stay);
         }
     }
 
     /// Entrou, ou estava cá: fica a saber porque é que nada responde.
     pub(super) fn tell_blocked(&mut self, node: &str) {
-        if self.blocked.here == Barrier::None || self.blocked.here == Barrier::Window && self.uac_serves(node) {
+        if self.blocked.here == Barrier::None || self.uac_passes(node, self.blocked.here) {
             return;
         }
         self.blocked.warn = true;
@@ -56,10 +66,10 @@ impl Hub {
 
     /// Começou ou acabou a sessão assinada das janelas de administrador: o aviso acompanha-a.
     pub(super) fn retell_blocked(&mut self, node: &str) {
-        if self.blocked.here != Barrier::Window {
+        if self.blocked.here == Barrier::None {
             return;
         }
-        if !self.uac_serves(node) {
+        if !self.uac_passes(node, self.blocked.here) {
             return self.tell_blocked(node);
         }
         self.blocked.warn = false;

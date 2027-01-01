@@ -3,6 +3,7 @@
 //! elevação nem `uiAccess`.
 use std::time::Duration;
 
+use bindnet_uac::Mode;
 use tokio::sync::mpsc::UnboundedSender;
 use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, GetLastError, HANDLE, HWND};
 use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
@@ -24,13 +25,16 @@ pub(super) async fn watch(inputs: UnboundedSender<Input>) {
     // SAFETY: o pseudo-identificador do próprio processo não se fecha.
     let own = elevated(unsafe { GetCurrentProcess() }) == Some(true);
     if !own {
-        tokio::spawn(super::uac::windows(inputs.clone()));
+        tokio::spawn(super::uac::standing(Mode::Window, inputs.clone()));
     }
+    // Ao bloqueio nenhum programa da pessoa chega, nem elevado.
+    tokio::spawn(super::uac::standing(Mode::Lock, inputs.clone()));
     let (mut was, mut tried) = (Barrier::None, false);
     loop {
         tokio::time::sleep(EVERY).await;
         // Um UAC que este computador deixa responder à distância não manda o ponteiro para casa.
-        // Procura-se o ajudante uma vez por cada aparecimento do ecrã seguro (o bloqueio não o tem).
+        // Procura-se o ajudante do UAC uma vez por cada aparecimento do ecrã seguro (o do bloqueio tem o
+        // seu canal, acima).
         let hidden = !own && secure();
         tried &= hidden;
         if hidden && !tried {

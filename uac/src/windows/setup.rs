@@ -32,11 +32,45 @@ fn installed(exe: &Path) -> bool {
     program_files().is_some_and(|folder| exe.starts_with(folder))
 }
 
-/// `windows`: também as janelas de administrador, que se autorizam à parte.
-pub fn enable(key: &str, windows: bool) -> Result {
+/// O que se autoriza; cada nível inclui os anteriores.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+pub enum Level {
+    Prompt,
+    Window,
+    /// E o ecrã bloqueado.
+    Full,
+}
+
+impl Level {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Prompt => "enable",
+            Self::Window => "enable-windows",
+            Self::Full => "enable-full",
+        }
+    }
+
+    fn question(self, print: &str) -> String {
+        let (what, risk) = match self {
+            Self::Prompt => ("responder aos pedidos de autorização (UAC) daqui", "Quem a tiver pode tornar-se administrador deste computador."),
+            Self::Window => (
+                "responder aos pedidos de autorização (UAC) e usar o rato e o teclado inteiro nas janelas de administrador daqui",
+                "Quem a tiver pode tornar-se administrador deste computador.",
+            ),
+            Self::Full => (
+                "responder aos pedidos de autorização (UAC), mexer nas janelas de administrador e usar o ECRÃ BLOQUEADO daqui",
+                "O outro computador poderá escrever o PIN ou a senha e abrir a sessão, mesmo sem ninguém à frente deste, \
+                 e tornar-se administrador dele.",
+            ),
+        };
+        format!("Deixar o computador com esta chave {what}?\n\n{print}\n\n{risk} Confirme que o outro computador mostra exatamente a mesma impressão.")
+    }
+}
+
+pub fn enable(key: &str, level: Level) -> Result {
     let key: PublicKey = parse_key(key).ok_or("a chave são 64 algarismos hexadecimais")?;
     let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
-    let word = if windows { "enable-windows" } else { "enable" };
+    let word = level.word();
     if !elevated(&format!("{word} {hex}"))? {
         return Ok(());
     }
@@ -44,30 +78,22 @@ pub fn enable(key: &str, windows: bool) -> Result {
     if !installed(&exe) {
         return Err("corra o bindnet-uac instalado em Program Files".into());
     }
-    let what = if windows {
-        "responder aos pedidos de autorização (UAC) e usar o rato e o teclado inteiro nas janelas de administrador daqui"
-    } else {
-        "responder aos pedidos de autorização (UAC) daqui"
-    };
-    let question = format!(
-        "Deixar o computador com esta chave {what}?\n\n{}\n\n\
-         Quem a tiver pode tornar-se administrador deste computador. Confirme que o outro computador mostra \
-         exatamente a mesma impressão.",
-        fingerprint(&key)
-    );
-    if message(&question, QUESTION) != YES {
+    if message(&level.question(&fingerprint(&key)), QUESTION) != YES {
         return Ok(());
     }
-    let (mut controllers, mut administrators) = (registry::controllers(), registry::windows());
-    // O que se acabou de aceitar é o que vale: só os UAC retira-lhe as janelas.
-    administrators.retain(|one| windows || *one != key);
-    for list in [Some(&mut controllers), windows.then_some(&mut administrators)].into_iter().flatten().filter(|list| !list.contains(&key)) {
-        if list.len() >= MAX_CONTROLLERS {
-            return Err("já há o máximo de computadores autorizados; desligue e volte a ligar os que usa".into());
+    let (mut controllers, mut administrators, mut locks) = (registry::controllers(), registry::windows(), registry::locks());
+    // O que se acabou de aceitar é o que vale: um nível mais baixo retira-lhe os de cima.
+    for (list, from) in [(&mut controllers, Level::Prompt), (&mut administrators, Level::Window), (&mut locks, Level::Full)] {
+        if level < from {
+            list.retain(|one| *one != key);
+        } else if !list.contains(&key) {
+            if list.len() >= MAX_CONTROLLERS {
+                return Err("já há o máximo de computadores autorizados; desligue e volte a ligar os que usa".into());
+            }
+            list.push(key);
         }
-        list.push(key);
     }
-    registry::keep(&controllers, &administrators)?;
+    registry::keep(&controllers, &administrators, &locks)?;
     let command = format!("\"{}\" service", exe.display());
     if !sc(&["query", service::NAME]) && !sc(&["create", service::NAME, "binPath=", &command, "start=", "auto", "obj=", "LocalSystem"]) {
         return Err("não foi possível criar o serviço".into());
@@ -87,14 +113,18 @@ pub fn disable() -> Result {
     sc(&["stop", service::NAME]);
     sc(&["delete", service::NAME]);
     log::line("desligado");
-    message("Desligado: nenhum outro computador responde ao UAC nem mexe nas janelas de administrador daqui.", INFORMATION);
+    message("Desligado: nenhum outro computador responde ao UAC, mexe nas janelas de administrador nem usa o ecrã bloqueado daqui.", INFORMATION);
     Ok(())
 }
 
 pub fn status() -> Result {
     let controllers = registry::controllers();
-    let windows = registry::windows();
-    let level = |key| if windows.contains(key) { "UAC e janelas de administrador" } else { "só UAC" };
+    let (windows, locks) = (registry::windows(), registry::locks());
+    let level = |key| match () {
+        _ if locks.contains(key) => "UAC, janelas de administrador e ecrã bloqueado",
+        _ if windows.contains(key) => "UAC e janelas de administrador",
+        _ => "só UAC",
+    };
     let list: Vec<String> = controllers.iter().map(|key| format!("{}\n({})", fingerprint(key), level(key))).collect();
     let text = if list.is_empty() { "Desligado.".into() } else { format!("Ligado para:\n\n{}", list.join("\n\n")) };
     message(&text, if list.is_empty() { ERROR } else { INFORMATION });

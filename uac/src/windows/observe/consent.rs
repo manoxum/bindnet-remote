@@ -1,0 +1,88 @@
+//! Há um pedido de autorização nesta sessão? Para responder a um, conta só o verdadeiro; para o ecrã
+//! bloqueado, qualquer dúvida conta como haver.
+use windows_sys::Win32::Foundation::{ERROR_NO_MORE_FILES, GetLastError, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Security::{GetTokenInformation, IsWellKnownSid, TOKEN_QUERY, TOKEN_USER, TokenUser, WinLocalSystemSid};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
+use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows_sys::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+
+use crate::windows::system::{Handle, from_wide, system_folder};
+
+/// Não se conseguiu saber.
+pub struct Unsure;
+
+/// O `consent.exe` verdadeiro (de System32, a correr como SYSTEM) desta sessão.
+pub fn consent(session: u32) -> Option<u32> {
+    seen(session).ok().flatten()
+}
+
+/// Se não há, de certeza, nenhum pedido: `false` só quando se viu tudo e não estava.
+pub fn asking(session: u32) -> bool {
+    !matches!(seen(session), Ok(None))
+}
+
+fn seen(session: u32) -> Result<Option<u32>, Unsure> {
+    let wanted = system_folder().join("consent.exe").to_string_lossy().to_lowercase();
+    let mut unsure = false;
+    // SAFETY: a estrutura leva o seu tamanho; o instantâneo fecha-se.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return Err(Unsure);
+        }
+        let snapshot = Handle(snapshot);
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        if Process32FirstW(snapshot.0, &mut entry) == 0 {
+            return Err(Unsure);
+        }
+        loop {
+            let (pid, mut its) = (entry.th32ProcessID, 0);
+            if from_wide(&entry.szExeFile).eq_ignore_ascii_case("consent.exe") {
+                if ProcessIdToSessionId(pid, &mut its) == 0 {
+                    unsure = true;
+                } else if its == session {
+                    match genuine(pid, &wanted) {
+                        Ok(true) => return Ok(Some(pid)),
+                        Ok(false) => {}
+                        Err(Unsure) => unsure = true,
+                    }
+                }
+            }
+            if Process32NextW(snapshot.0, &mut entry) == 0 {
+                unsure |= GetLastError() != ERROR_NO_MORE_FILES;
+                break;
+            }
+        }
+    }
+    if unsure { Err(Unsure) } else { Ok(None) }
+}
+
+/// `Ok(false)`: viu-se que é outra coisa.
+unsafe fn genuine(pid: u32, wanted: &str) -> Result<bool, Unsure> {
+    // SAFETY: tampões com o tamanho declarado; o que se abre fecha-se.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return Err(Unsure);
+        }
+        let process = Handle(process);
+        let (mut path, mut length) = ([0u16; 520], 520);
+        if QueryFullProcessImageNameW(process.0, 0, path.as_mut_ptr(), &mut length) == 0 {
+            return Err(Unsure);
+        }
+        if from_wide(&path).to_lowercase() != wanted {
+            return Ok(false);
+        }
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(process.0, TOKEN_QUERY, &mut token) == 0 {
+            return Err(Unsure);
+        }
+        let token = Handle(token);
+        let (mut user, mut size) = ([0u64; 64], 0);
+        if GetTokenInformation(token.0, TokenUser, user.as_mut_ptr().cast(), size_of_val(&user) as u32, &mut size) == 0 {
+            return Err(Unsure);
+        }
+        Ok(IsWellKnownSid((*user.as_ptr().cast::<TOKEN_USER>()).User.Sid, WinLocalSystemSid) != 0)
+    }
+}

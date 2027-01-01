@@ -115,6 +115,14 @@ pub struct NodeStatus {
     pub problem: String,
     pub links: Vec<LinkStatus>,
     pub screens: Vec<Monitor>,
+    /// Num Windows: a chave com que este nó assina para aqui, e a sua impressão, para autorizar o UAC
+    /// e o ecrã bloqueado. No controlador: a impressão da chave que usa para esse nó.
+    #[serde(rename = "uacKey", skip_serializing_if = "String::is_empty")]
+    pub uac_key: String,
+    #[serde(rename = "uacPrint", skip_serializing_if = "String::is_empty")]
+    pub uac_print: String,
+    #[serde(rename = "uacOwnPrint", skip_serializing_if = "String::is_empty")]
+    pub uac_own_print: String,
     /// Pode tocar o som deste computador, e se o está a tocar.
     pub speaker: bool,
     pub speaking: bool,

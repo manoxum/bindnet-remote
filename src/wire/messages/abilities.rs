@@ -79,6 +79,9 @@ pub struct Abilities {
     /// O mesmo nas janelas de administrador, com o teclado inteiro.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub signs_windows: bool,
+    /// E no ecrã bloqueado, onde o que escreve é o PIN ou a senha.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub signs_lock: bool,
 }
 
 impl Abilities {
@@ -108,6 +111,7 @@ impl Abilities {
         away: true,
         signs_uac: cfg!(any(target_os = "linux", windows)),
         signs_windows: cfg!(any(target_os = "linux", windows)),
+        signs_lock: cfg!(any(target_os = "linux", windows)),
     };
 
     /// Lidas de um HELLO.

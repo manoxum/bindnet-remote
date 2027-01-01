@@ -1,28 +1,30 @@
-//! Responder a um UAC, e mexer nas janelas de administrador, de um Windows que o autorizou (docs/SoT/uac-control.md). No controlado só
-//! se transporta: quem confere as assinaturas e injeta é o `bindnet-uac`, que corre como SYSTEM.
+//! Responder a um UAC, e mexer nas janelas de administrador e no ecrã bloqueado, de um Windows que o
+//! autorizou (docs/SoT/uac-control.md). No controlado só se transporta: quem confere as assinaturas e
+//! injeta é o `bindnet-uac`, que corre como SYSTEM.
 //! No controlador assinam-se só os gestos que passam pela borda, com o ecrã de lá à vista.
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use bindnet_uac::{Mode, Signer};
 
 use super::{Hub, Peer};
+use crate::input::Barrier;
 use crate::wire::frames::UAC;
-use crate::wire::messages::Greeting;
 
 mod gate;
 pub(super) mod keys;
+mod offer;
 mod steering;
 
 #[cfg(all(test, not(windows)))]
 pub use gate::AUTHORIZED;
+pub use offer::{Trust, met};
 pub use steering::Steering;
 
 #[derive(Default)]
 pub struct Uac {
-    /// O desafio do ajudante deste computador enquanto há um UAC ou uma janela de administrador.
+    /// O desafio do ajudante deste computador enquanto há um UAC, o bloqueio ou uma janela de administrador.
     here: Vec<u8>,
-    /// Nas janelas de administrador: quem já mostrou estar autorizado, e quem se viu que não está. A
+    /// Nas janelas de administrador e no bloqueio: quem já mostrou estar autorizado, e quem se viu que não está. A
     /// estes não se pede que assinem: ficavam sem o rato.
     pub(super) proven: BTreeSet<String>,
     refused: BTreeSet<String>,
@@ -45,22 +47,41 @@ impl Hub {
             let signs = open && (self.uac_mode() == Some(Mode::Prompt) || self.uac_serves(&node));
             if let Some(peer) = self.peers.get_mut(&node).filter(|_| signs) {
                 for act in peer.held.release() {
+                    // Bloqueado, o ecrã já recusa a largada quando o desafio chega.
+                    if Mode::of(&self.uac.here) == Some(Mode::Lock) {
+                        self.blocked.owe(act.clone());
+                    }
                     let _ = self.acts.send(act);
                 }
             }
         }
     }
 
-    fn uac_mode(&self) -> Option<Mode> {
+    pub(super) fn uac_mode(&self) -> Option<Mode> {
         Mode::of(&self.uac.here)
     }
 
-    /// Este nó pode mexer agora nas janelas de administrador daqui, assinando.
+    /// Este nó pode mexer agora, assinando, nas janelas de administrador ou no ecrã bloqueado daqui.
+    /// No bloqueio só a chave que ele disse e que está autorizada: os outros não ficam presos à espera.
     pub(super) fn uac_serves(&self, node: &str) -> bool {
-        self.uac_mode() == Some(Mode::Window)
-            && !self.uac.refused.contains(node)
-            && !self.uac.late.contains(node)
-            && self.peers.get(node).is_some_and(|peer| peer.node.controls_me() && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.signs_windows))
+        let Some(peer) = self.peers.get(node) else { return false };
+        let able = peer.greeting.as_ref().is_some_and(|greeting| match self.uac_mode() {
+            Some(Mode::Window) => greeting.can.signs_windows,
+            Some(Mode::Lock) => greeting.can.signs_lock && peer.trust.theirs.is_some_and(|key| gate::knows_lock(&key)),
+            _ => false,
+        });
+        // Quem só vê não assina nada.
+        able && peer.node.drives_me() && !self.uac.refused.contains(node) && !self.uac.late.contains(node)
+    }
+
+    /// O que este computador não aceita agora passa assinado para este nó.
+    pub(super) fn uac_passes(&self, node: &str, barrier: Barrier) -> bool {
+        let mode = match barrier {
+            Barrier::Window => Mode::Window,
+            Barrier::Secure => Mode::Lock,
+            Barrier::None => return false,
+        };
+        self.uac_mode() == Some(mode) && self.uac_serves(node)
     }
 
     /// Entrou com o UAC já aberto. Quem não estava autorizado pode ter sido entretanto.
@@ -75,13 +96,13 @@ impl Hub {
     fn send_uac(&mut self, node: &str) {
         let served = self.uac_mode() == Some(Mode::Prompt) || self.uac_serves(node);
         let challenge = if served { self.uac.here.clone() } else { vec![] };
-        let signs = |peer: &&mut Peer| peer.node.controls_me() && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.signs_uac);
+        let signs = |peer: &&mut Peer| peer.node.drives_me() && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.signs_uac);
         if let Some(peer) = self.peers.get_mut(node).filter(signs) {
             peer.links.send(UAC, challenge);
         }
     }
 
-    /// O nó que controlamos tem um UAC ou uma janela de administrador, ou deixou de ter.
+    /// O nó que controlamos tem um UAC, o ecrã bloqueado ou uma janela de administrador, ou deixou de ter.
     pub(super) fn node_uac(&mut self, node: &str, challenge: &[u8]) {
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.node.is_mine_to_control()) else { return };
         if let Some(steering) = peer.uac.as_mut().filter(|steering| steering.signer.answers(challenge)) {
@@ -94,12 +115,5 @@ impl Hub {
         if peer.uac.is_some() {
             peer.links.forget_held();
         }
-    }
-}
-
-/// Apresentou-se: um Windows que controlamos fica com uma chave pronta a autorizar.
-pub(super) fn met(dir: &Path, peer: &Peer, greeting: &Greeting) {
-    if greeting.os == "windows" && peer.node.is_mine_to_control() {
-        let _ = keys::identity(dir, &peer.node.id);
     }
 }

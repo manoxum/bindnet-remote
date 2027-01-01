@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use bindnet_uac::{Gesture, Held, Key, Mode};
 use windows_sys::Win32::Foundation::POINT;
+use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, DESKTOP_READOBJECTS, DESKTOP_WRITEOBJECTS, OpenInputDesktop, SetThreadDesktop};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
@@ -58,7 +59,7 @@ fn send(inputs: &[INPUT]) -> bool {
 
 fn perform(mode: Mode, gesture: Gesture) -> bool {
     match gesture {
-        Gesture::Move(x, y) if mode == Mode::Window => send(&[glide(x, y)]),
+        Gesture::Move(x, y) if mode != Mode::Prompt => send(&[glide(x, y)]),
         Gesture::Move(x, y) => send(&[mouse(x.into(), y.into(), 0, MOUSEEVENTF_MOVE)]),
         Gesture::Button(which, down) => send(&[button(which, down)]),
         // Aqui a roda positiva sobe.
@@ -86,11 +87,24 @@ pub fn holding() -> bool {
     held().0.as_ref().is_some_and(|held| !held.is_empty())
 }
 
-/// Repete a tecla premida e larga o que deixou de ser confirmado. Só nas janelas de administrador.
-pub fn keep() {
+/// Passa esta linha para a secretária que agora recebe, para lá largar o que ficou premido quando o
+/// ecrã bloqueado desapareceu. Só se injetam largadas depois disto.
+pub fn follow_input() {
+    // SAFETY: a secretária fica aberta até o processo sair; a linha não tem janelas nem ganchos.
+    unsafe {
+        let desktop = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS);
+        if !desktop.is_null() && SetThreadDesktop(desktop) == 0 {
+            CloseDesktop(desktop);
+        }
+    }
+}
+
+/// Repete a tecla premida e larga o que deixou de ser confirmado, ou tudo se já não for permitido
+/// mexer. Nas janelas de administrador e no bloqueio.
+pub fn keep(allowed: impl Fn() -> bool) {
     let (mut state, now) = (held(), Instant::now());
-    let Some(held) = state.0.as_mut() else { return };
-    if held.lapsed(now) {
+    let Some(held) = state.0.as_mut().filter(|held| !held.is_empty()) else { return };
+    if held.lapsed(now) || !allowed() {
         let_go(held);
     } else if let Some(gesture) = held.due(now) {
         perform(Mode::Window, gesture);

@@ -1,5 +1,6 @@
 //! Um gesto, em 6 bytes. A um UAC só chega apontar, carregar, rodar e três teclas: não há como lhe
-//! escrever uma senha. O teclado inteiro (`Scan`) é só para as janelas de administrador (`Mode`).
+//! escrever uma senha. O teclado inteiro (`Scan`) é só para as janelas de administrador e para o ecrã
+//! de bloqueio (`Mode`). É por aqui que passa o PIN: estes valores nunca se escrevem num registo.
 pub(crate) const SIZE: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

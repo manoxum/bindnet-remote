@@ -35,6 +35,9 @@ fn explain(file: &Path, identity: &Identity) {
          \"C:\\Program Files\\Bindnet\\app\\bin\\bindnet-uac.exe\" enable {hex}\n\n\
          Também as janelas de administrador, com o teclado inteiro:\n\n  \
          \"C:\\Program Files\\Bindnet\\app\\bin\\bindnet-uac.exe\" enable-windows {hex}\n\n\
+         Também o ecrã bloqueado. ATENÇÃO: o outro computador passa a poder escrever o PIN ou a senha e abrir a\n\
+         sessão, mesmo sem ninguém à frente deste:\n\n  \
+         \"C:\\Program Files\\Bindnet\\app\\bin\\bindnet-uac.exe\" enable-full {hex}\n\n\
          Impressão a comparar: {}\n",
         fingerprint(&public)
     );
@@ -54,6 +57,7 @@ mod tests {
         assert_eq!(identity(&dir, "nó/../a").unwrap().public(), first);
         assert_ne!(identity(&dir, "b").unwrap().public(), first);
         assert!(std::fs::read_to_string(dir.join("uac/na.txt")).unwrap().contains("enable-windows "));
+        assert!(std::fs::read_to_string(dir.join("uac/na.txt")).unwrap().contains("enable-full "));
         assert!(identity(&dir, "../").is_none());
         let _ = std::fs::remove_dir_all(dir);
     }

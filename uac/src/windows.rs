@@ -9,6 +9,8 @@ mod setup;
 mod spawn;
 mod system;
 
+use setup::Level;
+
 pub fn run(arguments: &[String]) -> i32 {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let done = match words[..] {
@@ -16,17 +18,19 @@ pub fn run(arguments: &[String]) -> i32 {
         // Lançados pelo serviço, já como SYSTEM, na secretária do UAC e na da pessoa.
         ["helper", consent] => consent.parse().map_err(|_| "processo inválido".into()).and_then(helper::prompt),
         ["windows"] => helper::windows(),
-        ["enable", key] => setup::enable(key, false),
-        ["enable-windows", key] => setup::enable(key, true),
+        ["lock"] => helper::lock(),
+        ["enable", key] => setup::enable(key, Level::Prompt),
+        ["enable-windows", key] => setup::enable(key, Level::Window),
+        ["enable-full", key] => setup::enable(key, Level::Full),
         ["disable"] => setup::disable(),
         ["status"] => setup::status(),
-        _ => Err("uso: bindnet-uac enable CHAVE | enable-windows CHAVE | disable | status".into()),
+        _ => Err("uso: bindnet-uac enable CHAVE | enable-windows CHAVE | enable-full CHAVE | disable | status".into()),
     };
     match done {
         Ok(()) => 0,
         Err(problem) => {
-            log::line(&format!("falhou: {problem}"));
-            if !matches!(words.first(), Some(&"service" | &"helper" | &"windows")) {
+            log::once(&format!("falhou: {problem}"));
+            if !matches!(words.first(), Some(&"service" | &"helper" | &"windows" | &"lock")) {
                 system::message(&problem, system::ERROR);
             }
             1

@@ -33,12 +33,23 @@ fn user(session: u32) -> Result<String> {
     }
 }
 
+/// Há uma pessoa com sessão aberta: sem ela não há agente nem com quem falar. Só o SYSTEM o sabe.
+pub fn signed_in(session: u32) -> bool {
+    user(session).is_ok()
+}
+
 pub struct Pipe(Handle);
 
 impl Pipe {
     pub fn create(session: u32, mode: Mode) -> Result<Self> {
-        let name = if mode == Mode::Prompt { bindnet_uac::PIPE } else { bindnet_uac::WINDOW_PIPE };
-        let rules = wide(&format!("D:P(A;;GA;;;SY)(A;;GRGW;;;{})", user(session)?));
+        let name = match mode {
+            Mode::Prompt => bindnet_uac::PIPE,
+            Mode::Window => bindnet_uac::WINDOW_PIPE,
+            Mode::Lock => bindnet_uac::LOCK_PIPE,
+        };
+        // O dono diz-se: sem isto era o grupo dos administradores, e o agente não distinguia este canal de um
+        // criado por outro programa.
+        let rules = wide(&format!("O:SYD:P(A;;GA;;;SY)(A;;GRGW;;;{})", user(session)?));
         // SAFETY: o descritor vive até o canal estar criado; depois liberta-se.
         unsafe {
             let mut descriptor = std::ptr::null_mut();

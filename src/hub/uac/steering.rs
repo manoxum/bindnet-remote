@@ -33,7 +33,7 @@ impl Steering {
                 _ => None,
             }),
             KEY => frames::read_code(data).and_then(|(code, down)| match (self.signer.mode(), code) {
-                (Mode::Window, _) => scan(code).map(|(code, extended)| Gesture::Scan(code, extended, down)),
+                (Mode::Window | Mode::Lock, _) => scan(code).map(|(code, extended)| Gesture::Scan(code, extended, down)),
                 (Mode::Prompt, 28 | 96) => Some(Gesture::Key(Key::Enter, down)),
                 (Mode::Prompt, 1) => Some(Gesture::Key(Key::Escape, down)),
                 (Mode::Prompt, 15) => Some(Gesture::Key(Key::Tab, down)),
@@ -45,7 +45,8 @@ impl Steering {
 }
 
 impl Peer {
-    /// Um gesto que passou pela borda: com um UAC ou uma janela de administrador lá, vai assinado ou não vai.
+    /// Um gesto que passou pela borda: com um UAC, o bloqueio ou uma janela de administrador lá, vai
+    /// assinado ou não vai.
     pub fn steer(&mut self, kind: u8, data: Vec<u8>) {
         let Some(steering) = self.uac.as_mut().filter(|steering| steering.open) else { return self.drive(kind, data) };
         if let Some(gesture) = steering.gesture(kind, &data) {
@@ -96,5 +97,12 @@ mod tests {
         assert_eq!(window.gesture(KEY, &frames::code(103, true)), Some(Gesture::Scan(0x48, true, true)), "seta para cima");
         let moved: i32 = (0..10).map(|_| if let Some(Gesture::Move(x, _)) = window.gesture(MOTION, &frames::motion(0.5, 0.0)) { x.into() } else { 0 }).sum();
         assert_eq!(moved, 5, "meio píxel de cada vez não se perde");
+    }
+
+    #[test]
+    fn the_lock_screen_gets_the_keyboard_to_type_the_pin() {
+        let mut lock = steering(4);
+        assert_eq!(lock.gesture(KEY, &frames::code(2, true)), Some(Gesture::Scan(2, false, true)));
+        assert_eq!(lock.gesture(KEY, &frames::code(28, true)), Some(Gesture::Scan(28, false, true)));
     }
 }

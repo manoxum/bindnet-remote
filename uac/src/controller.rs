@@ -36,7 +36,7 @@ impl Signer {
 
     /// A confirmação do que está premido, se houver; repete-se bem antes de `SILENCE`.
     pub fn hold(&mut self) -> Option<Vec<u8>> {
-        (self.mode == Mode::Window && !self.held.is_empty()).then(|| self.sign(Gesture::Hold))
+        (self.mode != Mode::Prompt && !self.held.is_empty()).then(|| self.sign(Gesture::Hold))
     }
 
     pub fn sign(&mut self, gesture: Gesture) -> Vec<u8> {

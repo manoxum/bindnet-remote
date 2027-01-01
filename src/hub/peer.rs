@@ -72,6 +72,7 @@ pub struct Peer {
     pub entered: bool,
     /// Há um UAC ou uma janela de administrador nele a que este computador responde: os gestos da borda vão assinados.
     pub uac: Option<Box<super::uac::Steering>>,
+    pub trust: super::uac::Trust,
     /// Quando foi mandado para casa: o que ainda vier dele não conta até voltar a entrar.
     pub sent_home: Option<Instant>,
     pub last_gesture: Option<Instant>,
@@ -155,6 +156,7 @@ impl Peer {
             held: Held::default(),
             entered: false,
             uac: None,
+            trust: Default::default(),
             sent_home: None,
             last_gesture: None,
             lost: true,

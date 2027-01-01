@@ -1,4 +1,4 @@
-//! As janelas de administrador: o teclado inteiro, mas nunca com o que serve para um UAC.
+//! As janelas de administrador e o bloqueio: o teclado inteiro, mas o que serve para um modo não serve noutro.
 use std::time::{Duration, Instant};
 
 use bindnet_uac::*;
@@ -36,6 +36,38 @@ fn a_window_gesture_never_answers_a_prompt() {
     assert_eq!(prompt.gesture(&click, now + Duration::from_secs(1)), Err(Refused::Signature));
     assert!(signed_by(Mode::Window, &[Identity::load(&secret).unwrap().public()], &click));
     assert!(!signed_by(Mode::Prompt, &[Identity::load(&secret).unwrap().public()], &click));
+}
+
+/// O agente é o adversário: um gesto assinado para um modo não entra na sessão de outro, nem que ele
+/// troque a marca do desafio.
+#[test]
+fn a_gesture_of_one_mode_never_serves_another() {
+    let (now, (identity, secret)) = (Instant::now(), Identity::generate().unwrap());
+    let (key, later) = (identity.public(), now + Duration::from_secs(1));
+    let modes = [(Mode::Prompt, 1), (Mode::Window, 3), (Mode::Lock, 4)];
+    for (real, _) in modes {
+        for (fooled, mark) in modes.into_iter().filter(|(mode, _)| *mode != real) {
+            let (mut helper, mut challenge) = Helper::start(real, vec![key], now).unwrap();
+            challenge[0] = mark;
+            let mut signer = Signer::answer(Identity::load(&secret).unwrap(), &challenge).unwrap();
+            let click = signer.sign(Gesture::Button(0, true));
+            assert_eq!(helper.gesture(&click, later), Err(Refused::Signature), "{fooled:?} em {real:?}");
+            assert!(signed_by(fooled, &[key], &click) && !signed_by(real, &[key], &click));
+        }
+    }
+}
+
+#[test]
+fn a_lock_session_takes_the_whole_keyboard_and_asks_to_be_held() {
+    let (now, (identity, secret)) = (Instant::now(), Identity::generate().unwrap());
+    let later = now + Mode::Lock.grace();
+    let (mut lock, mut signer) = start(Mode::Lock, now, &[identity.public()], &secret);
+    assert_eq!(lock.gesture(&signer.sign(LETTER), now), Err(Refused::TooSoon));
+    assert_eq!(lock.gesture(&signer.sign(LETTER), later), Ok(LETTER));
+    let hold = signer.hold().expect("há uma tecla premida");
+    assert_eq!(lock.gesture(&hold, later), Ok(Gesture::Hold));
+    assert_eq!(lock.gesture(&signer.sign(Gesture::Key(Key::Enter, true)), later), Err(Refused::Mode));
+    assert_eq!(lock.gesture(&signer.sign(LETTER), later + Mode::Lock.life()), Err(Refused::Expired));
 }
 
 #[test]

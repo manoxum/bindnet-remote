@@ -9,18 +9,22 @@ pub enum Mode {
     Prompt,
     /// Janelas de administrador na secretária da pessoa: rato e teclado inteiro.
     Window,
+    /// O ecrã de bloqueio: rato e teclado inteiro, para escrever o PIN ou a senha.
+    Lock,
 }
 
 impl Mode {
     /// O modo de um desafio, pelo primeiro byte.
     pub fn of(challenge: &[u8]) -> Option<Self> {
-        [Self::Prompt, Self::Window].into_iter().find(|mode| challenge.first() == Some(&mode.mark()))
+        [Self::Prompt, Self::Window, Self::Lock].into_iter().find(|mode| challenge.first() == Some(&mode.mark()))
     }
 
     pub(crate) fn mark(self) -> u8 {
         match self {
             Self::Prompt => 1,
             Self::Window => 3,
+            // A 2 é a dos gestos (`GESTURE`).
+            Self::Lock => 4,
         }
     }
 
@@ -28,10 +32,12 @@ impl Mode {
         match self {
             Self::Prompt => "gesture",
             Self::Window => "window",
+            Self::Lock => "lock",
         }
     }
 
-    /// O UAC desiste aos dois minutos; a uma janela de administrador dá-se outra sessão a seguir.
+    /// O UAC desiste aos dois minutos; a uma janela de administrador e ao bloqueio dá-se outra
+    /// sessão a seguir.
     pub fn life(self) -> Duration {
         Duration::from_secs(if self == Self::Prompt { 120 } else { 3600 })
     }
@@ -44,7 +50,7 @@ impl Mode {
     pub(crate) fn takes(self, gesture: &Gesture) -> bool {
         match gesture {
             Gesture::Key(..) => self == Self::Prompt,
-            Gesture::Scan(..) | Gesture::Hold => self == Self::Window,
+            Gesture::Scan(..) | Gesture::Hold => self != Self::Prompt,
             Gesture::Move(..) | Gesture::Button(..) | Gesture::Wheel(..) => true,
         }
     }
@@ -53,6 +59,8 @@ impl Mode {
         match self {
             Self::Prompt => desktop.secure && desktop.consent && desktop.unlocked,
             Self::Window => desktop.ordinary && desktop.unlocked,
+            // A mesma secretária do UAC: só com o bloqueio confirmado e sem nenhum pedido de autorização.
+            Self::Lock => desktop.secure && desktop.locked && !desktop.consent,
         }
     }
 }

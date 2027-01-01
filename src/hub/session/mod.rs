@@ -8,8 +8,8 @@ use serde::Deserialize;
 use super::Hub;
 use crate::ipc::{Config, Tell, tell};
 use crate::wire::frames::{
-    BUTTON, CARRY, CLIPBOARD, CLIPBOARD_REQUEST, ENTER, HELD, KEY, MOTION, POINTER, SCROLL, SHOW_MONITOR, SPEAKER, TEXT, UNLOCK, UNLOCKED, VIEW, WINDOW_OPEN,
-    WINDOW_RESIZE,
+    BUTTON, CARRY, CLIPBOARD, CLIPBOARD_REQUEST, ENTER, HELD, KEY, MOTION, POINTER, SCROLL, SHOW_MONITOR, SPEAKER, TEXT, UAC_GESTURE, UNLOCK, UNLOCKED, VIEW,
+    WINDOW_OPEN, WINDOW_RESIZE,
 };
 
 mod clock;
@@ -45,8 +45,9 @@ struct Proof {
 
 /// O que um nó trancado não pode fazer neste computador.
 fn uses_mine(kind: u8) -> bool {
-    [ENTER, MOTION, POINTER, BUTTON, KEY, SCROLL, TEXT, HELD, VIEW, SHOW_MONITOR, WINDOW_OPEN, WINDOW_RESIZE, SPEAKER, CLIPBOARD, CLIPBOARD_REQUEST, CARRY]
-        .contains(&kind)
+    let input = [ENTER, MOTION, POINTER, BUTTON, KEY, SCROLL, TEXT, HELD, UAC_GESTURE];
+    let rest = [VIEW, SHOW_MONITOR, WINDOW_OPEN, WINDOW_RESIZE, SPEAKER, CLIPBOARD, CLIPBOARD_REQUEST, CARRY];
+    input.contains(&kind) || rest.contains(&kind)
 }
 
 /// Um endereço da casa; na dúvida, não.

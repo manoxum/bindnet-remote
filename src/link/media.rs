@@ -1,7 +1,8 @@
 //! Por que meios cada sessão pode passar. Cada nó decide o que aceita; usa-se o que os dois
 //! aceitam.
 use crate::wire::frames::{
-    BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, KEY, LEAVE, MOTION, POINTER, SCROLL, SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UAC, UAC_GESTURE, VIEW,
+    BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, KEY, LEAVE, MOTION, POINTER, SCROLL, SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UAC,
+    UAC_GESTURE, VIEW,
 };
 use crate::wire::messages::ViewRequest;
 
@@ -68,7 +69,9 @@ impl Session {
     /// A sessão a que pertence uma mensagem; `None` se serve às duas.
     pub fn of(kind: u8, data: &[u8]) -> Option<Session> {
         match kind {
-            KEY | BUTTON | MOTION | POINTER | SCROLL | ENTER | LEAVE | HELD | TEXT | CLIPBOARD | CLIPBOARD_REQUEST | UAC | UAC_GESTURE => Some(Session::Control),
+            KEY | BUTTON | MOTION | POINTER | SCROLL | ENTER | LEAVE | HELD | TEXT | CLIPBOARD | CLIPBOARD_REQUEST | UAC | UAC_GESTURE => {
+                Some(Session::Control)
+            }
             CROWD | CURSORS | SENT_HOME => Some(Session::Control),
             SHOW_MONITOR | SPEAKER => Some(Session::Display),
             VIEW => serde_json::from_slice(data).ok().map(|request| Session::of_view(&request)),

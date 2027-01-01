@@ -120,6 +120,7 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
         links.push(LinkStatus { name: "USB (adb)".into(), kind: "usb", usage: "control", carries: Some(peer.usage.cable.recent()), ..LinkStatus::default() });
     }
     let (width, height) = size.unwrap_or_default();
+    let [uac_key, uac_print, uac_own_print] = peer.trust.told();
     let refused = peer.connected() && !peer.node.mobile && peer.node.is_mine_to_control() && peer.greeting.as_ref().is_some_and(|greeting| !greeting.accepts);
     let problem = if peer.blocked {
         super::blocked::THERE
@@ -154,6 +155,9 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
         links,
         sessions: usage::sessions(peer, driving),
         screens: peer.greeting.as_ref().map(|greeting| greeting.screens.clone()).unwrap_or_default(),
+        uac_key,
+        uac_print,
+        uac_own_print,
         speaker: peer.can_speak(),
         speaking,
         hearing: peer.usage.hearing(),

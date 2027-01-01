@@ -178,6 +178,7 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         can: Abilities::MINE,
         cursors: true,
         yields: true,
+        uac_key: if peer.node.is_mine_to_control() { peer.trust.offered() } else { String::new() },
         ..Greeting::default()
     }
 }

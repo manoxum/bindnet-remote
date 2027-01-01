@@ -1,7 +1,7 @@
 //! O serviço `BindnetUac` (LocalSystem): lança o ajudante de cada UAC e, se alguém
-//! foi autorizado a isso, o das janelas de administrador.
+//! foi autorizado a isso, o das janelas de administrador e o do ecrã bloqueado.
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
 use windows_sys::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
@@ -12,7 +12,11 @@ use windows_sys::Win32::System::Services::{
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, TerminateProcess, WaitForSingleObject};
 
 use super::system::{Handle, failed, wide};
-use super::{Result, log, observe, registry, spawn};
+use super::{Result, log, observe, pipe, registry, spawn};
+
+mod standing;
+
+use standing::Standing;
 
 pub const NAME: &str = "BindnetUac";
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -55,9 +59,8 @@ unsafe extern "system" fn main(_: u32, _: *mut *mut u16) {
 
 fn watch() {
     let mut prompt: Option<(u32, Handle)> = None;
-    // O das janelas de administrador fica sempre pronto; sai no fim de cada sessão e lança-se outro.
-    let mut window: Option<(u32, Handle)> = None;
-    let mut pause = Instant::now();
+    let mut window = Standing::new("windows", spawn::ORDINARY);
+    let mut lock = Standing::new("lock", spawn::SECURE);
     while !STOP.load(Ordering::SeqCst) {
         std::thread::sleep(Duration::from_millis(200));
         // SAFETY: sem argumentos.
@@ -65,30 +68,20 @@ fn watch() {
         let consent = observe::consent(session).filter(|_| observe::unlocked(session) && !registry::controllers().is_empty());
         if consent != prompt.as_ref().map(|(consent, _)| *consent) {
             stop(prompt.take());
-            prompt = consent.and_then(|consent| launch(session, Some(consent)).map(|process| (consent, process)));
+            prompt = consent.and_then(|consent| launch(session, consent).map(|process| (consent, process)));
         }
-        let wanted = !registry::windows().is_empty();
-        let ending = window.as_ref().and_then(|(_, process)| ended(process));
-        if ending.is_some() || window.as_ref().is_some_and(|(its, _)| *its != session || !wanted) {
-            stop(window.take());
-        }
-        // Acabou mal, por exemplo com o canal ocupado por outro programa: não se insiste sem parar.
-        if ending.is_some_and(|code| code != 0) {
-            pause = Instant::now() + Duration::from_secs(10);
-        }
-        if window.is_none() && wanted && Instant::now() >= pause && observe::unlocked(session) {
-            window = launch(session, None).map(|process| (session, process));
-            if window.is_none() {
-                pause = Instant::now() + Duration::from_secs(10);
-            }
-        }
+        window.tend(session, !registry::windows().is_empty(), || observe::unlocked(session));
+        // Só com chaves autorizadas e o Windows a dizer que está bloqueada.
+        // Sem ninguém com sessão aberta (ecrã de entrada) não há agente: não se lança.
+        lock.tend(session, !registry::locks().is_empty() && observe::locked(session), || pipe::signed_in(session));
     }
     stop(prompt);
-    stop(window);
+    window.stop();
+    lock.stop();
 }
 
-fn launch(session: u32, consent: Option<u32>) -> Option<Handle> {
-    spawn::helper(session, consent).inspect_err(|problem| log::line(problem)).ok()
+fn launch(session: u32, consent: u32) -> Option<Handle> {
+    spawn::helper(session, &format!("helper {consent}"), spawn::SECURE).inspect_err(|problem| log::line(problem)).ok()
 }
 
 /// O código com que saiu; `None` se ainda corre.
