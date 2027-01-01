@@ -1,17 +1,15 @@
 <style>
-  #others { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  #others { position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
   .cursor { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; will-change: transform; }
   .cursor span { margin: 14px 0 0 -4px; padding: 1px 7px; border-radius: 9px; font-size: 12px; color: #fff; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
   .cursor.acting span { outline: 2px solid #fff; }
-  #who { display: flex; gap: 10px; align-items: center; padding: 0 6px; }
+  #who { display: flex; gap: 10px; align-items: center; font-size: 12px; font-weight: 400; color: var(--dim); }
   #who:empty { display: none; }
   #who span { white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
   #who i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
-  #hint { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1b1d21; padding: 8px 14px; border-radius: 8px; pointer-events: none; max-width: 90vw; }
   #hint:empty { display: none; }
 </style>
 <div id="others" aria-hidden="true"></div>
-<div id="hint" role="status"></div>
 <script>
 'use strict';
 // Várias pessoas no mesmo computador. O cursor de quem está aqui é o do próprio sistema, por isso
@@ -20,7 +18,7 @@ const ACTING = 1, TYPING = 2, NOWHERE = 4;
 const arrows = new Map();
 let people = new Map(), me = 0, shared = false, watching = false, typist = 0;
 const who = document.createElement('div');
-who.id = 'who'; $('bar').append(who);
+who.id = 'who'; $('name').append(who);
 
 const ARROW = 'M1 1v15l4-4 3 7 3-1-3-7h6z';
 function arrow(color) {
@@ -34,7 +32,7 @@ function crowd(list) {
   people = new Map(list.people.map(one => [one.id, one]));
   [me, shared] = [list.me, list.shared];
   if (list.refused) hint(list.refused);
-  else if (list.seated) hint('A pessoa ao computador está a usá-lo.');
+  else if (list.seated) hint('Está alguém a usá-lo', 4000, { note: 'Quem está no computador tem prioridade', icon: 'user' });
   const mine = people.get(me);
   own();
   // Só a ver: o acordo deixa olhar e mais nada.
@@ -42,7 +40,8 @@ function crowd(list) {
     watching = !watching;
     if (controlling === watching && !extend) $('control').onclick();
     $('control').disabled = watching || extend; $('control').title = watching ? 'O outro computador só o deixa ver' : '';
-    offer();
+    withhold();
+    if (watching) hint('Só pode ver', 5000, { note: 'O outro computador não deixa controlar', icon: 'eye' });
   }
   for (const [id, node] of arrows) if (!shared || !people.has(id)) { node.remove(); arrows.delete(id); }
   names(); drawMine();
@@ -82,6 +81,7 @@ function place() {
   for (const [id, node] of arrows) if (!seen.has(id)) { node.remove(); arrows.delete(id); }
   for (const [id, [x, y, flags]] of seen) {
     const one = people.get(id);
+    if (!one) continue;  // saiu agora: a lista de pessoas chega antes da dos cursores
     let node = arrows.get(id);
     if (!node || node.dataset.look !== one.color + one.name) {
       node?.remove(); node = document.createElement('div');
@@ -93,13 +93,7 @@ function place() {
     node.style.transform = `translate(${left + x * canvas.width * scale - 1}px, ${top + y * canvas.height * scale - 1}px)`;
   }
 }
-addEventListener('resize', () => requestAnimationFrame(place));
-
-let hiding = 0;
-function hint(text, stay = 2500) {
-  $('hint').textContent = text; clearTimeout(hiding);
-  hiding = setTimeout(() => { $('hint').textContent = ''; }, stay);
-}
+function hint(title, stay = 2500, more = {}) { tell('hint', { title, icon: 'info', small: true, ...more }, stay); }
 
 // Tirar o rato da janela dá a vez aos outros. Com um só a controlar não muda nada.
 canvas.addEventListener('pointerleave', () => { if (shared && controlling && !held.size) send(LEAVE); });

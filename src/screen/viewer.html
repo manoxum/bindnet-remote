@@ -1,83 +1,14 @@
-<!doctype html>
-<html lang="pt">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>Ecrã</title>
-<style>
-  :root { color-scheme: dark; font: 14px system-ui, sans-serif; }
-  body { margin: 0; height: 100vh; background: #0c0d0f; color: #e8e8ea; overflow: hidden; }
-  canvas { width: 100%; height: 100%; object-fit: contain; display: block; outline: none; cursor: none; touch-action: none; }
-  canvas.look { cursor: default; }
-  #bar { position: fixed; top: 0; left: 50%; transform: translate(-50%, calc(-100% + 7px)); display: flex; align-items: center; gap: 8px; padding: 10px 12px;
-    background: rgba(22, 23, 27, .82); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
-    border: 1px solid rgba(255, 255, 255, .08); border-top: 0; border-radius: 0 0 18px 18px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .05);
-    transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .22s; opacity: .92; }
-  #bar:hover, #bar:focus-within { transform: translate(-50%, 0); opacity: 1; }
-  button { display: inline-flex; align-items: center; gap: 7px; font: inherit; font-weight: 500; font-size: 13px; letter-spacing: .1px;
-    color: #c7c9ce; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .06); border-radius: 11px; padding: 8px 14px; cursor: pointer; white-space: nowrap;
-    transform: scale(1); transition: background .15s, color .15s, box-shadow .15s, transform .15s cubic-bezier(.2, .8, .2, 1), border-color .15s; }
-  button svg { width: 15px; height: 15px; fill: currentColor; flex: none; }
-  button:hover { background: rgba(255, 255, 255, .1); color: #fff; border-color: rgba(255, 255, 255, .14); }
-  button:focus-visible { background: rgba(255, 255, 255, .1); color: #fff; outline: 1px solid rgba(255, 255, 255, .35); outline-offset: -1px; }
-  button[aria-pressed=true] { background: linear-gradient(180deg, #3b6cf0, #2f5bd8); color: #fff; border-color: rgba(255, 255, 255, .2); transform: scale(1.06);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .18); }
-  button:disabled { opacity: .35; cursor: default; }
-  #extend { position: relative; margin-left: 4px; }
-  #extend::before { content: ""; position: absolute; left: -9px; top: 20%; height: 60%; width: 1px; background: rgba(255, 255, 255, .12); }
-  #note { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; pointer-events: none; }
-  #note:empty { display: none; }
-  #wall { position: fixed; left: 50%; top: 20px; transform: translateX(-50%); width: max-content; max-width: min(720px, 94vw); display: flex; align-items: center; gap: 14px; padding: 14px 16px 14px 18px;
-    background: rgba(24, 26, 33, .94); color: #c3c6ce; border: 1px solid rgba(255, 255, 255, .12); border-radius: 20px; box-shadow: 0 12px 36px rgba(0, 0, 0, .42); z-index: 5; }
-  #wall[hidden] { display: none; }
-  #wall > svg { width: 24px; height: 24px; padding: 11px; flex: none; box-sizing: content-box; border-radius: 14px; background: rgba(255, 180, 84, .16); fill: #ffb454; }
-  #wall b { display: block; margin-bottom: 2px; color: #fff; font-size: 1.15em; }
-  #wall button { padding: 10px 18px; border-radius: 12px; border: 0; background: #e5484d; color: #fff; font-weight: 700; white-space: nowrap; }
-  #wall button:hover { background: #f2555a; }
-</style>
-<canvas id="screen" tabindex="0" aria-label="Ecrã do outro nó"></canvas>
-<div id="bar">
-  <button id="interact" title=""><svg viewBox="0 0 24 24"><path d="M13 3 4 14h6l-1 7 9-11h-6z"/></svg>Interagir</button>
-  <button id="control" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 1 3 3v6h1a2 2 0 0 1 2 2v6a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3v-6a2 2 0 0 1 2-2h1V5a3 3 0 0 1 3-3z"/></svg>Controlar</button>
-  <button id="sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 5V4L8 9z"/><path d="M16 8a5 5 0 0 1 0 8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Som</button>
-  <button id="extend" aria-pressed="false" title="Este ecrã passa a ser um monitor a mais do outro computador"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="13" height="10" rx="1.5"/><rect x="16" y="9" width="6" height="11" rx="1.5"/></svg>Monitor extra</button>
-  <button id="full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Ecrã inteiro</button>
-</div>
-<div id="note" role="status">A ligar…</div>
-<div id="wall" role="alert" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z"/></svg><span><b id="wallTitle"></b><span id="wallNote"></span></span><button id="abort" tabindex="-1" hidden>Abortar pedido</button></div>
 <script>
 'use strict';
 const VIEW = 40, INFO = 42, VIDEO = 43, AUDIO = 44, POINTER = 45, LEAVE = 11, BUTTON = 13, SCROLL = 14, KEY = 15, CROWD = 120, CURSORS = 121, UAC_REFUSE = 131;
-const $ = id => document.getElementById(id);
 const canvas = $('screen'), paint = canvas.getContext('2d', { desynchronized: true, alpha: false });
 const [secret, title, mode] = location.hash.slice(1).split('/');
 document.title = decodeURIComponent(title || 'Ecrã');
+$('name').firstElementChild.textContent = document.title;
 history.replaceState(null, '', '/');
 const socket = new WebSocket(`ws://${location.host}/${secret}`);
 socket.binaryType = 'arraybuffer';
-let wallEnd = 0;
-// Ao sair pede-se a imagem inteira: a que ficou é a do ecrã seguro, preta, até algo mudar lá.
-const unseen = seconds => { clearTimeout(wallEnd); const over = !seconds && !$('wall').hidden; $('wall').hidden = !seconds; if (over) { mayRefuse(false); ask(); } if (seconds) wallEnd = setTimeout(unseen, Math.min(60, seconds) * 1000, 0); };
-// Um UAC que daqui só se pode recusar. O outro não aceita nada no primeiro instante.
-let refusable = false, trying = 0;
-// O nome vem do título da janela, sem a marca dos visores nem outros carateres que não se veem.
-const there = document.title.replace(/\p{C}/gu, '').slice(0, 40);
-const wallSays = (title, text) => { $('wallTitle').textContent = title; $('wallNote').textContent = text; };
-const mayRefuse = may => {
-  if (may === refusable) return;
-  refusable = may; clearTimeout(trying); $('abort').hidden = !may; $('abort').disabled = true;
-  if (!may) return wallSays(`Autorização à espera em ${there}`, `O Windows pede uma autorização ou está bloqueado. Responda em ${there}.`);
-  wallSays(`Pedido de administrador em ${there}`, `Aqui só o pode abortar. Para aceitar, responda em ${there} ou entre lá com o rato pela borda do ecrã.`);
-  trying = setTimeout(() => { $('abort').disabled = false; }, 1000);
-};
-wallSays(`Autorização à espera em ${there}`, `O Windows pede uma autorização ou está bloqueado. Responda em ${there}.`);
-$('abort').onclick = () => {
-  send(UAC_REFUSE); $('abort').disabled = true; clearTimeout(trying); canvas.focus();
-  wallSays('A abortar o pedido…', `À espera de que ${there} o feche.`);
-  trying = setTimeout(() => { $('abort').disabled = false; wallSays('O pedido continua aberto', `${there} não aceitou abortar. Responda lá, ou autorize lá este computador.`); }, 3000);
-};
-const note = text => { $('note').textContent = text; };
-
+tell('link', { title: 'A ligar…', note: document.title, part: 'spin' });
 function send(kind, bytes = []) {
   if (socket.readyState !== 1) return;
   socket.send(new Uint8Array([kind, ...bytes]));
@@ -85,7 +16,7 @@ function send(kind, bytes = []) {
 const u16 = n => [n >> 8 & 255, n & 255];
 const i32 = n => [n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255];
 
-let audio = null, playAt = 0, hold = 0;
+let audio = null, playAt = 0;
 let extend = false, fps = 60;
 // A seta é desenhada aqui enquanto se controla: mexe logo. Presa, ou só a ver, vem na imagem.
 const ownPointer = () => controlling && !inside && !watching && !refusal;
@@ -102,6 +33,9 @@ function again(why) {
   pause = now - askedAt > 30000 ? 0 : Math.min(pause * 2 || 2000, 16000);
   later = setTimeout(() => { later = 0; askedAt = performance.now(); ask(why); }, Math.max(0, askedAt + pause - now));
 }
+
+// Uma imagem à vista responde ao que se dizia da falta dela.
+function shown() { why = ''; for (const key of ['link', 'late', 'note']) if (key !== 'note' || !ends.has(key)) tell(key); }
 
 // Imagem: só a mais recente é desenhada.
 // Parar sem erro nenhum também acontece: conta-se o que entrou e não saiu, e insiste-se no desenho.
@@ -127,10 +61,10 @@ function start(data) {
   if (decoder && decoder.state !== 'closed') decoder.close();
   codec = name;
   decoder = new VideoDecoder({
-    output(frame) { const now = performance.now(); if (!picture || now - drawing > 500) { drawing = now; requestAnimationFrame(draw); } picture?.close(); picture = frame; fed = 0; if (performance.now() > hold) note(why = ''); },
+    output(frame) { const now = performance.now(); if (!picture || now - drawing > 500) { drawing = now; requestAnimationFrame(draw); } picture?.close(); picture = frame; fed = 0; if (scenes.size) shown(); },
     error(problem) { decoder = null; waiting = true; again('erro ' + problem.message); },
   });
-  fed = 0; decoder.configure({ codec, optimizeForLatency: true });
+  tell('extend'); fed = 0; decoder.configure({ codec, optimizeForLatency: true });
 }
 // Depois de um soluço vêm muitas juntas: descodificam-se todas, que é rápido, e só a última se desenha.
 // Deitá-las fora obrigava a recomeçar, e com uma rajada em cada começo nunca mais acabava. Só uma fila
@@ -174,11 +108,16 @@ $('sound').onclick = () => { toggleSound(); ask(); canvas.focus(); };
 
 // Som ligado por padrão: alguns motores só criam o AudioContext depois de um gesto da pessoa
 // (aqui, abrir esta janela já conta); se ficar suspenso, o primeiro toque na barra retoma-o.
-socket.onopen = () => { if ('VideoDecoder' in window) { toggleSound(); if (mode === 'monitor') $('extend').onclick(); else ask(); send(20); } else note('Este navegador não consegue mostrar o ecrã. Use o Chrome, o Edge ou o Chromium.'); };
+socket.onopen = () => { if ('VideoDecoder' in window) { toggleSound(); if (mode === 'monitor') $('extend').onclick(); else ask(); send(20); } else tell('fail', { title: 'Este navegador não mostra o ecrã', note: 'Use o Chrome, o Edge ou o Chromium.', icon: 'info', tone: 'bad' }); };
 // O erro que o agente manda antes de fechar fica à vista: é ele que diz porquê.
 let why = '';
 // Sem erro a explicar, a janela sai sozinha: um programa reiniciado abre outra.
-socket.onclose = () => { note(why || 'A ligação terminou. Pode fechar esta janela.'); if (!why) setTimeout(close, 3000); };
+const quit = () => { socket.close(); close(); };
+socket.onclose = () => {
+  for (const key of [...scenes.keys()]) if (key !== 'fail') tell(key);
+  if (!scenes.has('fail')) tell('fail', { title: why || 'Terminou', note: why ? '' : 'A ligação acabou. Pode fechar esta janela.', icon: why ? 'info' : 'check', acts: [['Fechar', '', () => close()]] });
+  $('bar').hidden = true; if (!why) setTimeout(close, 3000);
+};
 socket.onmessage = ({ data }) => {
   const view = new DataView(data), kind = view.getUint8(0);
   if (kind === VIDEO) video(view);
@@ -190,8 +129,22 @@ socket.onmessage = ({ data }) => {
   else if (kind === UAC_REFUSE) mayRefuse(!!view.getUint8(1));
   else if (kind === LOCKED) askFor(!!view.getUint8(1));
   else if (kind === UNLOCKED) unlocked(view.getUint8(1));
-  else if (kind === INFO) { const info = JSON.parse(new TextDecoder().decode(data.slice(1))); if (Number.isInteger(info.unseen)) unseen(info.unseen); if (info.frameless) $('bar').style.display = 'none'; if (info.icon && info.icon.startsWith('data:image/png;base64,')) { const link = document.querySelector('link[rel=icon]') || document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon' })); link.href = info.icon; } if (info.error && info.gone) { hold = performance.now() + info.gone * 1000; note(info.error); setTimeout(() => note(why), info.gone * 1000); } else if (info.error) { note(why = info.error); if (document.pointerLockElement) document.exitPointerLock(); } if (info.cursor && ownPointer()) canvas.style.cursor = info.cursor; if (info.close) close(); }
+  else if (kind === INFO) told(JSON.parse(new TextDecoder().decode(data.slice(1))));
 };
+function told(info) {
+  if (Number.isInteger(info.unseen)) unseen(info.unseen);
+  if (info.frameless) $('bar').hidden = $('bar').dataset.never = true;
+  if (info.icon?.startsWith('data:image/png;base64,')) {
+    const link = document.querySelector('link[rel=icon]') || document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon' }));
+    link.href = info.icon;
+  }
+  if (info.error) {
+    if (!info.gone) { why = info.error; if (document.pointerLockElement) document.exitPointerLock(); }
+    tell('note', { title: info.error, icon: 'info', small: true }, info.gone * 1000);
+  }
+  if (info.cursor && ownPointer()) canvas.style.cursor = info.cursor;
+  if (info.close) close();
+}
 
 // Controle
 let controlling = true;
@@ -207,8 +160,8 @@ $('extend').onclick = () => {
   $('control').disabled = extend;
   $('sound').title = extend ? 'Este ecrã passa a ser também uma saída de som do outro computador' : '';
   $('control').setAttribute('aria-pressed', controlling); canvas.classList.toggle('look', !controlling);
-  $('extend').setAttribute('aria-pressed', extend); offer();
-  note(extend ? 'A criar o monitor extra… autorize no outro computador, se ele perguntar.' : ''); ask(); canvas.focus();
+  $('extend').setAttribute('aria-pressed', extend); withhold();
+  tell('extend', extend && { title: 'A criar o monitor…', note: 'Autorize no outro computador, se ele perguntar.', part: 'spin', small: true, acts: [['Cancelar', '', () => $('extend').onclick()]] }); ask(); canvas.focus();
 };
 $('full').onclick = async () => {
   if (document.fullscreenElement) return document.exitFullscreen();
@@ -262,6 +215,9 @@ for (let i = 1; i <= 10; i++) CODES['F' + i] = 58 + i;
 [71, 72, 73, 75, 76, 77, 79, 80, 81, 82].forEach((code, i) => { CODES['Numpad' + [7, 8, 9, 4, 5, 6, 1, 2, 3, 0][i]] = code; });
 canvas.onkeydown = canvas.onkeyup = event => {
   const code = CODES[event.code];
+  // O PIN escreve-se aqui: enquanto o pedem, nenhuma tecla carregada segue para o outro lado.
+  if (asking && event.type === 'keydown') return box.focus();
+  if (asking && !held.has(code)) return;
   if (!controlling || !code) return;
   event.preventDefault();
   // O mesmo atalho que traz o rato de volta quando atravessa a borda.
@@ -271,5 +227,6 @@ canvas.onkeydown = canvas.onkeyup = event => {
 // O que se copiou de um lado cola-se do outro.
 addEventListener('focus', () => send(20));
 addEventListener('blur', () => { release(); send(21); });
+$('leaving').onclick = quit;
 canvas.focus();
 </script>

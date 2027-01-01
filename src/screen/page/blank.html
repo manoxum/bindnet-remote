@@ -1,15 +1,10 @@
-<style>
-  #blank { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: 90%; padding: 8px 14px;
-    background: #1b1d21; border-radius: 10px; text-align: center; pointer-events: none; }
-</style>
-<div id="blank" role="status" hidden></div>
 <script>
 'use strict';
 // Diz porque não há imagem: nada chegou, ou o que chega é todo preto. Só vigia até à primeira imagem
 // que se veja: daí em diante não custa nada.
 {
-  const LATE = 'Ainda sem imagem do outro computador. Veja se ele está ligado e se está a pedir autorização no ecrã dele.';
-  const BLACK = 'A imagem chega toda preta: o ecrã do outro computador pode estar apagado ou bloqueado, ou a janela não se deixa capturar.';
+  const LATE = { title: 'Ainda não há imagem', note: 'O outro computador pode estar desligado ou à espera de uma autorização no ecrã dele.', icon: 'eye', acts: [['Tentar de novo', 'main', () => ask('pedido')]] };
+  const BLACK = { title: 'O ecrã de lá está preto', note: 'Pode estar apagado ou bloqueado, ou a janela não se deixa capturar.', icon: 'eye', small: true };
   const probe = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }).getContext('2d', { willReadFrequently: true });
   const black = () => {
     probe.drawImage(canvas, 0, 0, 32, 32);
@@ -20,7 +15,7 @@
   let arrived = false, dark = 0, watch = 0;
   setTimeout(() => {
     // Um erro do agente, ou o pedido do monitor extra, já dizem o que se passa.
-    if (!arrived && socket.readyState === 1 && !why && ['', 'A ligar…'].includes($('note').textContent)) note(LATE);
+    if (!arrived && socket.readyState === 1 && !why && !extend) tell('late', LATE);
   }, 8000);
   socket.addEventListener('message', ({ data }) => {
     if (arrived || new DataView(data).getUint8(0) !== VIDEO) return;
@@ -28,10 +23,10 @@
     watch = setInterval(() => {
       // Antes de se desenhar a primeira, a tela tem o tamanho de origem.
       if (canvas.width === 300 && canvas.height === 150) return;
-      if (black()) { if (++dark >= 3) { $('blank').textContent = BLACK; $('blank').hidden = false; } return; }
-      $('blank').hidden = true; clearInterval(watch);
+      if (black()) { if (++dark >= 3) tell('black', BLACK); return; }
+      tell('black'); clearInterval(watch);
     }, 1000);
   });
-  socket.addEventListener('close', () => { clearInterval(watch); $('blank').hidden = true; });
+  socket.addEventListener('close', () => { clearInterval(watch); tell('black'); });
 }
 </script>
