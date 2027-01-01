@@ -1,7 +1,7 @@
 # A janela: moldura do sistema, a imagem descodificada pela placa e o tamanho que acompanha a origem.
 
 
-class Viewer(Notes, Shape):
+class Viewer(Notes, Shape, Pin):
     def __init__(self, app):
         self.link = Link()
         self.projecting = MODE == 'project'
@@ -34,16 +34,12 @@ class Viewer(Notes, Shape):
         bus.connect('message::error', lambda _bus, message: self.broke(message.parse_error()[0].message))
         self.pipeline.set_state(Gst.State.PLAYING)
         if self.projecting:
-            self.window.fullscreen_on_monitor(screen)
+            self.pin(monitors, screen)
         else:
             self.window.set_default_size(960, 600)
         self.window.present()
         self.link.view(self.wide, self.tall, self.fps)
         threading.Thread(target=self.receive, daemon=True).start()
-
-    def find_monitor(self, monitors):
-        """O monitor escolhido na grelha, pelo nome que o GNOME lhe dá; sem ele, o principal."""
-        return next((monitor for monitor in monitors if monitor.get_connector() == MONITOR), monitors.get_item(0))
 
     def receive(self):
         for kind, data in self.link.messages(lambda: GLib.idle_add(self.late), lambda: GLib.idle_add(self.seen)):

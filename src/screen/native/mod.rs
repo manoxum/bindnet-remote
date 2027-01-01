@@ -16,6 +16,7 @@ const SCRIPT: &str = concat!(
     include_str!("icon.py"),
     include_str!("notes.py"),
     include_str!("shape.py"),
+    include_str!("pin.py"),
     include_str!("window.py")
 );
 /// O Python da distribuição é o que tem as ligações ao GTK.
