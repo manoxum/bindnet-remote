@@ -16,7 +16,7 @@ pub use held::{Held, SILENCE};
 pub use helper::{Helper, MAX_CONTROLLERS, signed_by};
 pub use identity::{Identity, PublicKey, fingerprint, parse_key};
 pub use mode::Mode;
-pub use policy::Desktop;
+pub use policy::{Asking, Desktop};
 
 /// Onde o ajudante atende o agente da pessoa.
 pub const PIPE: &str = r"\\.\pipe\bindnet-uac";

@@ -45,7 +45,7 @@ impl Picture {
         &self.pixels
     }
 
-    fn tiles(&self) -> usize {
+    pub(super) fn tiles(&self) -> usize {
         self.width.div_ceil(TILE) * self.height.div_ceil(TILE)
     }
 
@@ -58,7 +58,7 @@ impl Picture {
     }
 
     /// Os quadrados diferentes; todos, se não houver com que comparar ou se o tamanho mudou.
-    fn changed(&self, before: Option<&Self>) -> Vec<usize> {
+    pub(super) fn changed(&self, before: Option<&Self>) -> Vec<usize> {
         let same = |other: &Self, tile| self.rows(tile).all(|row| self.pixels[row.clone()] == other.pixels[row]);
         let before = before.filter(|other| other.size() == self.size());
         (0..self.tiles()).filter(|tile| before.is_none_or(|other| !same(other, *tile))).collect()

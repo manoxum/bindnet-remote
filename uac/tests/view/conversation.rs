@@ -11,6 +11,7 @@ fn both_ways_and_nothing_in_the_clear() {
     let (mut helper, mut viewer) = case.joined();
     for content in [b"Windows Command Processor".to_vec(), vec![], vec![7; MAX_PIECE]] {
         let image = helper.seal(&content, now).unwrap();
+        assert!([1024, 4096, 16384, 2 + MAX_PIECE].contains(&(image.len() - 33)), "o tamanho diz o que lá vai");
         assert!(content.is_empty() || !image.windows(8).any(|part| part == &content[..8]));
         assert_eq!(viewer.open(&image, now), Ok(content));
     }
@@ -58,8 +59,9 @@ fn nothing_comes_back_to_who_sent_it_nor_from_another_session() {
     let now = case.now;
     let (mut helper, mut viewer) = case.joined();
     let (image, click) = (helper.seal(&[7; 1 + MAX_REPLY], now).unwrap(), viewer.seal(b"clique", now).unwrap());
-    assert_eq!(refusal(helper.open(&image, now)), Refused::Signature);
-    assert_eq!(refusal(viewer.open(&click, now)), Refused::Signature);
+    // Os tamanhos de cada sentido já não se confundem.
+    assert_eq!(refusal(helper.open(&image, now)), Refused::Malformed);
+    assert_eq!(refusal(viewer.open(&click, now)), Refused::Malformed);
     case.offer.again(&case.helper).unwrap();
     let (mut helper, mut viewer) = case.joined();
     assert_eq!(refusal(helper.open(&click, now)), Refused::Signature);

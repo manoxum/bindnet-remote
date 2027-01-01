@@ -3,8 +3,11 @@
 use std::time::{Duration, Instant};
 
 mod reply;
+mod settle;
 
 pub use reply::Reply;
+
+use settle::Settle;
 
 use super::picture::{Look, Picture, Prompt, pieces};
 use crate::{Key, Mode, Refused};
@@ -34,13 +37,14 @@ pub struct Desk {
     /// A caminho: enquanto não a mostrar, não segue outra.
     sent: Option<(u32, Picture)>,
     shown: Option<(u32, Picture)>,
+    settle: Option<Settle>,
     armed: Option<Instant>,
     acted: Option<Instant>,
 }
 
 impl Desk {
     pub fn new(prompt: Prompt) -> Self {
-        Self { prompt, last: 0, sent: None, shown: None, armed: None, acted: None }
+        Self { prompt, last: 0, sent: None, shown: None, settle: None, armed: None, acted: None }
     }
 
     /// Os pedaços a enviar; `None` se nada mudou, se a anterior ainda vai a caminho ou se é de outro pedido.
@@ -65,7 +69,7 @@ impl Desk {
             Reply::Leave => Ok(Act::Leave),
             Reply::Shown(number) => {
                 let sent = self.sent.take_if(|(sent, _)| *sent == number).ok_or(Refused::Malformed)?;
-                self.shown = Some(sent);
+                self.arrived(sent, now);
                 Ok(Act::Nothing)
             }
             Reply::Arm(number) => {
@@ -78,11 +82,14 @@ impl Desk {
                 if usize::from(x) >= width || usize::from(y) >= height {
                     return Err(Refused::Malformed);
                 }
-                Ok(self.decide(now, lag, current, Act::Click(x, y)))
+                let still = self.settle.as_ref().is_some_and(|settle| settle.still_at(x, y, now));
+                Ok(self.decide(now, lag, still, current, Act::Click(x, y)))
             }
             Reply::Press(number, key) => {
                 self.seen(number)?;
-                Ok(self.decide(now, lag, current, Act::Press(key)))
+                // Recusar nunca faz mal: a Esc não espera.
+                let still = key == Key::Escape || self.settle.as_ref().is_some_and(|settle| settle.still(now));
+                Ok(self.decide(now, lag, still, current, Act::Press(key)))
             }
         }
     }
@@ -92,12 +99,25 @@ impl Desk {
         self.shown.as_ref().filter(|(shown, _)| *shown == number).map(|(_, picture)| picture).ok_or(Refused::Malformed)
     }
 
-    fn decide(&mut self, now: Instant, lag: Option<Duration>, current: impl FnOnce() -> Option<Look>, act: Act) -> Act {
+    /// Quem vê tem esta imagem à frente. Se mudou de tamanho, os botões mudaram de sítio: «Responder» recomeça a contar.
+    fn arrived(&mut self, sent: (u32, Picture), now: Instant) {
+        let before = self.shown.as_ref().map(|(_, before)| before).filter(|before| before.size() == sent.1.size());
+        match (&mut self.settle, before) {
+            (Some(settle), Some(before)) => settle.change(&sent.1.changed(Some(before)), now),
+            _ => {
+                self.settle = Some(Settle::new(&sent.1, now));
+                self.armed = self.armed.map(|_| now);
+            }
+        }
+        self.shown = Some(sent);
+    }
+
+    fn decide(&mut self, now: Instant, lag: Option<Duration>, still: bool, current: impl FnOnce() -> Option<Look>, act: Act) -> Act {
         let ready = self.armed.is_some_and(|at| now.duration_since(at) >= Mode::Prompt.grace());
         let apart = self.acted.is_none_or(|at| now.duration_since(at) >= APART);
         let fresh = lag.is_some_and(|lag| lag <= FRESH);
         let same = |now: Look| now.prompt == self.prompt && self.shown.as_ref().is_some_and(|(_, seen)| *seen == now.picture);
-        if !(ready && apart && fresh && current().is_some_and(same)) {
+        if !(ready && still && apart && fresh && current().is_some_and(same)) {
             return Act::Refuse;
         }
         self.acted = Some(now);

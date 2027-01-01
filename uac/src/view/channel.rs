@@ -1,9 +1,13 @@
 //! A conversa cifrada entre o ajudante e quem vê. Contadores estritos nos dois sentidos: uma mensagem a
 //! menos, repetida ou mexida acaba com a sessão. Sem isto, o agente podia retirar pedaços e deixar o nome de
 //! um pedido por cima de outro.
+mod body;
+
 use std::time::{Duration, Instant};
 
 use ring::aead::{Aad, LessSafeKey, Nonce};
+
+use body::{content, padded, sized};
 
 use super::SEALED;
 use super::pulse::Pulse;
@@ -64,16 +68,7 @@ impl Channel {
     /// Cifra-se cada pedaço só quando vai sair: leva a última mensagem recebida, e em fila envelhecia.
     pub fn seal(&mut self, content: &[u8], now: Instant) -> Result<Vec<u8>, Refused> {
         self.usable(now)?;
-        let mut body = match self.role {
-            Role::Helper if content.len() <= MAX_PIECE => content.to_vec(),
-            Role::Viewer if content.len() <= MAX_REPLY => {
-                let mut body = vec![content.len() as u8];
-                body.extend_from_slice(content);
-                body.resize(1 + MAX_REPLY, 0);
-                body
-            }
-            _ => return Err(Refused::Malformed),
-        };
+        let mut body = padded(self.role, content).ok_or(Refused::Malformed)?;
         let (seal, _) = self.keys.as_ref().ok_or(Refused::Closed)?;
         self.sent += 1;
         let head = head(self.sent, self.received);
@@ -98,10 +93,7 @@ impl Channel {
     }
 
     fn check(&mut self, message: &[u8]) -> Result<Vec<u8>, Refused> {
-        let fits = match self.role {
-            Role::Helper => message.len() == HEAD + 1 + MAX_REPLY + TAG,
-            Role::Viewer => (HEAD + TAG..=HEAD + MAX_PIECE + TAG).contains(&message.len()),
-        };
+        let fits = message.len().checked_sub(HEAD + TAG).is_some_and(|size| sized(self.role, size));
         if !fits || message[0] != SEALED {
             return Err(Refused::Malformed);
         }
@@ -119,14 +111,7 @@ impl Channel {
             return Err(Refused::Malformed);
         }
         self.received = next;
-        if self.role == Role::Helper {
-            let length = usize::from(body.remove(0));
-            if length > MAX_REPLY || body[length..].iter().any(|byte| *byte != 0) {
-                return Err(Refused::Malformed);
-            }
-            body.truncate(length);
-        }
-        Ok(body)
+        content(self.role, &body).ok_or(Refused::Malformed)
     }
 }
 

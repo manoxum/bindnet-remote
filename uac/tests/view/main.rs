@@ -3,6 +3,7 @@ mod answer;
 mod conversation;
 mod hello;
 mod picture;
+mod settle;
 mod target;
 mod whole;
 
