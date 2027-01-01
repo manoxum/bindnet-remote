@@ -27,6 +27,15 @@ class Notes(Wall):
             self.dock.add_controller(over)
         return self.dock
 
+    def with_handle(self, picture):
+        """Um traço verde ao meio da base: diz que a doca sobe dali. Com ela aberta não faz falta."""
+        self.handle = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.END, can_target=False, width_request=80, height_request=4, margin_bottom=4, visible=False)
+        self.handle.add_css_class('bn-handle')
+        self.dock.connect('notify::reveal-child', lambda dock, _: self.handle.set_visible(not dock.get_reveal_child()))
+        whole = Gtk.Overlay(child=picture, vexpand=True)
+        whole.add_overlay(self.handle)
+        return whole
+
     def rest_at(self, x, y):
         """Em projeção a doca está escondida: abre com o rato parado ao meio da última linha da imagem."""
         if self.resting:
@@ -88,7 +97,7 @@ class Notes(Wall):
 
     def countdown(self, seconds):
         after = 'este monitor fica livre' if self.projecting else 'a janela fecha'
-        self.dock.tell('lost', scene('A ligação caiu', f'Volta sozinha. Se não voltar, {after}.', tone='warn', part=seconds / GRACE,
+        self.dock.tell('lost', scene('A ligação caiu', f'Volta sozinha. Se não voltar, {after}.', tone='warn', part=seconds / GRACE, still=True,
                                      clock=f'{seconds // 60}:{seconds % 60:02d}', acts=(('Encerrar agora', '', self.window.close, True),)))
 
     def stay(self):
@@ -107,7 +116,7 @@ class Notes(Wall):
         return self.dock.tell('link', None)
 
     def stopped(self):
-        self.dock.tell('note', scene('A imagem parou', 'A tentar de novo…', part='spin', small=True))
+        self.dock.tell('note', scene('A imagem parou', 'A tentar de novo…', part='spin', small=True, still=True))
 
     def say(self, words, gone):
         return self.dock.tell('note', scene(words, icon='dialog-information-symbolic', small=True) if words else None, gone)

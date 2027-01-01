@@ -4,9 +4,9 @@ THERE = ''.join(filter(str.isprintable, TITLE))[:40]  # sem a marca dos visores 
 ORDER = 'lost', 'wall', 'hold', 'back', 'note', 'busy', 'late', 'link', 'exit', 'menu'  # de cada vez vê-se a mais urgente
 
 
-def scene(title, note='', icon='', tone='', part=None, clock='', acts=(), small=False):
-    """`acts`: (texto, estilo, o que faz, se já se pode carregar)."""
-    return dict(title=title, note=note, icon=icon, tone=tone, part=part, clock=clock, acts=acts, small=small)
+def scene(title, note='', icon='', tone='', part=None, clock='', acts=(), small=False, still=False):
+    """`acts`: (texto, estilo, o que faz, se já se pode carregar); `still`: a imagem que se vê já passou."""
+    return dict(title=title, note=note, icon=icon, tone=tone, part=part, clock=clock, acts=acts, small=small, still=still)
 
 
 def bright():
@@ -22,6 +22,8 @@ def text(name, **more):
 
 
 class Dock(Gtk.Revealer):
+    dim = staticmethod(lambda still: None)
+
     def __init__(self):
         super().__init__(transition_type=Gtk.RevealerTransitionType.SLIDE_UP, transition_duration=220, visible=False)
         self.scenes, self.timers, self.acts = {}, {}, None
@@ -61,6 +63,7 @@ class Dock(Gtk.Revealer):
 
     def draw(self):
         top = next((self.scenes[key] for key in ORDER if key in self.scenes), None)
+        self.dim(bool(top and top['still']))
         if top is None:
             return self.set_reveal_child(False)
         small = top['small']
