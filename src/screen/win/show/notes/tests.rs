@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use windows_sys::Win32::Graphics::Gdi::*;
 
+use super::base::opens;
 use super::dock::motion::Shown;
 use super::draw::{View, measure, orb};
 use super::layout::{Plan, plan};
@@ -77,6 +78,14 @@ fn it_rises_from_the_base_of_its_own_monitor_and_goes_when_the_mouse_leaves() {
     shown.wanted = 0;
     (0..20).for_each(|_| drop(shown.step(area, out)));
     assert_eq!(shown.tall, 0);
+}
+
+#[test]
+fn only_the_middle_of_the_last_line_opens_the_commands() {
+    let size = (1920, 1080);
+    assert!(opens((960, 1079), size) && opens((870, 1079), size) && opens((1050, 1079), size));
+    assert!(!opens((860, 1079), size) && !opens((1060, 1079), size), "é da barra de tarefas do outro");
+    assert!(!opens((960, 1078), size));
 }
 
 /// Com `BINDNET_DOCK_SHOTS=<pasta>`, escreve cada cena como se vê no monitor.

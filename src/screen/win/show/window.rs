@@ -139,7 +139,7 @@ unsafe extern "system" fn proc(window: HWND, message: u32, first: WPARAM, second
         // Nem o protetor de ecrã nem o menu da janela: as teclas são do outro computador.
         WM_SYSCOMMAND if [SC_KEYMENU, SC_SCREENSAVE, SC_MONITORPOWER].contains(&(first as u32 & 0xfff0)) => return 0,
         WM_MOUSEMOVE => with(|state| {
-            state.notes.touch((second >> 16) as i16, state.input.dragging());
+            state.notes.touch(second, state.input.dragging());
             state.input.take(window, message, first, second)
         })
         .flatten(),

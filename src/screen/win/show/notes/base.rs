@@ -1,6 +1,7 @@
 //! Os comandos da doca: abrem quando o rato fica na base do monitor, e cada botão faz o que diz.
 use std::sync::atomic::Ordering;
 
+use windows_sys::Win32::Foundation::LPARAM;
 use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
 use super::scene::Press;
@@ -9,7 +10,14 @@ use crate::screen::win::show::link::Link;
 use crate::screen::win::show::sound::MUTED;
 
 /// Quanto o rato tem de ficar na base para os comandos abrirem.
-const DWELL: u32 = 400;
+const DWELL: u32 = 1000;
+/// Só ao meio da base, em píxeis: à volta costuma estar a barra de tarefas do outro computador.
+const MIDDLE: i32 = 180;
+
+/// O ponto é o que abre os comandos, num monitor deste tamanho?
+pub(super) fn opens((x, y): (i32, i32), (width, height): (i32, i32)) -> bool {
+    y >= height - 1 && (x - width / 2).abs() <= MIDDLE / 2
+}
 
 impl Notes {
     /// Carregou-se num botão da doca.
@@ -37,10 +45,11 @@ impl Notes {
         self.start(HINT_TIMER, HINT);
     }
 
-    /// O rato na última linha do monitor abre os comandos, se lá ficar: passar por ela, ou arrastar até ela,
+    /// O rato ao meio da última linha do monitor abre os comandos, se lá ficar: passar por ela, ou arrastar até ela,
     /// é do outro computador.
-    pub fn touch(&mut self, y: i16, dragging: bool) {
-        let touching = !dragging && i32::from(y) >= self.area.3 - 1;
+    pub fn touch(&mut self, at: LPARAM, dragging: bool) {
+        let at = (i32::from(at as i16), i32::from((at >> 16) as i16));
+        let touching = !dragging && opens(at, (self.area.2, self.area.3));
         if std::mem::replace(&mut self.touching, touching) != touching {
             if touching { self.start(BASE_TIMER, DWELL) } else { self.stop(BASE_TIMER) }
         }
