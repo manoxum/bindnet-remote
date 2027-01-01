@@ -36,7 +36,7 @@ pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_
 #[cfg(target_os = "linux")]
 pub use system::{identify, layout_notice, window_capture_allowed, window_cast};
 #[cfg(all(windows, not(test)))]
-pub use system::{uac_allows, uac_knows_lock, uac_knows_view, uac_view_close, uac_view_forward};
+pub use system::{uac_allows, uac_knows, uac_knows_view, uac_view_close, uac_view_forward};
 #[cfg(windows)]
 pub use system::{uac_close, uac_forward};
 

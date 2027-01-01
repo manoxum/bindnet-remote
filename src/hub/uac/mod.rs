@@ -76,7 +76,7 @@ impl Hub {
         let Some(peer) = self.peers.get(node) else { return false };
         let able = peer.greeting.as_ref().is_some_and(|greeting| match self.uac_mode() {
             Some(Mode::Window) => greeting.can.signs_windows,
-            Some(Mode::Lock) => greeting.can.signs_lock && peer.trust.theirs.is_some_and(|key| gate::knows_lock(&key)),
+            Some(Mode::Lock) => greeting.can.signs_lock && peer.trust.theirs.is_some_and(|key| gate::knows(Mode::Lock, &key)),
             _ => false,
         });
         // Quem só vê não assina nada.
