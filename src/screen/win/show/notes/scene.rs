@@ -66,6 +66,8 @@ pub struct Scene {
     pub tone: Tone,
     /// O orbe sem ondas: não há ligação.
     pub still: bool,
+    /// Não está a chegar imagem: só então o orbe se mexe.
+    pub alone: bool,
     pub badge: Option<&'static str>,
     pub clock: Option<u32>,
     pub title: String,
@@ -78,7 +80,7 @@ fn button(label: &'static str, press: Press, look: Look) -> Button {
 }
 
 fn scene(size: Size, title: &str, note: &str) -> Scene {
-    Scene { size, ring: None, tone: Tone::Plain, still: false, badge: None, clock: None, title: title.into(), note: note.into(), buttons: vec![] }
+    Scene { size, ring: None, tone: Tone::Plain, still: false, alone: false, badge: None, clock: None, title: title.into(), note: note.into(), buttons: vec![] }
 }
 
 pub fn deck(name: &str, sound: bool) -> Scene {
@@ -115,11 +117,16 @@ pub fn wall(wall: &Wall) -> Scene {
 
 pub fn late() -> Scene {
     let buttons = vec![button("Tentar de novo", Press::Again, Look::Main), button("Encerrar", Press::End, Look::Plain)];
-    Scene { badge: Some("\u{e7b3}"), buttons, ..scene(Size::Sheet, "Ainda não há imagem", "O outro computador pode estar à espera de uma autorização.") }
+    Scene {
+        alone: true,
+        badge: Some("\u{e7b3}"),
+        buttons,
+        ..scene(Size::Sheet, "Ainda não há imagem", "O outro computador pode estar à espera de uma autorização.")
+    }
 }
 
 pub fn stopped() -> Scene {
-    Scene { ring: Some(Ring::Spin), ..scene(Size::Note, "A imagem parou", "A tentar de novo…") }
+    Scene { ring: Some(Ring::Spin), alone: true, ..scene(Size::Note, "A imagem parou", "A tentar de novo…") }
 }
 
 pub fn back(name: &str) -> Scene {

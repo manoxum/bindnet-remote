@@ -14,14 +14,17 @@ unsafe fn paint(window: HWND) {
         let mut about: PAINTSTRUCT = std::mem::zeroed();
         let dc = BeginPaint(window, &mut about);
         SHOWN.with_borrow(|shown| {
-            let Some((area, Shown { scene, plan, dots, hover, since, .. })) = shown else { return };
+            let Some((area, shown)) = shown else { return };
+            let Shown { scene, plan, dots, hover, since, .. } = shown;
+            // Parado, as ondas ficam sempre no mesmo sítio.
+            let seconds = if shown.moves() { since.elapsed().as_secs_f64() } else { 1.0 };
             let back = CreateCompatibleDC(dc);
             let RECT { left, top, right, bottom } = about.rcPaint;
             let map = CreateCompatibleBitmap(dc, right - left, bottom - top);
             let old = SelectObject(back, map);
             // Só o pedaço que mudou: quase sempre o orbe.
             SetViewportOrgEx(back, -left, -top, std::ptr::null_mut());
-            View { scene, plan, width: area.2, dots: *dots, hover: *hover, seconds: since.elapsed().as_secs_f64() }.paint(back);
+            View { scene, plan, width: area.2, dots: *dots, hover: *hover, seconds }.paint(back);
             BitBlt(dc, left, top, right - left, bottom - top, back, left, top, SRCCOPY);
             SelectObject(back, old);
             DeleteObject(map);

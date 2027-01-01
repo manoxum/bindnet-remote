@@ -2,7 +2,7 @@
 use std::time::Instant;
 
 use super::super::layout::Plan;
-use super::super::scene::{Ring, Scene, Size};
+use super::super::scene::{Scene, Size};
 
 /// Quantos passos leva a subir ou a descer.
 const STEPS: i32 = 6;
@@ -38,9 +38,10 @@ pub struct Step {
 }
 
 impl Shown {
-    /// Se o orbe se mexe: as ondas, ou o anel à procura.
+    /// Se o orbe se mexe: as ondas, ou o anel à procura. Com imagem a chegar fica quieto: cada passo obrigava o
+    /// Windows a compor o ecrã outra vez, e a imagem atrasava-se.
     pub fn moves(&self) -> bool {
-        !self.calm && (!self.scene.still || self.scene.ring == Some(Ring::Spin))
+        !self.calm && self.scene.alone
     }
 
     /// A janela cresce a partir da base: nunca passa para um monitor que esteja por baixo deste.

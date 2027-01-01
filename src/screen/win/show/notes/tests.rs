@@ -88,6 +88,15 @@ fn only_the_middle_of_the_last_line_opens_the_commands() {
     assert!(!opens((960, 1078), size));
 }
 
+#[test]
+fn the_orb_only_moves_while_no_image_comes() {
+    for (name, scene) in all() {
+        let plan = plan(&scene, 1920, 96, rough(96));
+        let shown = Shown { scene, plan, dots: 96, hover: None, tall: 0, wanted: 0, away: 0, since: Instant::now(), calm: false };
+        assert_eq!(shown.moves(), ["sem-imagem", "parada"].contains(&name), "{name}");
+    }
+}
+
 /// Com `BINDNET_DOCK_SHOTS=<pasta>`, escreve cada cena como se vê no monitor.
 #[test]
 fn shots_when_asked() {
