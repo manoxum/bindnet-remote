@@ -119,7 +119,8 @@ fn a_held_click_shows_its_age() {
 fn a_slow_but_honest_network_keeps_it_alive() {
     let mut case = case();
     let (mut helper, mut viewer) = case.joined();
-    let (mut images, mut signals): (VecDeque<(Instant, Vec<u8>)>, VecDeque<(Instant, Vec<u8>)>) = Default::default();
+    let mut images: VecDeque<(Instant, Vec<u8>)> = VecDeque::new();
+    let mut signals = images.clone();
     for step in 0..2000u64 {
         let now = case.now + Duration::from_millis(step * 50);
         while let Some((_, image)) = images.pop_front_if(|(due, _)| *due <= now) {
