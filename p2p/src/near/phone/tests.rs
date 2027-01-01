@@ -7,9 +7,17 @@ use crate::near::{AUDIO, VIDEO};
 const KEY: u8 = 15;
 const TEXT: u8 = 16;
 
+/// No Windows um socket IPv6 só aceita IPv4 se isso lhe for pedido, como o Java faz.
+fn both_families() -> UdpSocket {
+    let socket = socket2::Socket::new(socket2::Domain::IPV6, socket2::Type::DGRAM, None).unwrap();
+    socket.set_only_v6(false).unwrap();
+    socket.bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0)).into()).unwrap();
+    socket.into()
+}
+
 /// O app e um computador que atende, cada um no seu fio. `v6`: o socket do app é das duas famílias, como o do Java.
 fn pair(v6: bool) -> (Arc<Phone>, Arc<Phone>) {
-    let here = |v6: bool| if v6 { UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)) } else { UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)) }.unwrap();
+    let here = |v6: bool| if v6 { both_families() } else { UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap() };
     let phone = Arc::new(Phone::open(here(v6), Duration::from_secs(3)).unwrap());
     let computer = Arc::new(Phone::open(here(false), Duration::from_secs(3)).unwrap());
     let (offer, answer) = (phone.offer().to_vec(), computer.offer().to_vec());
