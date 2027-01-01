@@ -8,7 +8,7 @@ use crate::identity::{PublicKey, verify};
 use crate::{GESTURE, GESTURE_SIZE, Gesture, Mode, Refused};
 
 pub const MAX_CONTROLLERS: usize = 8;
-const BAD_LIMIT: u32 = 16;
+pub(crate) const BAD_LIMIT: u32 = 16;
 
 pub struct Helper {
     mode: Mode,
