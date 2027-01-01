@@ -1,7 +1,7 @@
 //! Escolher e configurar o codificador H.264 do Media Foundation para atraso mínimo.
 use anyhow::{Context, Result};
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{GUID, Interface};
 
@@ -15,8 +15,8 @@ pub struct Shape {
     pub rate: u32,
 }
 
-/// Os codificadores da placa gráfica, do preferido para o menos.
-pub fn hardware() -> Vec<IMFTransform> {
+/// Os codificadores da placa gráfica, do preferido para o menos. Só se liga o que se vai experimentar.
+pub fn hardware() -> Vec<IMFActivate> {
     let wanted = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_H264 };
     let (mut list, mut count) = (std::ptr::null_mut(), 0);
     let flags = MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER;
@@ -25,16 +25,10 @@ pub fn hardware() -> Vec<IMFTransform> {
         if MFTEnumEx(MFT_CATEGORY_VIDEO_ENCODER, flags, None, Some(&wanted), &mut list, &mut count).is_err() || list.is_null() {
             return Vec::new();
         }
-        let found = (0..count as usize).filter_map(|index| (*list.add(index)).take()?.ActivateObject::<IMFTransform>().ok()).collect();
+        let found = (0..count as usize).filter_map(|index| (*list.add(index)).take()).collect();
         CoTaskMemFree(Some(list as *const _));
         found
     }
-}
-
-/// O que vem com o Windows e usa o processador.
-pub fn software() -> Result<IMFTransform> {
-    // SAFETY: classe do próprio Windows.
-    unsafe { CoCreateInstance(&CMSH264EncoderMFT, None, CLSCTX_INPROC_SERVER) }.context("este Windows não tem codificador H.264")
 }
 
 pub fn configure(transform: &IMFTransform, shape: Shape) -> Result<()> {

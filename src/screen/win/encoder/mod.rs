@@ -8,18 +8,23 @@ use windows::Win32::Graphics::Direct3D11::{ID3D11Device, ID3D11DeviceContext, ID
 use windows::Win32::Media::MediaFoundation::*;
 use windows::core::Interface;
 
-use super::mft::{self, Shape};
-use super::sample;
+use codec::Codec;
+pub use mft::Shape;
+
+mod codec;
+mod mft;
+mod sample;
+#[cfg(test)]
+mod tests;
 
 // Quanto se espera pela imagem antes de dar a seguinte, e por um codificador calado.
 const PATIENCE: Duration = Duration::from_millis(100);
 const STUCK: Duration = Duration::from_secs(3);
 
 pub struct Encoder {
-    transform: IMFTransform,
-    /// Só o da placa; e quantas imagens já pediu.
-    events: Option<IMFMediaEventGenerator>,
-    wanted: u32,
+    transform: Codec,
+    events: Option<IMFMediaEventGenerator>, // só o da placa
+    wanted: u32,                            // as imagens que já pediu
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     _manager: Option<IMFDXGIDeviceManager>,
@@ -32,15 +37,15 @@ impl Encoder {
     }
 
     pub fn open(device: &ID3D11Device, context: &ID3D11DeviceContext, shape: Shape) -> Result<Encoder> {
-        for transform in mft::hardware() {
-            if let Ok(encoder) = Encoder::start(transform, true, device, context, shape) {
+        for maker in mft::hardware() {
+            if let Ok(encoder) = Codec::hardware(maker).and_then(|codec| Encoder::start(codec, true, device, context, shape)) {
                 return Ok(encoder);
             }
         }
-        Encoder::start(mft::software()?, false, device, context, shape)
+        Encoder::start(Codec::software()?, false, device, context, shape)
     }
 
-    fn start(transform: IMFTransform, card: bool, device: &ID3D11Device, context: &ID3D11DeviceContext, shape: Shape) -> Result<Encoder> {
+    fn start(transform: Codec, card: bool, device: &ID3D11Device, context: &ID3D11DeviceContext, shape: Shape) -> Result<Encoder> {
         let (mut manager, mut events) = (None, None);
         // SAFETY: preparação documentada de um codificador, pela ordem pedida.
         unsafe {

@@ -11,9 +11,8 @@ use super::super::{Media, Output, pace::Pace};
 use super::capture::Capture;
 use super::convert::Converter;
 use super::device;
-use super::encoder::Encoder;
+use super::encoder::{Encoder, Shape};
 use super::meter::Meter;
-use super::mft::Shape;
 use super::pointer::Pointer;
 use super::veil::Veil;
 use crate::input::{Extension, Host, Source};
@@ -42,6 +41,10 @@ pub async fn share_source(source: Source, request: ViewRequest, rate: u32, outpu
     let (theirs, paced) = (output.clone(), pace.clone());
     let spawned = thread::Builder::new().name("ecra".into()).spawn(move || {
         if let Err(problem) = video(&source.element, request, rate, &theirs, &paced, &rooms, &sent) {
+            // Trocada por outra, também acaba em erro: já ninguém a vê.
+            if !theirs.is_closed() {
+                eprintln!("ecra: a captura parou: {problem:#}");
+            }
             let _ = theirs.send(Media::Problem(format!("a captura do ecrã parou: {problem:#}")));
         }
     });
