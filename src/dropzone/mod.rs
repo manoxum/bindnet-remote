@@ -97,13 +97,16 @@ pub enum Given {
     Caught(Vec<PathBuf>),
 }
 
-#[cfg(all(windows, test))]
-pub use other::hooked;
 #[cfg(test)]
 pub use other::{ASKED, CANCELLED, CARRIED, DROPPED, GHOSTS, LANDS, PREVIEWS, RELEASED, RESUMED, SHOWN, SPOT, TAKES, UNUSED};
 /// Onde não há faixa (macOS) e nos ensaios, que não abrem janelas.
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
 pub use other::{aim, ask, can_carry, cancel_drag, carrying, dismiss, released, show};
+#[cfg(all(windows, test))]
+pub use other::{
+    catch::{Catch, light},
+    hooked,
+};
 
 #[cfg(any(test, not(any(windows, target_os = "linux"))))]
 mod other;

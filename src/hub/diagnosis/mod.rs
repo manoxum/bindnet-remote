@@ -40,6 +40,7 @@ impl Hub {
             _ if !self.admits(node) => "recusada: já cá está o máximo de pessoas",
             _ if !peer.node.drives_me() => "recusada: este computador só o deixa ver",
             _ if !self.ready => "recebida, mas o sistema ainda não deu a permissão para mexer aqui",
+            _ if self.shuts_out(node) => "recusada: ecrã seguro (UAC ou bloqueio) à frente",
             _ => "aceite",
         };
         eprintln!("entrada de {}: {outcome}", peer.node.name);

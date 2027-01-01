@@ -78,6 +78,17 @@ impl Pilot {
         screens.into_iter().min_by(|a, b| away(&a.1).total_cmp(&away(&b.1))).unwrap_or((HOME, Area { x: 0.0, y: 0.0, width: 1.0, height: 1.0 }))
     }
 
+    /// O nó onde se ia entrar. Com o ecrã seguro à frente dele o rato fica em casa, em `back`; vindo de
+    /// outro nó, `travel` já não chega aqui.
+    pub(super) fn enterable<'a>(&mut self, peers: &'a mut BTreeMap<String, Peer>, node: &str, back: (f64, f64)) -> Option<&'a mut Peer> {
+        let peer = peers.get_mut(node)?;
+        if peer.is_walled() {
+            self.release(Some(back), "o nó tem o ecrã seguro à frente (UAC ou bloqueio)");
+            return None;
+        }
+        Some(peer)
+    }
+
     /// O nó entrou aqui: se o rato daqui estava nele, volta. Um não fica preso no outro.
     pub fn yield_to(&mut self, peer: &mut Peer, why: &str) {
         if self.away.as_ref().is_some_and(|away| away.node == peer.node.id) {

@@ -15,6 +15,9 @@ impl Hub {
     pub fn frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
         if kind == ENTER {
             self.note_enter(node);
+            if self.shuts_out(node) {
+                return self.turn_away(node);
+            }
         }
         // Com a pergunta do empréstimo à vista, só quem está sentado aqui lhe responde.
         if self.asking_consent() && matches!(kind, MOTION | POINTER | BUTTON | SCROLL | KEY | TEXT | UAC_GESTURE) && !is_release(kind, &data) {

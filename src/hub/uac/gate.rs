@@ -55,14 +55,14 @@ impl Hub {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 use crate::input::{uac_allows as allows, uac_knows_lock};
 
 /// Se esta chave está autorizada para o ecrã bloqueado daqui.
 pub(super) fn knows_lock(key: &PublicKey) -> bool {
-    #[cfg(windows)]
+    #[cfg(all(windows, not(test)))]
     return uac_knows_lock(key);
-    #[cfg(all(not(windows), test))]
+    #[cfg(test)]
     return AUTHORIZED.with_borrow(|keys| keys.contains(key));
     #[cfg(all(not(windows), not(test)))]
     {
@@ -71,8 +71,8 @@ pub(super) fn knows_lock(key: &PublicKey) -> bool {
     }
 }
 
-/// Fora do Windows não há ajudante; os testes dizem a chave que ele autorizava.
-#[cfg(not(windows))]
+/// Fora do Windows não há ajudante; os testes, em qualquer sistema, dizem a chave que ele autorizava.
+#[cfg(any(not(windows), test))]
 fn allows(mode: Mode, message: &[u8]) -> Option<bool> {
     #[cfg(test)]
     return Some(bindnet_uac::signed_by(mode, &AUTHORIZED.with_borrow(Clone::clone), message));
@@ -83,5 +83,5 @@ fn allows(mode: Mode, message: &[u8]) -> Option<bool> {
     };
 }
 
-#[cfg(all(test, not(windows)))]
+#[cfg(test)]
 thread_local! { pub static AUTHORIZED: std::cell::RefCell<Vec<bindnet_uac::PublicKey>> = const { std::cell::RefCell::new(vec![]) }; }

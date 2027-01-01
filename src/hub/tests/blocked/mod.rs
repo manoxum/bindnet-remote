@@ -5,6 +5,13 @@ use crate::input::Barrier;
 
 mod locked;
 mod signed;
+mod wall;
+
+/// Empurra o rato de `a` contra a borda de `b`.
+async fn push(a: &Computer) {
+    a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
+    settle().await;
+}
 
 async fn blocked(computer: &Computer) -> bool {
     let (send, receive) = tokio::sync::oneshot::channel();
@@ -29,11 +36,11 @@ async fn the_secure_screen_sends_the_pointer_home_and_leaves_nothing_pressed() {
     a.input(Input::Key(30, true));
     settle().await;
     assert!(!b.did().contains(&Act::Key(30, true)));
-    // Volta a entrar: mexe o rato, mas não as teclas.
-    a.input(Input::Activated { side: Side::Right, x: 2000.0, y: 500.0 });
-    a.input(Input::Key(31, true));
+    // Volta a empurrar contra a borda: não fica preso num ecrã que recusa tudo.
+    push(&a).await;
+    a.input(Input::Motion(5.0, 0.0));
     settle().await;
-    assert!(!b.did().iter().any(|act| matches!(act, Act::Key(..))));
+    assert!(!b.did().iter().any(|act| !matches!(act, Act::Key(29, false))), "nem entra nem mexe");
     b.input(Input::Blocked(Barrier::None));
     settle().await;
     assert!(b.did().contains(&Act::Key(29, false)), "a largada recusada repete-se");

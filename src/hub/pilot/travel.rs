@@ -83,7 +83,7 @@ impl Pilot {
 
     /// Entra num nó pela borda virada para onde se vinha.
     fn visit(&mut self, peers: &mut BTreeMap<String, Peer>, place: Place, cell: Cell, side: Side, at: f64, from: (f64, f64)) {
-        let Some(peer) = peers.get_mut(&place.node) else { return };
+        let Some(peer) = self.enterable(peers, &place.node, from) else { return };
         let hop = if self.away.is_some() { ", a partir de outro nó" } else { "" };
         eprintln!("rato passa para {} (borda {side:?}{hop})", peer.node.name);
         // Pelo app o cursor é o que aqui se conta, sem a aceleração do Android.
@@ -123,7 +123,7 @@ impl Pilot {
             let all: Vec<Cell> = found.keys().copied().chain(screens.iter().map(|screen| screen.0)).filter(|cell| !own.contains(cell)).collect();
             let (there, entry) = grid::step(&all, &[], from, side, at)?;
             let home = screens.iter().find(|screen| screen.0 == there).map(|screen| screen.1);
-            Some((side, entry, there, home, found.get(&there).map(Place::of)))
+            Some((side, entry, there, home, found.get(&there).filter(|target| !target.peer.is_walled()).map(Place::of)))
         });
         self.note_drag(dragging, toward, beyond.as_ref().is_some_and(|found| found.3.is_some()));
         // A arrastar, a borda não conta: largava-se a meio.

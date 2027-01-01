@@ -15,7 +15,7 @@ pub(super) mod keys;
 mod offer;
 mod steering;
 
-#[cfg(all(test, not(windows)))]
+#[cfg(test)]
 pub use gate::AUTHORIZED;
 pub use offer::{Trust, met};
 pub use steering::Steering;

@@ -32,18 +32,16 @@ impl Hub {
 
     /// Diz se havia quem mandar para casa.
     pub(in crate::hub) fn send_home(&mut self) -> bool {
-        self.send_home_but(&BTreeSet::new())
+        // Com vários, a pessoa passa à frente e eles esperam.
+        !self.room.arbiter.crowded(Instant::now()) && self.send_home_but(&BTreeSet::new(), "alguém mexe neste computador")
     }
 
-    /// O mesmo, deixando ficar quem consegue mexer apesar do que está à frente.
-    pub(in crate::hub) fn send_home_but(&mut self, stay: &BTreeSet<String>) -> bool {
-        if self.room.arbiter.crowded(Instant::now()) {
-            return false;
-        }
+    /// O mesmo, mesmo com vários, deixando ficar quem consegue mexer apesar do que está à frente.
+    pub(in crate::hub) fn send_home_but(&mut self, stay: &BTreeSet<String>, why: &str) -> bool {
         let inside: Vec<String> = self.peers.iter().filter(|(id, peer)| peer.yields_to_person() && !stay.contains(*id)).map(|(id, _)| id.clone()).collect();
         for id in &inside {
             let Some(peer) = self.peers.get_mut(id) else { continue };
-            eprintln!("ponteiro de {} mandado para casa: alguém mexe neste computador", peer.node.name);
+            eprintln!("ponteiro de {} mandado para casa: {why}", peer.node.name);
             peer.links.send(SENT_HOME, vec![]);
             (peer.sent_home, peer.entered, peer.last_gesture) = (Some(Instant::now()), false, None);
             self.uac_left(id);

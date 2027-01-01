@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use super::{Given, Spot, Zone};
 use crate::wire::frames::Side;
 
+#[cfg(all(windows, test))]
+pub mod catch;
 #[cfg(test)]
 thread_local! {
     /// O que a pessoa larga na próxima faixa, e as faixas que se abriram.
