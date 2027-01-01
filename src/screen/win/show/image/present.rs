@@ -25,6 +25,8 @@ pub struct Presenter {
     context: ID3D11VideoContext,
     chain: IDXGISwapChain1,
     size: (u32, u32),
+    /// A altura de baixo que fica para a doca.
+    kept: u32,
     tool: Option<Tool>,
 }
 
@@ -56,7 +58,7 @@ impl Presenter {
             let chain = factory.CreateSwapChainForHwnd(device, window, &about, None, None).context("a placa gráfica não mostra na janela")?;
             // Alt+Enter é do outro computador.
             factory.MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES)?;
-            Ok(Presenter { device: device.clone(), video: device.cast()?, context: context.cast()?, chain, size, tool: None })
+            Ok(Presenter { device: device.clone(), video: device.cast()?, context: context.cast()?, chain, size, kept: 0, tool: None })
         }
     }
 
@@ -94,7 +96,7 @@ impl Presenter {
         };
         let [left, top, width, height] = form.shown;
         let from = RECT { left: left as i32, top: top as i32, right: (left + width) as i32, bottom: (top + height) as i32 };
-        let [x, y, wide, tall] = fit((width, height), self.size);
+        let [x, y, wide, tall] = fit((width, height), (self.size.0, self.size.1.saturating_sub(self.kept).max(1)));
         let to = RECT { left: x, top: y, right: x + wide, bottom: y + tall };
         let space = if form.bt709 { MATRIX_BT709 } else { 0 } | if form.full_range { RANGE_FULL } else { RANGE_TV };
         // SAFETY: descrições completas e ponteiros de saída locais.
@@ -122,6 +124,13 @@ impl Presenter {
         unsafe { self.chain.ResizeBuffers(0, size.0, size.1, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG(0))? };
         self.size = size;
         Ok(())
+    }
+
+    /// Vale a partir da próxima imagem; o resto do monitor fica preto.
+    pub fn keep(&mut self, kept: u32) {
+        if self.kept != kept {
+            (self.kept, self.tool) = (kept, None);
+        }
     }
 
     /// A placa ainda é a mesma (não houve suspensão nem controlador novo).

@@ -1,0 +1,54 @@
+//! Os comandos da doca: abrem quando o rato fica na base do monitor, e cada botão faz o que diz.
+use std::sync::atomic::Ordering;
+
+use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+
+use super::scene::Press;
+use super::{BASE_TIMER, HINT, HINT_TIMER, LATE_AFTER, LATE_TIMER, Notes};
+use crate::screen::win::show::link::Link;
+use crate::screen::win::show::sound::MUTED;
+
+/// Quanto o rato tem de ficar na base para os comandos abrirem.
+const DWELL: u32 = 400;
+
+impl Notes {
+    /// Carregou-se num botão da doca.
+    pub fn pressed(&mut self, code: usize, link: &Link) {
+        match Press::of(code) {
+            // SAFETY: só põe uma mensagem na fila desta janela.
+            Some(Press::End) => unsafe {
+                PostMessageW(self.window, WM_CLOSE, 0, 0);
+            },
+            Some(Press::Refuse) => return self.refuse(link),
+            Some(Press::Sound) => drop(MUTED.fetch_not(Ordering::Relaxed)),
+            Some(Press::How) => self.explain_exit(),
+            Some(Press::Again) => {
+                self.late = false;
+                self.start(LATE_TIMER, LATE_AFTER);
+                link.view(Some("pedido na doca"));
+            }
+            None => return,
+        }
+        self.show();
+    }
+
+    pub(super) fn explain_exit(&mut self) {
+        (self.exit, self.deck) = (true, false);
+        self.start(HINT_TIMER, HINT);
+    }
+
+    /// O rato na última linha do monitor abre os comandos, se lá ficar: passar por ela, ou arrastar até ela,
+    /// é do outro computador.
+    pub fn touch(&mut self, y: i16, dragging: bool) {
+        let touching = !dragging && i32::from(y) >= self.area.3 - 1;
+        if std::mem::replace(&mut self.touching, touching) != touching {
+            if touching { self.start(BASE_TIMER, DWELL) } else { self.stop(BASE_TIMER) }
+        }
+    }
+
+    /// O rato saiu dos comandos.
+    pub fn left(&mut self) {
+        (self.deck, self.touching) = (false, false);
+        self.show();
+    }
+}

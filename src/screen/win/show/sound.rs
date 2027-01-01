@@ -1,4 +1,5 @@
 //! O som do outro computador: Opus para a saída deste, com pouca folga. Atrasado, salta para o presente.
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,9 @@ const CUSHION: u32 = RATE as u32 / 50;
 const MOST: u32 = RATE as u32 * 3 / 50;
 /// Sem saída de som, volta-se a tentar passado isto.
 const REST: Duration = Duration::from_secs(5);
+
+/// Calado na doca: o som continua a chegar, para voltar no instante.
+pub static MUTED: AtomicBool = AtomicBool::new(false);
 
 /// Toca os pacotes que chegam até a leitura acabar.
 pub fn run(packets: Receiver<Vec<u8>>) {
@@ -93,6 +97,9 @@ fn play(packets: &Receiver<Vec<u8>>) -> Result<()> {
     while let Ok(packet) = packets.recv() {
         let Some(opus) = packet.get(8..).filter(|opus| !opus.is_empty()) else { continue };
         let count = decoder.decode(opus, &mut samples) as u32;
+        if MUTED.load(Ordering::Relaxed) {
+            continue;
+        }
         // SAFETY: escreve-se só o espaço que o sistema acabou de dar.
         unsafe {
             let waiting = client.GetCurrentPadding().context("a saída de som mudou")?;

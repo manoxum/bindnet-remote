@@ -3,7 +3,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
 use super::super::input::Input;
 use super::super::link::Link;
-use super::{HINT, HINT_TIMER, Notes, TEXT_TIMER};
+use super::{BACK, BACK_TIMER, LATE_TIMER, Notes, TEXT_TIMER};
 use crate::screen::win::pointer;
 use crate::wire::frames::{LOCKED, UAC_REFUSE, VIEW_INFO};
 use crate::wire::messages::ViewInfo;
@@ -21,7 +21,29 @@ impl Notes {
         } else if kind == UAC_REFUSE {
             self.may_refuse(data.first().is_some_and(|may| *may != 0));
         }
-        self.card.show(self.now());
+        self.show();
+    }
+
+    /// Chegou uma imagem.
+    pub fn seen(&mut self) {
+        if !self.any {
+            self.any = true;
+            self.stop(LATE_TIMER);
+            eprintln!("visor: primeira imagem no ecrã ao fim de {:.2} s", self.since.elapsed().as_secs_f32());
+        }
+        if self.late || self.stopped || self.countdown > 0 {
+            self.back = self.countdown > 0;
+            if self.back {
+                self.start(BACK_TIMER, BACK);
+            }
+            (self.late, self.stopped, self.countdown) = (false, false, 0);
+            self.show();
+        }
+    }
+
+    pub fn stopped(&mut self) {
+        self.stopped = true;
+        self.show();
     }
 
     fn info(&mut self, info: ViewInfo, input: &mut Input, link: &Link) {
@@ -31,8 +53,7 @@ impl Notes {
         } else if let Some(seconds) = info.unseen {
             self.unseen(seconds, link);
         } else if !info.hint.is_empty() {
-            self.hint = info.hint;
-            self.start(HINT_TIMER, HINT);
+            self.explain_exit();
         } else if info.countdown > 0 {
             self.countdown = info.countdown;
         } else if !info.cursor.is_empty() {
