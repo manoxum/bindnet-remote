@@ -4,13 +4,21 @@ pub mod image;
 #[cfg_attr(test, allow(dead_code))]
 pub mod watch;
 #[cfg(test)]
-pub use fake::{COPIED, PASTED, read, write};
+pub use fake::{COPIED, PASTED, SECRET, read, secret, write};
 #[cfg(all(target_os = "linux", not(test)))]
-pub use linux::{read, write};
+pub use linux::{read, secret, write};
 #[cfg(all(target_os = "macos", not(test)))]
-pub use mac::{read, write};
+pub use mac::{read, secret, write};
 #[cfg(all(windows, not(test)))]
-pub use windows::{read, write};
+pub use windows::{read, secret, write};
+
+/// O agente está a usar a área de transferência para escrever: não é uma cópia da pessoa.
+pub fn lent() -> bool {
+    #[cfg(target_os = "linux")]
+    return linux::lent();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
 
 #[cfg(target_os = "linux")]
 #[cfg_attr(test, allow(dead_code))]
@@ -29,7 +37,12 @@ mod fake {
 
     thread_local! {
         pub static COPIED: RefCell<String> = const { RefCell::new(String::new()) };
+        pub static SECRET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         pub static PASTED: RefCell<Vec<String>> = const { RefCell::new(vec![]) };
+    }
+
+    pub async fn secret() -> bool {
+        SECRET.get()
     }
 
     pub async fn read() -> Option<String> {

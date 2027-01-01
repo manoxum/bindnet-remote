@@ -13,6 +13,7 @@ mod capture;
 mod chain;
 mod pictures;
 mod refusals;
+mod shared;
 
 /// Uma pasta com um ficheiro de vários blocos, outro vazio e uma pasta vazia.
 struct Tree(PathBuf);

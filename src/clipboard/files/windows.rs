@@ -11,7 +11,7 @@ use super::Copied;
 use crate::clipboard::windows::powershell;
 use crate::wire::frames::MAX_CLIPBOARD;
 
-const PATIENCE: Duration = Duration::from_secs(4);
+const PATIENCE: Duration = Duration::from_secs(8);
 const READ: &str = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$f=Get-Clipboard -Format FileDropList;\
     if($f){[Console]::Out.Write('F'+[char]10+(($f|%{$_.FullName}) -join [char]10))}else{[Console]::Out.Write('T'+[char]10+(Get-Clipboard -Raw))}";
 const WRITE: &str = "[Console]::InputEncoding=[Text.UTF8Encoding]::new($false);\

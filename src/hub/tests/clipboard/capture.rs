@@ -24,6 +24,11 @@ fn look(computer: &Computer, then: impl FnOnce(&mut Hub) + Send + 'static) {
     let _ = computer.events.send(Event::Look(Box::new(then)));
 }
 
+/// O outro é de antes de se receberem todas as cópias: só as capturas de uma sessão lhe seguem.
+fn old(computer: &Computer) {
+    look(computer, |hub| hub.peers.get_mut(ID).unwrap().greeting.as_mut().unwrap().can.shares_copies = false);
+}
+
 /// `a` com a janela do ecrã de `b` aberta, e `b` a enviar-lhe a imagem.
 async fn watching(dir: &Path) -> (Computer, Computer, tokio::sync::mpsc::Receiver<tokio_tungstenite::tungstenite::Message>) {
     let (a, b) = ready(dir, ("send", "receive")).await;
@@ -38,6 +43,7 @@ async fn watching(dir: &Path) -> (Computer, Computer, tokio::sync::mpsc::Receive
         hub.peers.get_mut(ID).unwrap().showing = Some(crate::hub::Task::spawn(task));
     });
     focus(&a, CLIPBOARD);
+    (old(&a), old(&b));
     settle().await;
     (a, b, shown)
 }
@@ -72,6 +78,7 @@ async fn a_capture_made_on_the_origin_reaches_who_is_watching() {
 async fn without_a_screen_session_or_for_text_nothing_is_sent() {
     let tree = Tree::new("captura-fora");
     let (a, b) = ready(&tree.0, ("send", "receive")).await;
+    (old(&a), old(&b));
     COPIED_IMAGE.set(png(640, 480));
     copied(&a);
     copied(&b);

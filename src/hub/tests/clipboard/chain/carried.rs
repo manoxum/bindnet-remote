@@ -22,7 +22,14 @@ async fn a_screenshot_on_c_reaches_a() {
     look(&a, |hub| hub.request_clipboard(ID));
     settle().await;
     look(&b, |hub| hub.clip_news(FAR, News::Picture(Picture::Arrived(png()))));
-    sleep(Duration::from_millis(400)).await;
+    // Espera pelo resultado: numa máquina ocupada um tempo fixo não chega.
+    for _ in 0..50 {
+        if PASTED_IMAGES.with_borrow(Vec::len) >= 2 {
+            break;
+        }
+        sleep(Duration::from_millis(100)).await;
+    }
+    sleep(Duration::from_millis(200)).await;
     // Uma em `b`, vinda de `c`; outra em `a`, vinda de `b`.
     assert_eq!(PASTED_IMAGES.with_borrow(Vec::len), 2);
 }
@@ -45,10 +52,14 @@ async fn files_from_a_go_on_to_c_unless_b_switched_them_off() {
 }
 
 #[tokio::test]
-async fn a_picture_nobody_asked_for_is_not_written() {
+async fn a_picture_nobody_asked_for_is_not_written_from_who_shares_nothing() {
     let tree = Tree::new("cadeia-sem-pedido");
     let (a, _b, _c) = chain(&tree.0).await;
-    look(&a, |hub| hub.clip_news(ID, News::Picture(Picture::Arrived(png()))));
+    look(&a, |hub| {
+        // Só ver: não há partilha de cópias.
+        hub.peers.get_mut(ID).unwrap().node.view_only = true;
+        hub.clip_news(ID, News::Picture(Picture::Arrived(png())));
+    });
     sleep(Duration::from_millis(300)).await;
     assert_eq!(PASTED_IMAGES.with_borrow(Vec::len), 0);
 }

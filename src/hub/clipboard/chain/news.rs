@@ -14,7 +14,10 @@ impl Hub {
     pub(in crate::hub::clipboard) fn chain_news(&mut self, node: &str, news: &News) -> bool {
         match news {
             News::Overdue => self.overdue(node),
-            News::Written => self.arrived_from(node),
+            News::Written => {
+                self.shared.written();
+                self.arrived_from(node);
+            }
             News::Answered => self.answered_to(node),
             _ => return false,
         }

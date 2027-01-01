@@ -118,7 +118,7 @@ async fn an_answer_older_than_the_image_being_sent_is_dropped() {
     for sent_first in [true, false] {
         // Tudo de uma vez: o envio ainda não andou quando a resposta chega.
         look(&a, move |hub| {
-            let send = |hub: &mut Hub| hub.clip_news(ID, News::Picture(Picture::Local(png(640, 480), u64::from(sent_first))));
+            let send = |hub: &mut Hub| hub.clip_news(ID, News::Picture(Picture::Local(png(640, 480).into(), u64::from(sent_first))));
             if sent_first {
                 send(hub);
             }

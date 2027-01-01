@@ -206,6 +206,7 @@ impl Hub {
         if let Some(node) = now
             && self.peers.get(&node).is_some_and(|peer| peer.node.syncs() && !peer.node.mobile)
         {
+            self.visited(&node);
             drop(self.copy_to(&node));
         }
         self.tell(false);

@@ -101,6 +101,7 @@ pub struct Hub {
     sound: sound::Sound,
     /// O vigia da área de transferência daqui.
     copies: crate::clipboard::watch::Watcher,
+    shared: clipboard::Shared,
     restore: restore::Memory,
     session: session::Sessions,
     problems: Problems,

@@ -22,9 +22,11 @@ mod incoming;
 mod news;
 mod outgoing;
 mod reply;
+mod shared;
 mod thrown;
 
 pub use incoming::{Inbound, Whole};
+pub use shared::{Fresh, Shared, agreed};
 
 /// Só se aceita o que se pediu há pouco. Numa cadeia a resposta passa por dois computadores (no
 /// Windows, a ler pelo PowerShell), e escrever continua a exigir que nada se tenha copiado aqui.

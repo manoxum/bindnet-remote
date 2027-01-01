@@ -1,3 +1,4 @@
+use super::clipboard::agreed;
 use std::sync::Arc;
 
 use bindnet_p2p::home;
@@ -184,7 +185,8 @@ fn greeting(name: &str, size: (u32, u32), monitors: &[Monitor], bluetooth: &str,
         display_media: peer.node.rules().display.names(),
         speaker: peer.node.uses_mine(),
         udp: true,
-        can: Abilities::MINE,
+        // Só se pede cada cópia a quem o acordo a deixa pôr aqui: o outro nem a envia.
+        can: Abilities { shares_copies: Abilities::MINE.shares_copies && agreed(&peer.node), ..Abilities::MINE },
         cursors: true,
         yields: true,
         uac_key: if peer.node.is_mine_to_control() { peer.trust.offered() } else { String::new() },

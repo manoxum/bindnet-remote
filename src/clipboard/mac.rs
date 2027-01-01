@@ -24,3 +24,8 @@ pub async fn write(text: &str) {
         board.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
     })
 }
+
+/// O vigia ainda não existe aqui.
+pub async fn secret() -> bool {
+    false
+}

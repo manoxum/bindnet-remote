@@ -7,12 +7,13 @@ use std::sync::{Arc, Mutex};
 use super::super::Hub;
 use super::super::peer::{Peer, Task};
 use super::reply;
+use super::shared::agreed;
 use crate::clipboard::image;
 use crate::wire::messages::Clip;
 
 pub enum Picture {
     /// Copiada aqui, em PNG, com a sua marca.
-    Local(Vec<u8>, u64),
+    Local(Arc<[u8]>, u64),
     Arrived(Vec<u8>),
 }
 
@@ -42,13 +43,14 @@ fn mark(png: &[u8]) -> u64 {
 /// A imagem que está copiada aqui.
 pub(super) async fn local() -> Option<Picture> {
     let png = image::read().await?;
-    let mark = mark(&png);
-    Some(Picture::Local(png, mark))
+    // Uma captura grande demora a resumir: longe do fio do rato e do teclado.
+    let mark = tokio::task::spawn_blocking(move || (mark(&png), Arc::from(png))).await.ok()?;
+    Some(Picture::Local(mark.1, mark.0))
 }
 
 impl Hub {
     pub(super) fn picture(&mut self, node: &str, picture: Picture) {
-        let done = self.written(node);
+        let (done, held) = (self.written(node), self.session.locks.held(node));
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.node.clipboard && !peer.node.mobile) else { return };
         match picture {
             Picture::Local(png, mark) if peer.connected() && takes(peer) => {
@@ -58,11 +60,13 @@ impl Hub {
             }
             Picture::Local(..) => {}
             Picture::Arrived(png) => {
-                // Sem pedido por responder, só a escreve quem controla este computador, ou o nó cujo
-                // ecrã se está a ver aqui (uma captura feita lá).
-                let drives = peer.node.drives_me() || peer.window.is_some();
+                // Sem pedido por responder, só a escreve quem controla este computador, o nó cujo ecrã
+                // se está a ver aqui, ou um com quem se partilham todas as cópias.
+                let drives = peer.node.drives_me() || peer.window.is_some() || agreed(&peer.node) && !peer.gated() && !held;
                 let Some(reply) = peer.clip.answered().filter(|reply| drives || reply.is_some()) else { return };
-                peer.clip.pictures = Pictures { mark: Arc::new(Mutex::new(Some(mark(&png)))), sending: None };
+                let mark = mark(&png);
+                self.shared.came_picture(&png, mark);
+                peer.clip.pictures = Pictures { mark: Arc::new(Mutex::new(Some(mark))), sending: None };
                 // O que se copiou antes já lá não está: volta a poder seguir.
                 peer.clip.text.clear();
                 (peer.clip.sending, peer.clip.sent) = (None, Default::default());
@@ -77,7 +81,7 @@ impl Hub {
 }
 
 /// `true`: passou a seguir.
-fn send(peer: &mut Peer, png: Vec<u8>, mark: u64) -> bool {
+fn send(peer: &mut Peer, png: Arc<[u8]>, mark: u64) -> bool {
     if *peer.clip.pictures.mark.lock().unwrap() == Some(mark) {
         return false;
     }

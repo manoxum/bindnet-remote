@@ -8,6 +8,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;
 
 use super::super::Event;
+use super::shared::agreed;
 use super::{ASKED, News};
 use crate::bulk::Target;
 use crate::clipboard::files::manifest::MAX_LIST;
@@ -37,6 +38,8 @@ struct Inner {
     images: bool,
     /// Os gestos dele valem aqui: pode oferecer sem se lhe pedir.
     drives: bool,
+    /// Cada cópia dele chega sem se pedir (ver `shared`).
+    shares: bool,
     /// O ecrã dele está aberto aqui: a imagem que copiar lá chega sem se pedir.
     viewing: bool,
     asked: Option<Instant>,
@@ -65,7 +68,7 @@ impl Inbound {
             self.revoke();
         }
         let mut inner = self.inner.lock().unwrap();
-        (inner.allowed, inner.drives) = (allowed, node.drives_me());
+        (inner.allowed, inner.drives, inner.shares) = (allowed, node.drives_me(), agreed(node));
         inner.images = node.clipboard && !node.mobile && Abilities::MINE.copies_images;
     }
 
@@ -110,7 +113,9 @@ impl Inbound {
             let drives = inner.drives;
             let wanted = |(id, at, drive): &mut (u32, Instant, bool)| *id == batch && at.elapsed() < EXPECTED * 3 && (drives || !*drive);
             let ours = carried && inner.expected.take_if(wanted).is_some();
-            if !(inner.drives || asked || ours) || notice.size == 0 || notice.size > MAX_LIST {
+            // O que ninguém pediu e quem não manda aqui envia tem um limite apertado.
+            let pushed = !(drives || asked || ours);
+            if pushed && (dropped || carried || !inner.shares) || notice.size == 0 || notice.size > MAX_LIST {
                 return Err(batch::refused(dropped, "esse nó não manda neste computador, ou não foi pedido"));
             }
             let slot = if carried { 2 } else { usize::from(dropped) };
@@ -119,7 +124,7 @@ impl Inbound {
             }
             let root = store::batch(&self.dir.lock().unwrap(), &self.node, dropped).map_err(|_| REFUSED)?;
             batch::accepted(dropped);
-            inner.batches[slot] = Some(Batch { id: batch, dropped, carried, root, entries: vec![], missing: HashSet::new() });
+            inner.batches[slot] = Some(Batch { id: batch, dropped, carried, pushed, root, entries: vec![], missing: HashSet::new() });
             return Ok(targets::list(self.clone(), batch, notice.size));
         }
         let now = inner.batch(batch).filter(|now| now.missing.contains(&entry)).ok_or(REFUSED)?;

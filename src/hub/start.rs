@@ -89,6 +89,7 @@ impl Hub {
             ready: false,
             bluetooth: String::new(),
             sound: Default::default(),
+            shared: Default::default(),
             copies: Default::default(),
             restore: super::restore::Memory::load(&first.dir),
             session: Default::default(),

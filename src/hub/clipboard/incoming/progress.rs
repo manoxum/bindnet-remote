@@ -1,4 +1,5 @@
 //! O que vai chegando de um lote: a lista, cada ficheiro, e o fim dele.
+use super::super::shared::MAX_PUSHED;
 use super::{Inbound, Inner, News, REFUSED, Whole};
 use crate::clipboard::files::{manifest, room, store};
 
@@ -19,6 +20,9 @@ impl Inbound {
         }
         let mut inner = self.inner.lock().unwrap();
         let batch = inner.slot(id).and_then(Option::as_mut).ok_or_else(|| std::io::Error::other(REFUSED))?;
+        if batch.pushed && total > MAX_PUSHED {
+            return Err(refused("sem se pedirem, são grandes demais"));
+        }
         let files = entries.iter().enumerate().filter(|(_, entry)| !entry.dir && entry.size > 0);
         batch.missing = files.map(|(at, _)| at as u32 + 1).collect();
         batch.entries = entries;

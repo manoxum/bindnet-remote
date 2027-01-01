@@ -23,9 +23,14 @@ fn start(display: Option<&str>) -> Option<(Child, Lines<BufReader<ChildStdout>>)
 
 pub(super) async fn run(changed: UnboundedSender<()>) {
     // Um XWayland que reinicie volta a ser vigiado; sem ele, não se insiste para sempre.
-    for _ in 0..5 {
+    let mut failures = 0;
+    while failures < 5 {
+        failures += 1;
         let Some((mut child, mut lines)) = start(None) else { break };
         while let Ok(Some(line)) = lines.next_line().await {
+            if line == "pronto" {
+                failures = 0;
+            }
             if line == "mudou" && changed.send(()).is_err() {
                 return;
             }

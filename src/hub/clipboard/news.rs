@@ -33,7 +33,9 @@ impl Hub {
             News::Arrived(whole) => {
                 let done = self.written(node);
                 let Some(peer) = self.peers.get_mut(node) else { return };
-                let Some((_, before)) = peer.clip.before.take().filter(|(batch, _)| *batch == whole.batch) else { return };
+                let Some((_, before)) = peer.clip.before.take().filter(|(batch, _)| *batch == whole.batch) else {
+                    return whole.discard();
+                };
                 // O que veio dele passa a ser o copiado aqui: o texto igual ao de antes volta a valer.
                 peer.clip.text.clear();
                 peer.clip.pictures = Default::default();

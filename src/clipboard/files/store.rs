@@ -96,10 +96,12 @@ pub fn complete(root: &Path, entries: &[Entry]) -> Result<Vec<PathBuf>> {
     Ok(entries.iter().filter(|entry| !entry.path.contains('/')).map(|entry| root.join(&entry.path)).collect())
 }
 
-/// Os lotes anteriores deste nó saem.
+/// Os lotes anteriores deste nó saem; um mais novo pode estar ainda a chegar.
 pub fn prune(root: &Path) {
     let Some(Ok(all)) = root.parent().map(std::fs::read_dir) else { return };
-    for old in all.filter_map(|old| old.ok()).map(|old| old.path()).filter(|old| old != root) {
+    let born = |path: &Path| path.metadata().and_then(|data| data.created().or_else(|_| data.modified())).ok();
+    let mine = born(root);
+    for old in all.filter_map(|old| old.ok()).map(|old| old.path()).filter(|old| old != root && born(old) <= mine) {
         let _ = std::fs::remove_dir_all(old);
     }
 }

@@ -23,6 +23,9 @@ pub struct Abilities {
     /// Recebe e envia a imagem copiada (`Clip::image`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub copies_images: bool,
+    /// Aceita cada cópia feita no outro, sem a pedir.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shares_copies: bool,
     /// Guarda nas Transferências um lote largado na borda (`Clip::dropped`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub drops: bool,
@@ -98,6 +101,7 @@ impl Abilities {
         resumes: true,
         copies_files: cfg!(any(target_os = "linux", windows)),
         copies_images: cfg!(any(target_os = "linux", windows)),
+        shares_copies: cfg!(any(target_os = "linux", windows)),
         drops: cfg!(any(target_os = "linux", windows)),
         carries: cfg!(any(target_os = "linux", windows)),
         ghost: cfg!(any(target_os = "linux", windows)),

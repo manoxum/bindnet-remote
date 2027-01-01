@@ -11,6 +11,8 @@ pub(super) struct Batch {
     /// Largado na borda (ver `Clip::dropped`).
     pub(super) dropped: bool,
     pub(super) carried: bool,
+    /// Ninguém o pediu, e quem o manda não controla este computador.
+    pub(super) pushed: bool,
     pub(super) root: PathBuf,
     pub(super) entries: Vec<Entry>,
     /// Os ficheiros que faltam, pelo número na lista a começar em 1.

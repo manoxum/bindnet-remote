@@ -41,6 +41,8 @@ pub enum Event {
     Viewer(viewer::Event),
     /// Algum programa daqui copiou alguma coisa.
     ClipboardChanged,
+    /// O que se leu dela, com a vez da cópia.
+    Fresh(u64, super::clipboard::Fresh),
     /// Um envio de imagem a um nó acabou por si.
     Shown {
         node: String,
@@ -202,6 +204,7 @@ impl Hub {
             }
             Event::Viewer(event) => self.window(event),
             Event::ClipboardChanged => self.clipboard_changed(),
+            Event::Fresh(turn, fresh) => self.fresh_copy(turn, fresh),
             Event::Shown { node, task } => self.view_ended(&node, task),
             Event::GiveUp { node, since } => self.give_up(&node, since),
             Event::Outputs(found) => {
