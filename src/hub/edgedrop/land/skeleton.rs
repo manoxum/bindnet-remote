@@ -47,6 +47,7 @@ impl Hub {
     /// `tell`: quem ofereceu fica a saber que já não se quer.
     pub(in crate::hub) fn hide_ghost(&mut self, tell: bool) {
         let Some(ghost) = self.carry.land.ghost.take() else { return };
+        crate::appwindow::doors::ways(vec![]);
         dropzone::unghost();
         if let Some(peer) = self.peers.get_mut(&ghost.node).filter(|_| tell) {
             note("referência retirada deste lado: quem a ofereceu é avisado");

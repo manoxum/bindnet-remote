@@ -22,6 +22,7 @@ mod home;
 mod resume;
 mod state;
 mod through;
+mod ways;
 mod window;
 pub(in crate::hub::edgedrop) use state::Offer;
 use window::Load;
@@ -63,6 +64,7 @@ impl Hub {
         if let Some(peer) = self.peers.get_mut(&offer.node) {
             peer.drive(CARRY, offer.crossing());
         }
+        self.send_ways();
         self.send_preview();
     }
 

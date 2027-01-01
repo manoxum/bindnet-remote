@@ -14,7 +14,7 @@ use crate::wire::frames::CARRY;
 
 impl Peer {
     /// O interruptor dos ficheiros está ligado cá e lá; um nó antigo não diz como o tem.
-    fn accepts_files(&self) -> bool {
+    pub(super) fn accepts_files(&self) -> bool {
         self.node.clipboard_files && self.greeting.as_ref().and_then(|greeting| greeting.takes_files) != Some(false)
     }
 }
@@ -43,7 +43,7 @@ impl Hub {
     /// O rato daqui passou do vizinho para outro computador, com ficheiros na mão: a referência vai
     /// atrás. `false`: esse computador não a recebe, ou é uma janela.
     pub(super) fn offer_onwards(&mut self, to: &str) -> bool {
-        let takes = self.peers.get(to).is_some_and(|peer| peer.node.is_mine_to_control() && peer.takes_ghost() && peer.accepts_files());
+        let takes = self.takes_onwards(to);
         let Some(offer) = self.carry.offer.as_mut().filter(|offer| takes && offer.carried && !offer.released) else { return false };
         let Load::Files(paths) = &offer.load else { return false };
         let first = paths.first().cloned();
@@ -63,6 +63,7 @@ impl Hub {
         if missing {
             self.make_preview(to, batch, first.map(Source::File));
         }
+        self.send_ways();
         self.send_preview();
         true
     }

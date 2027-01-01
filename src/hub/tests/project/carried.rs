@@ -6,6 +6,7 @@ use tokio::time::sleep;
 
 use super::order::row;
 use super::*;
+use crate::appwindow::doors::WAYS;
 use crate::appwindow::protocol::VIEWER_MARK;
 use crate::appwindow::system::Moved;
 use crate::dragout::DELIVERED;
@@ -37,6 +38,11 @@ async fn carry(a: &Computer, dir: &Path) {
     sleep(Duration::from_millis(400)).await;
 }
 
+/// As portas que o computador onde a referência está mostra.
+fn ways() -> Vec<(Side, String)> {
+    WAYS.with_borrow(|all| all.iter().map(|door| (door.side, door.name.clone())).collect())
+}
+
 /// Quanto demorou a aparecer, até 3 s.
 async fn arrives(path: PathBuf) -> Option<Duration> {
     let start = Instant::now();
@@ -57,6 +63,7 @@ async fn dropped_on_the_monitor_that_shows_a_node_it_goes_straight_to_it() {
     let (screen, _shown) = viewer::Screen::blank();
     let _ = a.events.send(Event::Viewer(viewer::Event::Opened { node: ID.into(), window: 1, screen }));
     carry(&a, &dir).await;
+    assert_eq!(ways(), [(Side::Left, "a".into()), (Side::Right, "nó".into())], "à direita está o monitor que mostra o nó");
     // Atravessa o vizinho todo e chega ao HDMI, ainda com o botão premido.
     a.input(Input::Motion(2000.0, 0.0));
     settle().await;
@@ -104,12 +111,15 @@ async fn carried_through_a_neighbour_it_goes_on_to_the_next_computer() {
     SPOT.set(Spot::Folder(Some(dir.join("apontada"))));
     carry(&a, &dir).await;
     assert_eq!(GHOSTS.with_borrow(Vec::len), 1, "no vizinho");
+    assert_eq!(ways(), [(Side::Left, "a".into()), (Side::Right, "nó".into())], "as portas do vizinho: para trás e para diante");
     a.input(Input::Motion(2000.0, 0.0));
     sleep(Duration::from_millis(400)).await;
     assert_eq!(look(&a, |hub| hub.pilot.target()).await, Some(ID.to_string()));
     assert_eq!(GHOSTS.with_borrow(Vec::len), 2, "e no seguinte");
+    assert_eq!(ways().len(), 1, "daqui só se volta para o vizinho");
     assert!(!dir.join("apontada/nota.txt").exists(), "nada segue antes de se largar");
     a.input(Input::Button(272, false));
     assert!(arrives(dir.join("apontada/nota.txt")).await.is_some());
+    assert!(ways().is_empty(), "largado: as portas fecham");
     let _ = std::fs::remove_dir_all(dir);
 }

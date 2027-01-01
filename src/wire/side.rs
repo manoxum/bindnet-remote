@@ -29,7 +29,7 @@ impl Side {
         }
     }
 
-    fn from_byte(byte: u8) -> Option<Side> {
+    pub fn from_byte(byte: u8) -> Option<Side> {
         [Side::Left, Side::Right, Side::Top, Side::Bottom].get(byte as usize).copied()
     }
 

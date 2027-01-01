@@ -18,7 +18,33 @@ pub struct Beside {
     pub node: String,
 }
 
+/// O que está do outro lado de uma borda do nó onde o rato anda.
+#[derive(Debug, PartialEq)]
+pub enum Way {
+    /// Um monitor daqui, e o nó que lá se mostra, se for o caso.
+    Home(Option<String>),
+    Node(String),
+}
+
 impl Pilot {
+    /// Por onde se sai do nó onde o rato anda, a direito, e em que monitor dele se está. As mesmas
+    /// contas do andar do rato.
+    pub(in crate::hub) fn ways(&self, peers: &BTreeMap<String, Peer>) -> (Option<u8>, Vec<(Side, Way)>) {
+        let Some(away) = &self.away else { return (None, vec![]) };
+        let (found, screens) = (self.targets(peers), self.screens());
+        let all: Vec<Cell> =
+            found.keys().copied().chain(screens.iter().map(|screen| screen.0)).filter(|cell| !away.span.cells().any(|own| own == *cell)).collect();
+        let way = |side: Side| {
+            let (from, at) = away.span.leave(side, 0.5);
+            let (there, _) = grid::step(&all, &[], from, side, at)?;
+            if screens.iter().any(|screen| screen.0 == there) {
+                return Some(Way::Home(self.projected.get(&there).cloned()));
+            }
+            found.get(&there).filter(|target| !target.peer.is_walled()).map(|target| Way::Node(target.peer.node.id.clone()))
+        };
+        (away.screen, SIDES.into_iter().filter_map(|side| Some((side, way(side)?))).collect())
+    }
+
     /// O monitor daqui que se segue na grelha, sem nenhum nó pelo meio, se o sistema não os tiver
     /// encostados: só saltando é que se lá chega. Sem ecrãs arrumados à mão manda o sistema.
     fn leap(&self, nodes: &[Cell], from: Cell, side: Side) -> Option<Area> {

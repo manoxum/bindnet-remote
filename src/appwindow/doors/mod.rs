@@ -52,6 +52,22 @@ pub fn spot() -> Option<(f64, f64)> {
     None
 }
 
+#[cfg(test)]
+thread_local! {
+    /// As últimas portas pedidas para uma referência de outro computador.
+    pub static WAYS: std::cell::RefCell<Vec<Door>> = Default::default();
+}
+
+/// As portas de uma referência levada pelo rato de outro computador; vazio, acabou.
+pub fn ways(doors: Vec<Door>) {
+    #[cfg(test)]
+    WAYS.set(doors);
+    #[cfg(all(windows, not(test)))]
+    crate::appwindow::windows::portal::ways(doors);
+    #[cfg(not(any(windows, test)))]
+    drop(doors);
+}
+
 pub fn tell(doors: Vec<Door>) {
     let _doors = one_per_side(doors);
     #[cfg(all(target_os = "linux", not(test)))]

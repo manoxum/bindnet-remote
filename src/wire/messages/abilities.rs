@@ -37,6 +37,9 @@ pub struct Abilities {
     /// Mostra a miniatura do que atravessa (CARRY 7).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub previews: bool,
+    /// Mostra as portas por onde o que lá está à vista pode seguir (CARRY 8).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ways: bool,
     /// Mostra o esqueleto de uma janela que atravessa e põe o visor onde for largado (CARRY 5 e 6).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_ghost: bool,
@@ -106,6 +109,7 @@ impl Abilities {
         carries: cfg!(any(target_os = "linux", windows)),
         ghost: cfg!(any(target_os = "linux", windows)),
         previews: cfg!(any(target_os = "linux", windows, test)),
+        ways: cfg!(any(windows, test)),
         window_ghost: cfg!(any(target_os = "linux", windows, test)),
         drag_resumes: cfg!(any(target_os = "linux", windows)),
         window_resumes: cfg!(any(target_os = "linux", windows, test)),

@@ -10,6 +10,8 @@ mod speed;
 mod targets;
 mod travel;
 
+pub(in crate::hub) use routes::Way;
+
 use super::Peer;
 use crate::input::Grab;
 use crate::input::edge::borders::Borders;

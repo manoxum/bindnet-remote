@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::frame::{BACK, CANCEL, GHOST, PREVIEW, SEND, WINDOW, WINDOW_BACK, message};
+use super::frame::{BACK, CANCEL, GHOST, PREVIEW, SEND, WAYS, WINDOW, WINDOW_BACK, message};
 use super::note::note;
 use crate::dropzone::{self, Spot};
 use crate::hub::Hub;
@@ -18,12 +18,16 @@ const SHOWN_FOR: Duration = Duration::from_secs(90);
 
 mod skeleton;
 mod state;
+mod ways;
 
 pub(in crate::hub::edgedrop) use state::{Ghost, Land};
 
 impl Hub {
     pub(in crate::hub) fn carry_frame(&mut self, node: &str, data: &[u8]) {
         let Some((&kind, rest)) = data.split_first() else { return };
+        if kind == WAYS {
+            return self.ways_arrived(node, rest);
+        }
         let Some((batch, label)) = rest.split_at_checked(4) else { return };
         let batch = u32::from_be_bytes(batch.try_into().unwrap_or_default());
         if kind == PREVIEW {
@@ -86,6 +90,7 @@ impl Hub {
             return;
         }
         let Some(ghost) = self.carry.land.ghost.take_if(|ghost| ghost.node == node && ghost.batch == batch) else { return };
+        crate::appwindow::doors::ways(vec![]);
         if ghost.window {
             return self.skeleton_landed(node, batch, spot.is_some() && ghost.since.elapsed() >= SEEN, ghost.local);
         }

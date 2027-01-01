@@ -4,8 +4,8 @@ use std::sync::atomic::Ordering;
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-use super::paint::{Window, middle, outer};
-use super::{FILE, detect, snap};
+use super::paint::Window;
+use super::{FILE, back, detect, snap};
 use crate::appwindow::doors::Door;
 use crate::appwindow::log::note_as;
 use crate::appwindow::windows::watch::{MOVING, button_down};
@@ -18,6 +18,9 @@ use crate::wire::frames::Side;
 const ENTER: u32 = 8;
 const SWALLOW: u32 = 9;
 const ARRIVE: u32 = 36;
+
+mod guide;
+use guide::open;
 
 enum Phase {
     Open,
@@ -49,19 +52,6 @@ fn cursor() -> (f64, f64) {
     (at.x.into(), at.y.into())
 }
 
-fn open(doors: &[Door], phase: fn() -> Phase, verb: &str) -> Vec<Gate> {
-    let Some(screen) = screen_at(cursor()) else { return vec![] };
-    let made = |Door { side, name, on }: &Door| {
-        // Com monitor, foi a grelha que a pôs ali, mesmo que outro monitor esteja encostado.
-        let middle = if on.is_some() { middle(screen, *side) } else { outer(screen, *side)? };
-        // O destino regista-se antes de o círculo se ver.
-        let files = matches!(phase(), Phase::Open) && FILE.load(Ordering::Relaxed);
-        let catch = files.then(|| Catch::open(*side, screen)).flatten();
-        Some(Gate { side: *side, window: Window::new(*side, middle, verb, name)?, phase: phase(), age: 0, hot: false, catch })
-    };
-    doors.iter().filter(|door| door.on.is_none_or(|on| on == screen)).filter_map(made).collect()
-}
-
 impl Show {
     /// `true`: já não há nada a fazer, o relógio pode parar.
     pub fn step(&mut self, doors: &[Door]) -> bool {
@@ -80,6 +70,9 @@ impl Show {
             self.gates.extend(open(doors, || Phase::Open, verb));
             note_as("borda", &format!("porta mostrada ({verb}): {} borda(s), {}", self.gates.len(), if moving { "janela" } else { "ficheiros" }));
         }
+        let guided = back::guided().clone();
+        self.guide(&guided);
+        let dragging = dragging || !guided.is_empty();
         let (x, y) = cursor();
         let screen = screen_at((x, y));
         let mut inside = false;
@@ -115,7 +108,7 @@ impl Show {
         } else {
             snap::restore()
         }
-        !held && self.gates.is_empty()
+        !held && self.gates.is_empty() && guided.is_empty()
     }
 
     /// O que ia na mão atravessou: a porta engole-o.

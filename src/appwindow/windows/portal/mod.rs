@@ -18,7 +18,7 @@ mod gate;
 mod paint;
 mod snap;
 use back::{BACK, RETURNING};
-pub use back::{arrive, resumed, returning};
+pub use back::{arrive, resumed, returning, ways};
 
 /// Píxeis com o botão premido a partir dos quais se vai ver se é um arrasto.
 const DRAGGED: i32 = 24;
