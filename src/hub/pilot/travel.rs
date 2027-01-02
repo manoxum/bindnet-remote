@@ -58,6 +58,7 @@ impl Pilot {
             | Input::Blocked(_)
             | Input::Uac(_)
             | Input::UacView(_)
+            | Input::Unlock(_)
             | Input::Note(_) => {}
         }
     }

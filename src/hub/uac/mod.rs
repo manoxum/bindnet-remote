@@ -13,6 +13,7 @@ use crate::wire::frames::UAC;
 mod enrol;
 mod gate;
 pub(super) mod keys;
+mod lock;
 mod offer;
 mod refuse;
 mod retire;
@@ -25,6 +26,8 @@ pub use enrol::ELEVATED;
 pub use enrol::{Admits, Watches};
 #[cfg(test)]
 pub use gate::{AUTHORIZED, FORWARDED};
+#[cfg(test)]
+pub use lock::here::{ASKED, HELPER, NEAR, TOLD};
 pub use offer::{Trust, met};
 #[cfg(test)]
 pub use retire::{RETIRED, record};
@@ -46,6 +49,7 @@ pub struct Uac {
     told: BTreeSet<String>,
     /// A visão do UAC de agora, e a quem se ofereceu.
     seen: view::Offered,
+    unlock: lock::here::Unlocking,
     /// A ligação inicial, em qualquer dos lados.
     enrol: enrol::Enrolling,
     retire: retire::Retiring,

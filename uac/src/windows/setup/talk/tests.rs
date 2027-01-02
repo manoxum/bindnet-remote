@@ -1,4 +1,5 @@
 //! O canal a sério, com o agente e o outro computador a fingir. Nada se grava no registo.
+use std::fs::File;
 use std::io::{Read, Write};
 use std::sync::mpsc::channel;
 
@@ -130,7 +131,13 @@ fn another_session_is_left_outside() {
     let (viewer, other) = (key(), name.clone());
     let agents = std::thread::spawn(move || {
         let mut heard = vec![];
-        let _ = agent(&other).read_to_end(&mut heard);
+        // Pode já ter sido largado quando aqui se chega: só se abre, sem mais nada que falhasse por isso.
+        while !File::options().read(true).write(true).open(&other).is_ok_and(|mut pipe| {
+            let _ = pipe.read_to_end(&mut heard);
+            true
+        }) {
+            std::thread::sleep(SHORT);
+        }
         assert!(heard.is_empty());
         let mut pipe = agent(&other);
         let (enrol, commitment) = Enrol::start(&viewer).unwrap();

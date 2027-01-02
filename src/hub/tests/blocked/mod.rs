@@ -7,6 +7,7 @@ mod enrol;
 mod locked;
 mod refuse;
 mod signed;
+mod unlock;
 mod unseen;
 mod viewed;
 mod wall;
