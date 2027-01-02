@@ -21,105 +21,115 @@ function Show-Step($title, $lines) {
 }
 
 function Show-Notice {
-  'O que fica registado: nomes de programas que abram, classes e posições de janelas do Windows, e as horas.'
-  'Só nos passos 1 e 2: se Ctrl e Alt estão premidas, quantas vezes houve tecla ou rato (sem dizer quais) e quantos quadrados do ecrã mudam. Nenhuma imagem se guarda.'
-  'No passo 3, em que escreve a senha ou o PIN, não se lê nenhuma tecla nem nenhuma imagem.'
-  'Se quiser, filme o ecrã com o telefone no passo 2. O vídeo é seu. Pare de filmar antes do passo 3.'
+  'Dura cerca de dois minutos. Não há senha nem PIN, e o Windows não se bloqueia.'
   ''
-  'O primeiro pedido de administrador é o que instala a medição, que se apaga no fim: responda «Sim». Aos outros, siga o que diz cada passo.'
+  'O que fica registado: nomes de programas que abram, classes e posições de janelas do Windows, e as horas.'
+  'Com o pedido à frente: se Ctrl e Alt estão premidas, quantas vezes houve tecla ou rato (sem dizer quais) e quantos quadrados do ecrã mudam. Nenhuma imagem se guarda.'
+  'O rato mexe-se sozinho, 1 ponto para cada lado, durante uns segundos. Uma voz deste computador diz o que fazer.'
+  'Ninguém pode estar ligado de longe a este computador, nem pelo Bindnet. Se alguém estiver, feche esta janela.'
+  'Se quiser, filme o ecrã com o telefone: se o registo falhar, o vídeo serve de prova. O vídeo é seu.'
+  ''
+  'O primeiro pedido de administrador instala a medição, que se apaga no fim: responda «Sim». Ao segundo, faça só o que a voz disser.'
   $own = (Get-Process -Id $PID).SessionId
   while ((Get-Process AnyDesk -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $own }) -and
     (Read-Answer 'O AnyDesk está aberto. Saia dele pelo ícone junto ao relógio e carregue em Enter; se não conseguir, confirme que ninguém está ligado e escreva continuar' '', 'continuar') -ne 'continuar') { }
   Read-Host 'Carregue em Enter para começar' | Out-Null
 }
 
-# Faz o que se pede e diz quando o pedido apareceu e se fechou, e se entretanto nasceu nesta sessão um LogonUI.
-function Watch-While($what) {
-  $saw = [hashtable]::Synchronized(@{ Stop = $false; Ready = $false; Opened = $null; Closed = $null; Menu = $false })
-  $aside = [PowerShell]::Create().AddScript({
-      param($saw, $own)
-      function Get-Own($name) { @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $own } | ForEach-Object { $_.Id }) }
-      $before = Get-Own 'consent'; $menus = Get-Own 'LogonUI'
-      $saw.Ready = $true
-      while (-not $saw.Stop) {
-        if (Get-Own 'consent' | Where-Object { $before -notcontains $_ }) {
-          $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-          if ($null -eq $saw.Opened) { $saw.Opened = $now }
-          $saw.Closed = $now
-        }
-        if (Get-Own 'LogonUI' | Where-Object { $menus -notcontains $_ }) { $saw.Menu = $true }
-        Start-Sleep -Milliseconds 50
+# Corre à parte, porque a janela fica presa até o pedido ter resposta: mexe o rato, e depois fala.
+$script:aside = {
+  param($saw, $voice, $own)
+  function Get-Own($name) { @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $own } | ForEach-Object { $_.Id }) }
+  function Get-Now { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+  $before = Get-Own 'consent'
+  function Test-Open {
+    if ($saw.Stop -or -not (Get-Own 'consent' | Where-Object { $before -notcontains $_ })) { return $false }
+    if ($null -eq $saw.Opened) { $saw.Opened = Get-Now }
+    $saw.Closed = Get-Now
+    $true
+  }
+  # $false se o pedido se fechar antes.
+  function Wait-Open($seconds) {
+    $until = (Get-Now) + 1000 * $seconds
+    while ((Get-Now) -lt $until) { if (-not (Test-Open)) { return $false }; Start-Sleep -Milliseconds 50 }
+    $true
+  }
+  function Invoke-Say($name) {
+    $saw.Voice.Add("$(Get-Now) $name")
+    (New-Object Media.SoundPlayer (New-Object IO.MemoryStream (, [byte[]]$voice[$name]))).PlaySync()
+  }
+  try {
+    # Antes do pedido: é com isto que se compara.
+    $until = (Get-Now) + 3000
+    while ((Get-Now) -lt $until) { $saw.Control.Add([Bindnet.Mouse]::Step()); Start-Sleep -Milliseconds 80 }
+    $saw.Ready = $true
+    for ($n = 0; $n -lt 300 -and -not (Test-Open); $n++) { if ($saw.Stop) { return }; Start-Sleep -Milliseconds 50 }
+    # A secretária segura não se deixa abrir por um programa da pessoa. Dois segundos seguidos, para a janela assentar.
+    $since = $null
+    while ($null -eq $since -or (Get-Now) - $since -lt 2000) {
+      if (-not (Test-Open)) { return }
+      if ([Bindnet.Mouse]::Desk() -notlike 'negada*') { $since = $null } elseif ($null -eq $since) { $since = Get-Now }
+      if ((Get-Now) - $saw.Opened -gt 15000) { $saw.Problem = 'a secretária segura não apareceu'; break }
+      Start-Sleep -Milliseconds 50
+    }
+    $until = (Get-Now) + 10000
+    while ($null -eq $saw.Problem -and (Get-Now) -lt $until) {
+      if (-not (Test-Open)) { return }
+      $saw.Mouse.Add([Bindnet.Mouse]::Step())
+      Start-Sleep -Milliseconds 80
+    }
+    # Parado de todo antes da voz: o que mexer a seguir é da pessoa.
+    if ($null -eq $saw.Problem -and (Wait-Open 1)) {
+      Invoke-Say 'ctrl'
+      if (-not (Wait-Open 4)) { return }
+      for ($n = 0; $n -lt 3; $n++) {
+        Invoke-Say 'cad'
+        if (-not (Wait-Open 12)) { return }
+        # Com um menu ainda aberto não se fala por cima dele.
+        for ($m = 0; $m -lt 20 -and (Get-Own 'LogonUI'); $m++) { if (-not (Wait-Open 1)) { return } }
+        $saw.Done++
       }
-    }).AddArgument($saw).AddArgument((Get-Process -Id $PID).SessionId)
-  $watching = $aside.BeginInvoke()
+    }
+    Invoke-Say 'fim'
+    Wait-Open 60 | Out-Null
+  } catch { $saw.Problem = "$_" } finally { $saw.Ready = $true }
+}
+
+function Invoke-Prompt($voice) {
+  # A vírgula: uma lista vazia devolvida sozinha chegava como nada.
+  $list = { , [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList)) }
+  $saw = [hashtable]::Synchronized(@{ Stop = $false; Ready = $false; Opened = $null; Closed = $null; Done = 0; Problem = $null; Voice = & $list; Control = & $list; Mouse = & $list })
+  $beside = [PowerShell]::Create().AddScript($script:aside.ToString()).AddArgument($saw).AddArgument($voice).AddArgument((Get-Process -Id $PID).SessionId)
+  $running = $beside.BeginInvoke()
   while (-not $saw.Ready) { Start-Sleep -Milliseconds 20 }
-  $saw.Said = & $what
+  if ($null -eq $saw.Problem) { Open-Prompt }
   $saw.Stop = $true
-  $watching.AsyncWaitHandle.WaitOne(5000) | Out-Null
+  $running.AsyncWaitHandle.WaitOne(15000) | Out-Null
   $saw
 }
 
-# Abre o pedido e bloqueia o Windows 5 s depois, se ele ainda estiver aberto.
-function Invoke-Lock {
-  $shared = [hashtable]::Synchronized(@{ Closed = $false; At = $null; Done = $null; Ok = $null })
-  # À parte, porque esta janela fica presa até o pedido ter resposta.
-  $aside = [PowerShell]::Create().AddScript({
-      param($shared)
-      Add-Type -Namespace Bindnet -Name Screen -MemberDefinition '[DllImport("user32.dll", SetLastError = true)] public static extern bool LockWorkStation();'
-      # Conta desde que o pedido existe, e não desde o Enter.
-      for ($n = 0; $n -lt 100 -and -not $shared.Closed -and -not (Get-Process consent -ErrorAction SilentlyContinue); $n++) { Start-Sleep -Milliseconds 100 }
-      Start-Sleep -Seconds 5
-      # Só com o pedido ainda aberto: sem ele, bloquear não media nada.
-      if ($shared.Closed -or -not (Get-Process consent -ErrorAction SilentlyContinue)) { return }
-      $shared.At = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-      $shared.Ok = [Bindnet.Screen]::LockWorkStation()
-      $shared.Done = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    }).AddArgument($shared)
-  $waiting = $aside.BeginInvoke()
-  Open-Prompt
-  $shared.Closed = $true
-  $waiting.AsyncWaitHandle.WaitOne(20000) | Out-Null
-  $shared
-}
-
-# Passos 1 e 2. Devolve o que se fez; as falas vão para a janela e não para o resultado.
-function Invoke-MenuSteps {
+function Invoke-Session($voice) {
   $said = @{ Opened = 0; Tries = @() }
-  Show-Step 'PASSO 1 de 3' 'Ainda não há nenhum pedido.', 'Carregue em Ctrl+Alt+Del. Deve abrir o menu do Windows. Deixe-o aberto 5 segundos e escolha Cancelar.'
-  $said.First = Watch-While { Read-Answer 'O menu abriu?' 's', 'n' }
-
-  Show-Step 'PASSO 2 de 3' 'Leia tudo antes: o pedido vai tapar esta janela. Se quiser filmar, comece agora.', '1. Aparece um pedido. NÃO carregue em Sim nem em Não.',
-    '2. Carregue uma vez só na tecla Ctrl, sozinha, e largue.', '3. Carregue UMA vez em Ctrl+Alt+Del.',
-    '4. Se abrir o menu do Windows, deixe-o aberto 5 segundos e escolha Cancelar. Se não abrir, espere 10 segundos.', '5. Só então, se o pedido ainda lá estiver, carregue em Não.'
+  Show-Step 'O QUE VAI ACONTECER' 'Leia agora, ou fotografe com o telefone: o pedido vai tapar esta janela.', '',
+    '1. Carrega em Enter, TIRA AS MÃOS do rato e do teclado, e aparece um pedido. Não toque em nada até ouvir a voz.',
+    '2. A voz diz: «Carregue só na tecla Control, durante um segundo, e largue.»',
+    '3. A voz diz TRÊS vezes: «Segure Control e Alt, conte até dois, e carregue em Delete.»',
+    '   Se abrir um menu do Windows, escolha só CANCELAR. Nunca «Alterar palavra-passe».',
+    '4. A voz diz: «Já está. Carregue em Não.» Só então responda ao pedido.', '',
+    'Se não ouvir nada durante 30 segundos, faça os pontos 2, 3 e 4 por si, com 12 segundos entre cada vez.'
   do {
-    Read-Host 'Carregue em Enter para abrir o pedido' | Out-Null
+    Read-Host 'Carregue em Enter e tire as mãos' | Out-Null
     $said.Opened++
-    $one = Watch-While { Open-Prompt }
-    $one.With = Read-Answer 'Com o pedido à vista, o Ctrl+Alt+Del abriu o menu?' 's', 'n'
-    $one.Left = if ($one.With -eq 's') { Read-Answer 'Depois de Cancelar, o pedido ainda lá estava?' 's', 'n' } else { '-' }
-    $one.Who = (Read-Answer 'Quem fechou o pedido: carregou em Não, ou desapareceu sozinho?' 'nao', 'não', 'sozinho').Replace('ã', 'a')
+    $one = Invoke-Prompt $voice
     $said.Tries += $one
-    if ($one.Closed - $one.Opened -lt 8000) { Write-Host 'O pedido esteve aberto menos de 8 segundos: esta vez não conta. Repita, com mais calma.' -ForegroundColor Yellow }
-  } while ($said.Opened -lt 3 -and (Read-Answer 'Quer repetir este passo?' 's', 'n') -eq 's')
+    $again = $one.Done -lt 3 -and $said.Opened -lt 2
+    if ($again) { Write-Host 'O pedido fechou-se antes do fim. Repete-se só mais esta vez.' -ForegroundColor Yellow }
+  } while ($again)
+  $said.Heard = Read-Answer 'Ouviu a voz com o pedido à frente?' 's', 'n'
+  $said.Menus = Read-Answer 'Com o pedido à frente, quantas vezes abriu o menu do Windows?' '0', '1', '2', '3'
+  $said.Left = if ($said.Menus -ne '0') { Read-Answer 'Depois de Cancelar, o pedido ainda lá estava?' 's', 'n' } else { '-' }
+  $said.Who = (Read-Answer 'Quem fechou o pedido: carregou em Não, ou desapareceu sozinho?' 'nao', 'não', 'sozinho').Replace('ã', 'a')
+  $said.Asked = Read-Answer 'O pedido pedia uma senha?' 's', 'n'
+  $said.Film = Read-Answer 'Filmou?' 's', 'n'
   $said
-}
-
-# Passo 3, já sem a parte que lê teclas e imagem.
-function Invoke-LockStep($said) {
-  Show-Step 'PASSO 3 de 3' 'PARE DE FILMAR: vai escrever a sua senha ou o PIN.', 'Leia agora: o pedido vai tapar esta janela.',
-    'NÃO TOQUE EM NADA, NEM NO RATO NEM NO TECLADO. Ao fim de 5 segundos o Windows bloqueia sozinho.',
-    'Desbloqueie como costuma. Só então, se o pedido ainda lá estiver, carregue em Não.', 'Se não bloquear em 20 segundos, carregue em Não.'
-  for ($n = 0; $n -lt 3; $n++) {
-    Read-Answer 'Para abrir o pedido, escreva espero, carregue em Enter e tire as mãos do teclado' 'espero' | Out-Null
-    $said.Opened++
-    $said.Lock = Invoke-Lock
-    if ($null -ne $said.Lock.At) { break }
-    Write-Host 'O pedido fechou-se antes do bloqueio. Vamos repetir: desta vez não carregue em nada.' -ForegroundColor Yellow
-  }
-  if ($null -ne $said.Lock.At) {
-    $said.How = Read-Answer 'Como desbloqueou?' 'senha', 'pin', 'hello'
-    $said.Left = Read-Answer 'Depois de desbloquear, o pedido ainda lá estava?' 's', 'n'
-  }
-  $said.Asked = Read-Answer 'Os pedidos só tinham Sim e Não, sem pedir senha?' 's', 'n'
-  Write-Host 'Obrigado, já acabou. Espere só pelo resultado.'
 }

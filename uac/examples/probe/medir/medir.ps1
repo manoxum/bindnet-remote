@@ -1,7 +1,6 @@
-﻿# Mede o que o Windows faz com Ctrl+Alt+Del e com o bloqueio durante um pedido do UAC. Corre-se numa janela à vista,
-# sem elevação, com a pessoa no teclado deste computador. Não usa a rede nem guarda imagens. Nos passos 1 e 2 lê se Ctrl
-# e Alt estão premidas e conta os quadrados do ecrã que mudam; o passo 3, o da senha ou do PIN, é outra execução, que não
-# lê nenhuma tecla nem capta nada.
+﻿# Mede, num só pedido do UAC, o que o Windows faz com o Ctrl+Alt+Del e se o rato injetado conta como entrada. Corre-se numa
+# janela à vista, sem elevação, com a pessoa no teclado deste computador. Não usa a rede nem guarda imagens: lê se Ctrl e Alt
+# estão premidas e conta os quadrados do ecrã que mudam.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File medir.ps1 -Programa <probe.exe> -Sha256 <o que se acabou de compilar>
 param([Parameter(Mandatory)][string]$Programa, [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$Sha256,
   # Só para testar este guião: a parte elevada corre sem elevação, e por isso falha ao criar a pasta.
@@ -10,6 +9,8 @@ $ErrorActionPreference = 'Stop'
 $system = [Environment]::SystemDirectory
 $shell = Join-Path $system 'WindowsPowerShell\v1.0\powershell.exe'
 . (Join-Path $PSScriptRoot 'maquina.ps1')
+. (Join-Path $PSScriptRoot 'voz.ps1')
+. (Join-Path $PSScriptRoot 'rato.ps1')
 . (Join-Path $PSScriptRoot 'passos.ps1')
 . (Join-Path $PSScriptRoot 'resultado.ps1')
 
@@ -51,11 +52,7 @@ try {
   if ($hash -ne '@HASH@') { throw 'o programa copiado não é o que se compilou' }
   try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
   $ErrorActionPreference = 'Continue'
-  # A segunda só começa com a primeira terminada, e sem nada dela na pasta.
-  if (Invoke-Probe 'run', 'menu', '@PIPE@') {
-    if (Test-Own $data) { Remove-Item -LiteralPath $data -Recurse -Force }
-    Invoke-Probe 'run', 'states' | Out-Null
-  }
+  Invoke-Probe 'run', 'menu', '@PIPE@' | Out-Null
 } catch { Send-Line "falhou: $_" } finally {
   $ErrorActionPreference = 'SilentlyContinue'
   if ($made) {
@@ -74,12 +71,18 @@ $source = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Resolve-Path
 $elevated = $elevated.Replace('@PIPE@', $name).Replace('@SOURCE@', $source).Replace('@HASH@', $Sha256.ToUpperInvariant())
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($elevated))
 
+# Elevada, não mostrava o pedido como a pessoa o vê.
+if ((New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  'abra isto numa janela normal, e não como administrador'; exit 1
+}
+$voice = New-Voice
 $machine = Show-Machine
 $machine
 if (-not $SemElevar) {
   ''
   Show-Notice
 }
+if (-not (Test-Voice $voice)) { 'sem voz não se mede: nada foi aberto'; exit 1 }
 # Largado, a primeira execução para. Se esta janela se fechar, o Windows larga-o.
 $guide = New-Object Threading.Mutex($true, "Local\$name")
 $pipe = New-Object IO.Pipes.NamedPipeServerStream($name, [IO.Pipes.PipeDirection]::In, 1, [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous)
@@ -97,11 +100,9 @@ try {
   }
   $said = $null
   if (Read-Until 'espera de um pedido') {
-    $said = Invoke-MenuSteps
+    $said = Invoke-Session $voice
     $guide.ReleaseMutex()
-    Write-Host 'Um momento: a terminar a parte que lê o Ctrl e o Alt.'
-    # Sem a certeza de que essa parte acabou, não há passo 3.
-    if ((Read-Until '^codigo ') -and $lines[$lines.Count - 1] -eq 'codigo 0' -and (Read-Until 'espera de um pedido')) { Invoke-LockStep $said }
+    Write-Host 'Obrigado, já acabou. Espere só pelo resultado.'
   }
   Read-Until '^nunca$' | Out-Null
   ''
