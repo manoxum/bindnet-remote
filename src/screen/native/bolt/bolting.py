@@ -13,6 +13,11 @@ class Bolting:
         back.connect('pressed', lambda *_: self.bolt_left())
         self.picture.add_controller(back)
 
+    def bolt_fine(self):
+        """Num duplo clique em «Tentar de novo», o segundo apanhava o botão que apareceu no lugar dele."""
+        if self.latch.phase != ENDED or clock() - self.shifted >= SETTLES:
+            self.bolt_says(self.latch.leave())
+
     def bolt_left(self):
         """O clique que só traz a janela de volta, ou que apanha a doca a encolher debaixo do rato, não é desistir."""
         if self.latch.phase and clock() - self.shifted >= SETTLES:
@@ -68,7 +73,7 @@ class Bolting:
         if not found:
             return self.dock.tell('bolt', None)
         title, about, tone, icon, acts = found
-        does = {RETRY: self.bolt_pressed, FINE: lambda: self.bolt_says(self.latch.leave())}
+        does = {RETRY: self.bolt_pressed, FINE: self.bolt_fine}
         typing, shut = latch.phase == TYPING, latch.phase == SHUT
         acts = [self.quit[:3]] if shut else [(words, style, does[act]) for words, style, act in acts]
         ready = typing and len(latch.pin) >= SHORTEST

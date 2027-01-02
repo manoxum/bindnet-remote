@@ -30,8 +30,9 @@ pub(super) enum Step {
 
 /// Quantas tentativas restam, se a oferta é desse Windows e deste pedido.
 fn offered(request: &Request, pinned: &PublicKey, data: &[u8], now: Instant) -> Result<u8, Told> {
+    // Não aceite: pode faltar a autorização, ou o canal do ajudante ainda não abriu. Daqui não se distingue.
     if data.is_empty() {
-        return Err(Told::Unlinked);
+        return Err(Told::Silent);
     }
     match request.left(pinned, data, now) {
         Ok(0) => Err(Told::Spent),
@@ -78,6 +79,7 @@ impl Hub {
         let now = Instant::now();
         // Uma de um pedido anterior, que só agora chegou, não acaba este.
         if let Step::Asking(request, ..) | Step::Sending(request, ..) = &peer.bolt.0
+            && !data.is_empty()
             && offered(request, &pinned, data, now) == Err(Told::Silent)
         {
             return;
@@ -90,6 +92,8 @@ impl Hub {
                     peer.bolt.0 = Step::Typing;
                     peer.unlock_tells(&if again { Told::Untried(left) } else { Told::Confirmed(left, word) });
                 }
+                // O PIN anterior saiu daqui; só não se soube quantas restam.
+                Err(Told::Silent) if again => peer.unlock_tells(&Told::Untried(0)),
                 Err(why) => peer.unlock_tells(&why),
             },
             Step::Sending(request, _, pin) => {

@@ -29,6 +29,6 @@ def latched(latch, there):
         UNSURE: ('Não se sabe se desbloqueou', f'Ficou sem resposta. Veja como ficou o {there}; esta tentativa pode ter contado.', 'warn', 'dialog-question-symbolic', fine),
         FAR: ('Só na mesma rede', 'Está ligado de longe. Daqui não se pode desbloquear.', '', 'network-wired-symbolic', fine),
         UNLINKED: ('Falta autorizar', f'O {there} ainda não deixa desbloquear daqui. Autorize lá este computador, uma só vez.', '', 'security-medium-symbolic', fine),
-        SILENT: ('Não respondeu', f'O {there} não respondeu a tempo, e o PIN não saiu daqui.', 'warn', 'dialog-question-symbolic', (('Tentar de novo', 'main', RETRY), ('Deixar', '', FINE))),
+        SILENT: ('Agora não deu', f'O {there} não respondeu, ou ainda não autorizou este computador. O PIN não saiu daqui.', 'warn', 'dialog-question-symbolic', (('Tentar de novo', 'main', RETRY), ('Deixar', '', FINE))),
         CHANGED: ('Não dá para confirmar', f'A identidade do {there} mudou. Não escreva o PIN; desbloqueie lá.', 'bad', 'security-low-symbolic', fine),
     }.get(latch.how)

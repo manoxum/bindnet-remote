@@ -22,7 +22,11 @@ async fn what_cannot_be_known_is_said() {
     let mut lock = Lock::new("duvida").await;
     lock.says(OPEN).await;
     ASKED.take();
-    assert_eq!(lock.answers(vec![]).await, [Told::Unlinked.write()]);
+    assert_eq!(lock.answers(vec![]).await, [Told::Silent.write()], "não se manda autorizar quem já pode estar autorizado");
+    lock.opens().await;
+    assert!(lock.types(Outcome::Untried).await.is_empty());
+    ASKED.take();
+    assert_eq!(lock.answers(vec![]).await, [Told::Untried(0).write()]);
     for dropped in [false, true] {
         lock.opens().await;
         lock.says(PIN).await;

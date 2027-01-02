@@ -20,7 +20,7 @@ pub enum Told {
     Spent,
     /// Falta autorizar este computador no Windows.
     Unlinked,
-    /// Não respondeu, e o PIN não chegou a sair daqui.
+    /// Não respondeu ou não aceitou, e o PIN não chegou a sair daqui.
     Silent,
     /// Só na mesma rede.
     Far,
