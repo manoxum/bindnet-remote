@@ -3,8 +3,8 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
+use bindnet_uac::UNLOCK_PIPE;
 use bindnet_uac::lock::{Heard, OFFER_SIZE, REPLY_SIZE};
-use bindnet_uac::{PublicKey, UNLOCK_PIPE};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::windows::named_pipe::NamedPipeClient;
 use tokio::sync::mpsc::{Sender, UnboundedSender, channel};
@@ -24,11 +24,6 @@ fn helper() -> std::sync::MutexGuard<'static, Option<Sender<Vec<u8>>>> {
 /// `false`: não há quem receba, e não haverá resposta.
 pub fn forward(message: Vec<u8>) -> bool {
     helper().as_ref().is_some_and(|helper| helper.try_send(message).is_ok())
-}
-
-/// Se esta chave está autorizada a desbloquear. Quem decide é o ajudante.
-pub fn knows(key: &PublicKey) -> bool {
-    authorized("Unlock").contains(key)
 }
 
 pub async fn answers(inputs: UnboundedSender<Input>) {

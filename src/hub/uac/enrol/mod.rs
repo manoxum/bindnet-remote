@@ -30,6 +30,8 @@ pub const PROMISE: u8 = 1;
 pub const REPLY: u8 = 2;
 pub const REVEAL: u8 = 3;
 pub const RESULT: u8 = 4;
+/// Um `Grant`: o que está autorizado agora. A cada ligação e a cada mudança.
+pub const GIVEN: u8 = 5;
 
 #[derive(Default)]
 pub struct Enrolling {
@@ -126,6 +128,9 @@ impl Hub {
         if matches!(*kind, LEFT | REPLY | RESULT) && self.uac.enrol.asked.as_ref().is_some_and(|asked| asked.node == node) {
             self.uac_heard(node, *kind, data);
             self.tell(false);
+        }
+        if *kind == GIVEN {
+            self.uac_was_given(node, data);
         }
         if matches!(*kind, LEFT | PROMISE | REVEAL) {
             self.uac_promised(node, *kind, data);

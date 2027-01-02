@@ -28,7 +28,7 @@ struct Admit {
 
 impl Peer {
     /// Controla este Windows e pode passar a ver os pedidos dele.
-    pub(super) fn can_admit(&self) -> bool {
+    pub(in crate::hub::uac) fn can_admit(&self) -> bool {
         self.can_enrol() && self.node.drives_me() && self.trust.theirs.is_some()
     }
 }
@@ -111,6 +111,10 @@ impl Hub {
         };
         if let Some(peer) = peer {
             say(peer, kind, message);
+        }
+        if kind == RESULT && message != [0] {
+            let node = here.node.clone();
+            self.uac_given_anew(&node);
         }
     }
 

@@ -1,13 +1,13 @@
-//! O agente diz que um acordo acabou, e tira-se a autorização de ver desse computador. Não há maneira de dar nada por aqui.
+//! O agente diz que um acordo acabou, ou que a pessoa retirou uma parte, e tira-se a autorização a esse computador. Não há maneira de dar nada por aqui.
 use std::time::Duration;
 
-use bindnet_uac::{PublicKey, fingerprint, retired};
+use bindnet_uac::{PublicKey, Taken, fingerprint, retired};
 use windows_sys::Win32::Foundation::{HANDLE, WAIT_TIMEOUT};
 use windows_sys::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
 use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
 use crate::windows::pipe::{Heard, Line, retire_line};
-use crate::windows::registry::view;
+use crate::windows::registry::grant;
 use crate::windows::{Result, log};
 
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -27,21 +27,21 @@ pub fn run(stop: HANDLE) {
     }
 }
 
-fn withdraw(key: PublicKey) -> Result {
-    if view::withdraw(&key)? {
-        log::line(&format!("ver e responder na projeção: retirado a {}, acabou o acordo", fingerprint(&key)));
+fn withdraw(what: Taken, key: PublicKey) -> Result {
+    if grant::withdraw(&key, what)? {
+        log::line(&format!("na projeção: retirado a {} ({what:?})", fingerprint(&key)));
     }
     Ok(())
 }
 
 /// Atende um de cada vez até `stop`, ou até o canal falhar.
-fn serve(line: &mut Line, stop: HANDLE, ours: impl Fn(Option<u32>) -> bool, mut withdraw: impl FnMut(PublicKey) -> Result) {
+fn serve(line: &mut Line, stop: HANDLE, ours: impl Fn(Option<u32>) -> bool, mut withdraw: impl FnMut(Taken, PublicKey) -> Result) {
     while let Ok(true) = line.connect(stop) {
         if ours(line.session())
             && let Heard::Message(message) = line.read(stop, PATIENCE)
-            && let Some(key) = retired(&message)
+            && let Some((what, key)) = retired(&message)
         {
-            line.write(&[u8::from(withdraw(key).is_ok())], PATIENCE);
+            line.write(&[u8::from(withdraw(what, key).is_ok())], PATIENCE);
             // Largar já deitava fora a resposta por ler: espera-se que ele feche.
             line.read(stop, PATIENCE);
         }
@@ -72,7 +72,7 @@ mod tests {
     }
 
     /// Com o serviço a correr noutro fio, faz os pedidos e diz o que ele respondeu e o que retirou.
-    fn asked(name: &str, ours: bool, messages: &[Vec<u8>]) -> (Vec<Option<u8>>, Vec<PublicKey>) {
+    fn asked(name: &str, ours: bool, messages: &[Vec<u8>]) -> (Vec<Option<u8>>, Vec<(Taken, PublicKey)>) {
         let (stop, taken) = (event().unwrap(), Mutex::new(vec![]));
         let answers = std::thread::scope(|scope| {
             let (end, taken) = (stop.0 as usize, &taken);
@@ -80,8 +80,8 @@ mod tests {
             scope.spawn(move || {
                 let (mut line, pipe) = line(name, RETIRE_SIZE);
                 send.send(pipe).unwrap();
-                let withdraw = |key| {
-                    taken.lock().unwrap().push(key);
+                let withdraw = |what, key| {
+                    taken.lock().unwrap().push((what, key));
                     if key == [9; 32] { Err("não".into()) } else { Ok(()) }
                 };
                 serve(&mut line, end as HANDLE, |session| ours && session.is_some(), withdraw);
@@ -101,14 +101,15 @@ mod tests {
 
     #[test]
     fn it_only_takes_away_and_goes_on_serving() {
-        let (other, large) = (vec![2; RETIRE_SIZE], vec![1; RETIRE_SIZE + 1]);
-        let (answers, taken) = asked("retirar", true, &[retire(&[1; 32]), other, large, retire(&[9; 32]), retire(&[3; 32])]);
+        let (other, large) = (vec![5; RETIRE_SIZE], vec![1; RETIRE_SIZE + 1]);
+        let (answers, taken) =
+            asked("retirar", true, &[retire(&[1; 32], Taken::All), other, large, retire(&[9; 32], Taken::View), retire(&[3; 32], Taken::Unlock)]);
         assert_eq!(answers, [Some(1), None, None, Some(0), Some(1)]);
-        assert_eq!(taken, [[1; 32], [9; 32], [3; 32]]);
+        assert_eq!(taken, [(Taken::All, [1; 32]), (Taken::View, [9; 32]), (Taken::Unlock, [3; 32])]);
     }
 
     #[test]
     fn another_session_is_turned_away() {
-        assert_eq!(asked("retirar-outra", false, &[retire(&[1; 32])]), (vec![None], vec![]));
+        assert_eq!(asked("retirar-outra", false, &[retire(&[1; 32], Taken::All)]), (vec![None], vec![]));
     }
 }

@@ -1,13 +1,14 @@
 //! Ligar quem vê os UAC, de um agente ao outro. O processo elevado é a fingir, mas as contas são as dele.
 use bindnet_uac::view::{Asked, Opened, Tries};
-use bindnet_uac::{Identity, PublicKey};
+use bindnet_uac::{Grant, Identity, PublicKey, Taken};
 
 use super::unseen::watching;
 use super::*;
-use crate::hub::uac::scope::scope;
-use crate::hub::uac::{ELEVATED, RETIRED, Scope, Watches, keys};
+use crate::hub::uac::{ELEVATED, GRANTED, Part, RETIRED, Watches, keys};
 use crate::ipc::Ask;
 use crate::wire::frames::UAC_ENROL;
+
+mod given;
 
 struct Case {
     a: Computer,
@@ -33,6 +34,8 @@ impl Case {
         look(&a, move |hub| (hub.dir, hub.peers.get_mut(ID).unwrap().trust.mine) = (own, Some(viewer))).await;
         look(&b, move |hub| (hub.dir, hub.peers.get_mut(ID).unwrap().trust.theirs) = (other, Some(viewer))).await;
         ELEVATED.take();
+        GRANTED.set(Some(Grant::default()));
+        RETIRED.take();
         Self { a, b, viewer, helper: Identity::generate().unwrap().0.public(), dir }
     }
 
@@ -174,44 +177,6 @@ async fn each_attempt_needs_both_people_again() {
     assert_eq!(case.admits().await, "idle");
 }
 
-#[tokio::test]
-async fn the_way_in_is_chosen_here_and_starts_closed() {
-    let case = Case::new("por-onde").await;
-    let (now, dir) = (|hub: &mut Hub| hub.peers[ID].trust.scope, case.dir.join("windows"));
-    let key = look(&case.b, |hub| hub.peers[ID].node.key.clone()).await;
-    assert_eq!(look(&case.b, now).await, Scope::No);
-    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Local }).await;
-    assert_eq!((look(&case.b, now).await, scope(&dir, ID, &key)), (Scope::Local, Scope::Local));
-    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::No }).await;
-    assert_eq!(scope(&dir, ID, &key), Scope::No);
-    // «Retirar o acesso» também apaga as de quem já não está na lista.
-    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Internet }).await;
-    std::fs::write(dir.join("uac/antigo.view"), "internet").unwrap();
-    case.ask(true, Ask::UacClear).await;
-    assert_eq!((look(&case.b, now).await, scope(&dir, ID, &key), dir.join("uac/antigo.view").exists()), (Scope::No, Scope::No, false));
-}
-
-/// Um «Não» que não se guarda vale na mesma, diz-se, e voltar a apresentar-se não o desfaz.
-#[tokio::test]
-async fn a_choice_that_is_not_saved_closes_and_is_told() {
-    let case = Case::new("sem-guardar").await;
-    let folder = case.dir.join("windows/uac");
-    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Internet }).await;
-    std::fs::create_dir_all(folder.join(format!("{ID}.view.novo"))).unwrap();
-    let before = std::fs::read(folder.join(format!("{ID}.view"))).unwrap();
-    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Local }).await;
-    std::fs::write(folder.join(format!("{ID}.view")), before).unwrap();
-    let told = look(&case.b, |hub| {
-        let (dir, peer) = (hub.dir.clone(), hub.peers.get_mut(ID).unwrap());
-        let greeting = peer.greeting.take().unwrap();
-        crate::hub::uac::met(&dir, peer, &greeting);
-        peer.greeting = Some(greeting);
-        (peer.trust.scope, peer.trust.unsaved)
-    })
-    .await;
-    assert_eq!(told, (Scope::No, true));
-}
-
 /// O programa só pede a elevação depois de o agente aceitar: recusado, a conta não sobe.
 #[tokio::test]
 async fn a_locked_node_is_offered_nothing() {
@@ -222,18 +187,6 @@ async fn a_locked_node_is_offered_nothing() {
     look(&case.b, |hub| hub.session.locks.hold(ID)).await;
     case.admit().await;
     assert_eq!(look(&case.b, accepted).await, None);
-}
-
-#[tokio::test]
-async fn ending_the_agreement_forgets_the_choice() {
-    let case = Case::new("encerrado").await;
-    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Internet }).await;
-    look(&case.b, |hub| {
-        let config = serde_json::json!({"name": "b", "dir": hub.dir, "nodes": [], "stun": ""});
-        hub.configure(serde_json::from_value(config).unwrap());
-    })
-    .await;
-    assert!(!case.dir.join(format!("windows/uac/{ID}.view")).exists());
 }
 
 /// O que se deu neste acordo retira-se quando ele acaba, e só com a lista verdadeira do servidor.
@@ -256,7 +209,7 @@ async fn ending_the_agreement_takes_the_permission_back() {
     gone(false).await;
     assert!(RETIRED.with_borrow(|(_, asked)| asked.is_empty()), "sem a lista do servidor não se sabe");
     gone(true).await;
-    assert_eq!(RETIRED.with_borrow(|(_, asked)| asked.clone()), [viewer]);
+    assert_eq!(RETIRED.with_borrow(|(_, asked)| asked.clone()), [(viewer, Taken::All)]);
     assert!(file.exists(), "só se esquece depois de se ver que saiu");
     RETIRED.with_borrow_mut(|(listed, _)| *listed = None);
     gone(true).await;

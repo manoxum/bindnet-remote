@@ -79,7 +79,8 @@ impl Case {
         .await;
         look(&b, move |hub| {
             let trust = &mut hub.peers.get_mut(ID).unwrap().trust;
-            (trust.theirs, trust.scope) = (Some(viewer), crate::hub::uac::Scope::Internet);
+            trust.theirs = Some(viewer);
+            trust.granted = bindnet_uac::Grant { view: true, far: true, ..Default::default() };
         })
         .await;
         let challenge = challenge().unwrap().to_vec();

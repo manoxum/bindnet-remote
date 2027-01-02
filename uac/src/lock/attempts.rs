@@ -45,6 +45,11 @@ impl Attempts {
         *self = Self::default();
     }
 
+    /// Só «Voltar a permitir» as devolve.
+    pub fn stopped(self) -> bool {
+        self.streak == STREAK
+    }
+
     /// Quantas restam.
     pub fn left(self) -> u8 {
         (LIMIT - self.lock).min(STREAK - self.streak)

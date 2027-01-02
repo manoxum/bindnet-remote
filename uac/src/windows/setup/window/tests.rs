@@ -4,7 +4,9 @@ use std::sync::mpsc::{TryRecvError, channel};
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::*;
 
+use super::template::ASK;
 use super::*;
+use crate::windows::system::wide;
 
 /// Trata o que estiver na fila.
 fn settle(window: HWND) {
@@ -49,12 +51,12 @@ fn shot(window: HWND, name: &str) {
     }
 }
 
-fn open() -> (HWND, Teller, std::sync::mpsc::Receiver<String>) {
+fn open() -> (HWND, Teller, std::sync::mpsc::Receiver<Typed>) {
     let (send, typed) = channel();
     let window = Window::new(send);
     let teller = window.teller();
     OPEN.set(Some(window));
-    let (template, none) = (template(WAITING), std::ptr::null_mut());
+    let (template, none) = (template(), std::ptr::null_mut());
     // SAFETY: o modelo vive durante a chamada. Sem modal nem visível: nunca aparece no ecrã.
     let window = unsafe { CreateDialogIndirectParamW(none, template.as_ptr().cast(), none, Some(proc), 0) };
     assert!(!window.is_null(), "{}", failed("modelo"));
@@ -70,6 +72,8 @@ fn the_code_is_asked_once_and_only_when_there_is_one() {
     teller.tell(News::Code);
     settle(window);
     assert!(enabled(window, CODE) && !enabled(window, IDOK), "falta escrever");
+    let only_view = Grant { view: true, ..Grant::default() };
+    assert_eq!(choice::read(window), only_view, "o PIN nunca vem marcado");
     // SAFETY: a janela é deste fio; os textos terminam em zero.
     let write = |text: &str| unsafe { SetDlgItemTextW(window, CODE, wide(text).as_ptr()) };
     write("1234567");
@@ -85,16 +89,33 @@ fn the_code_is_asked_once_and_only_when_there_is_one() {
             area
         }
     };
-    let (text, code, button) = (area(TEXT), area(CODE), area(IDOK));
-    assert!(text.bottom <= code.top && code.bottom <= button.top && code.right - code.left > 100 && code.bottom - code.top > 15);
+    let (ask, code, button) = (area(ASK), area(CODE), area(IDOK));
+    assert!(ask.bottom <= code.top && code.bottom <= button.top && code.right - code.left > 100 && code.bottom - code.top > 15);
     // SAFETY: só lê.
     assert_ne!(unsafe { GetWindowLongW(GetDlgItem(window, CODE), GWL_STYLE) } as u32 & WS_VISIBLE, 0);
     shot(window, "ligar-codigo");
-    for _ in 0..2 {
-        // SAFETY: como acima.
-        unsafe { SendMessageW(window, WM_COMMAND, OK, 0) };
+    // SAFETY: como acima.
+    let press = |item: i32| unsafe { SendMessageW(window, WM_COMMAND, item as usize, 0) };
+    let mark = |item, on| {
+        choice::mark(window, item, on);
+        press(item);
+    };
+    mark(VIEW, false);
+    assert!(!enabled(window, IDOK) && !enabled(window, FAR), "sem nada marcado não há o que autorizar");
+    press(IDOK);
+    assert!(typed.try_recv().is_err());
+    for (item, on) in [(VIEW, true), (NEAR, false), (FAR, true), (UNLOCK, true)] {
+        mark(item, on);
     }
-    assert_eq!((typed.try_recv(), typed.try_recv()), (Ok("12345678".into()), Err(TryRecvError::Empty)));
+    shot(window, "ligar-tudo");
+    for _ in 0..2 {
+        press(IDOK);
+    }
+    assert_eq!(
+        (typed.try_recv(), typed.try_recv()),
+        (Ok(("12345678".into(), Grant { view: true, far: true, unlock: true, stopped: false })), Err(TryRecvError::Empty))
+    );
+    assert!(!enabled(window, UNLOCK), "o que se grava é o que fica à vista");
     teller.tell(News::Done);
     settle(window);
     assert!(!enabled(window, CODE) && !enabled(window, IDOK));

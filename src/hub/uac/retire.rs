@@ -1,12 +1,13 @@
-//! Encerrar o acordo retira a autorização de ver os UAC deste Windows. Quem a guarda é o `bindnet-uac`, em HKLM; aqui
+//! Encerrar o acordo retira o que se autorizou neste Windows. Quem a guarda é o `bindnet-uac`, em HKLM; aqui
 //! guarda-se em que acordo se deu cada uma, e pede-se ao serviço que tire as dos que acabaram, também ao arrancar.
 use std::io::ErrorKind::NotFound;
 use std::path::Path;
 use std::time::Duration;
 
-use bindnet_uac::{PublicKey, parse_key};
+use bindnet_uac::{PublicKey, Taken, parse_key};
 use tokio::time::Instant;
 
+use super::given::ask;
 use super::keys::{keep, name};
 use super::offer::hex;
 use super::scope::agreement;
@@ -17,7 +18,7 @@ mod system;
 
 #[cfg(test)]
 pub use system::RETIRED;
-use system::{ask, listed};
+use system::listed;
 
 const SOON: Duration = Duration::from_secs(3);
 const LATER: Duration = Duration::from_secs(30);
@@ -62,6 +63,14 @@ pub fn record(dir: &Path, node: &str, key: &str, viewer: &PublicKey) -> bool {
     }
     all.push(line);
     keep(dir, node, "viewer", all.join("\n").as_bytes()).is_ok()
+}
+
+/// A chave foi autorizada num acordo que já acabou, e falta retirá-la: entretanto não serve.
+pub(super) fn stale(dir: &Path, node: &str, key: &str, viewer: &PublicKey) -> bool {
+    let Some(name) = name(node) else { return true };
+    let (mark, viewer) = (format!("{} ", agreement(key)), hex(viewer));
+    // Sem se conseguir ler não se sabe de que acordo é: também não serve.
+    !lines(dir, &name).is_ok_and(|all| all.iter().all(|line| !line.ends_with(&viewer) || line.starts_with(&mark)))
 }
 
 fn due(dir: &Path, agreements: &[(String, String)]) -> Vec<Due> {
@@ -119,7 +128,7 @@ impl Hub {
         for due in &due {
             // Só se risca depois de se ver que saiu, e não por o serviço o dizer. Sem se conseguir ler, fica.
             match listed(&due.viewer) {
-                Some(true) => ask(due.viewer),
+                Some(true) => ask(due.viewer, Taken::All),
                 Some(false) => settle(&self.dir, due),
                 None => {}
             }

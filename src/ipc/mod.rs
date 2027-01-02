@@ -79,10 +79,10 @@ pub enum Ask {
     UacAdmit {
         node: String,
     },
-    /// Neste Windows: por onde esse nó pode ver os pedidos.
-    UacScope {
+    /// Neste Windows: retirar a esse nó uma parte do que se autorizou.
+    UacTake {
         node: String,
-        scope: crate::hub::uac::Scope,
+        part: crate::hub::uac::Part,
     },
     /// «Retomar»: volta a abrir o que o sistema parou, retirou ou recusou. Ver `hub/retry.rs`.
     Retry,

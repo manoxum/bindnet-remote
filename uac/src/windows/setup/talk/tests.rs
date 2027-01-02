@@ -3,51 +3,14 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::sync::mpsc::channel;
 
-use bindnet_uac::Identity;
 use bindnet_uac::view::{Enrol, REPLY_SIZE};
 
 use super::*;
 use crate::windows::pipe::tests::{agent, line};
 use crate::windows::system::event;
 
-struct Memory {
-    own: PublicKey,
-    tries: Tries,
-    kept: usize,
-    admitted: Vec<PublicKey>,
-    strangers: usize,
-}
-
-impl Vault for Memory {
-    fn identity(&mut self) -> Result<PublicKey> {
-        Ok(self.own)
-    }
-    fn tries(&mut self) -> Result<Tries> {
-        Ok(self.tries.clone())
-    }
-    fn keep(&mut self, tries: &Tries) -> Result {
-        (self.tries, self.kept) = (tries.clone(), self.kept + 1);
-        Ok(())
-    }
-    fn admit(&mut self, key: PublicKey) -> Result {
-        self.admitted.push(key);
-        Ok(())
-    }
-    fn ours(&mut self, session: Option<u32>) -> bool {
-        assert_eq!(session, own_session(), "o canal diz de que sessão é quem entrou");
-        let stranger = self.strangers > 0;
-        self.strangers = self.strangers.saturating_sub(1);
-        !stranger
-    }
-}
-
-fn key() -> PublicKey {
-    Identity::generate().unwrap().0.public()
-}
-
-fn memory() -> Memory {
-    Memory { own: key(), tries: Tries::default(), kept: 0, admitted: vec![], strangers: 0 }
-}
+mod memory;
+use memory::{BOTH, Memory, key, memory};
 
 /// Um computador que pede, e o que a pessoa escreve ao ler o código; devolve o que ele ouviu no fim.
 fn run(
@@ -55,7 +18,7 @@ fn run(
     memory: &mut Memory,
     viewer: PublicKey,
     types: impl FnOnce(String) -> Option<String> + Send + 'static,
-) -> (Result<Option<PublicKey>>, Vec<u8>) {
+) -> (Result<Option<(PublicKey, Grant)>>, Vec<u8>) {
     let (stop, (mut line, name)) = (event().unwrap(), line(&format!("ligar-{name}"), 64));
     let (send, typed) = channel();
     let other = std::thread::spawn(move || {
@@ -69,7 +32,7 @@ fn run(
         let (revealed, code, _) = enrol.reveal(&reply).unwrap();
         pipe.write_all(&revealed).unwrap();
         match types(code) {
-            Some(code) => send.send(code).unwrap(),
+            Some(code) => send.send((code, BOTH)).unwrap(),
             // A janela continua aberta: quem sai é o outro computador.
             None => {
                 std::mem::forget(send);
@@ -88,8 +51,8 @@ fn run(
 fn the_right_code_admits_that_computer_and_only_it() {
     let (mut memory, viewer) = (memory(), key());
     let (done, heard) = run("certo", &mut memory, viewer, Some);
-    assert_eq!((done, heard), (Ok(Some(viewer)), vec![DONE]));
-    assert_eq!((memory.admitted, memory.kept), (vec![viewer], 1));
+    assert_eq!((done, heard), (Ok(Some((viewer, BOTH))), vec![BOTH.byte()]));
+    assert_eq!((memory.admitted, memory.kept), (vec![(viewer, BOTH)], 1));
 }
 
 #[test]
@@ -146,11 +109,11 @@ fn another_session_is_left_outside() {
         pipe.read_exact(&mut reply).unwrap();
         let (revealed, code, _) = enrol.reveal(&reply).unwrap();
         pipe.write_all(&revealed).unwrap();
-        send.send(code).unwrap();
+        send.send((code, BOTH)).unwrap();
         let _ = pipe.read_to_end(&mut heard);
         heard
     });
-    assert_eq!(talk(&mut line, &mut memory, stop.0, || (), &typed), Ok(Some(viewer)));
+    assert_eq!(talk(&mut line, &mut memory, stop.0, || (), &typed), Ok(Some((viewer, BOTH))));
     drop(line);
-    assert_eq!((agents.join().unwrap(), memory.kept), (vec![DONE], 1));
+    assert_eq!((agents.join().unwrap(), memory.kept), (vec![BOTH.byte()], 1));
 }

@@ -4,19 +4,20 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, SystemTime};
 
 use bindnet_uac::view::{Asked, Tries};
-use bindnet_uac::{PublicKey, Refused};
+use bindnet_uac::{Grant, PublicKey, Refused};
 use windows_sys::Win32::Foundation::HANDLE;
 
 use crate::windows::Result;
 use crate::windows::pipe::{Heard, Line};
 use crate::windows::system::own_session;
 
+use super::window::Typed;
+
 /// O outro computador responde logo; quem demora é a pessoa.
 const PATIENCE: Duration = Duration::from_secs(20);
 const SHORT: Duration = Duration::from_millis(20);
 const LOOK: Duration = Duration::from_millis(200);
-/// Dito ao agente, só para o outro computador o mostrar: não prova nada.
-pub const DONE: u8 = 1;
+/// Dito ao agente, só para o outro computador o mostrar: não prova nada. Com o código certo diz-se o que ficou (`Grant`).
 pub const WRONG: u8 = 0;
 
 /// O que fica guardado neste computador; nos testes, só em memória.
@@ -24,7 +25,8 @@ pub trait Vault {
     fn identity(&mut self) -> Result<PublicKey>;
     fn tries(&mut self) -> Result<Tries>;
     fn keep(&mut self, tries: &Tries) -> Result;
-    fn admit(&mut self, key: PublicKey) -> Result;
+    /// Essa chave fica com isto, e só com isto.
+    fn admit(&mut self, key: PublicKey, grant: Grant) -> Result;
     /// Quem entrou no canal é da sessão desta janela, e não de outra pessoa com a sua aberta.
     fn ours(&mut self, session: Option<u32>) -> bool {
         session.is_some() && session == own_session()
@@ -34,7 +36,7 @@ pub trait Vault {
 const LEFT: &str = "O outro computador saiu a meio. Recomece nos dois.";
 
 /// Uma só tentativa. `asks`: já se pode escrever o código. `Ok(None)`: a pessoa fechou a janela.
-pub fn talk(line: &mut Line, vault: &mut impl Vault, stop: HANDLE, asks: impl FnOnce(), typed: &Receiver<String>) -> Result<Option<PublicKey>> {
+pub fn talk(line: &mut Line, vault: &mut impl Vault, stop: HANDLE, asks: impl FnOnce(), typed: &Receiver<Typed>) -> Result<Option<(PublicKey, Grant)>> {
     loop {
         if !line.connect(stop)? {
             return Ok(None);
@@ -60,9 +62,9 @@ pub fn talk(line: &mut Line, vault: &mut impl Vault, stop: HANDLE, asks: impl Fn
     let Some(revealed) = hear(line, stop)? else { return Ok(None) };
     let opened = asked.open(&revealed).map_err(|_| "O outro computador não disse o que tinha prometido. Recomece nos dois.")?;
     asks();
-    let code = loop {
+    let (code, grant) = loop {
         match typed.recv_timeout(LOOK) {
-            Ok(code) => break code,
+            Ok(typed) => break typed,
             Err(RecvTimeoutError::Disconnected) => return Ok(None),
             Err(RecvTimeoutError::Timeout) => {}
         }
@@ -76,9 +78,9 @@ pub fn talk(line: &mut Line, vault: &mut impl Vault, stop: HANDLE, asks: impl Fn
         line.write(&[WRONG], PATIENCE);
         return Err("O código não é o que está no outro computador. Nada ficou ligado: recomece nos dois.".into());
     };
-    vault.admit(key)?;
-    line.write(&[DONE], PATIENCE);
-    Ok(Some(key))
+    vault.admit(key, grant)?;
+    line.write(&[grant.byte()], PATIENCE);
+    Ok(Some((key, grant)))
 }
 
 fn hear(line: &mut Line, stop: HANDLE) -> Result<Option<Vec<u8>>> {

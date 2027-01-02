@@ -19,6 +19,7 @@ pub mod unlock;
 pub mod view;
 
 use registry::authorized;
+pub use registry::granted;
 
 struct Open {
     challenge: Vec<u8>,

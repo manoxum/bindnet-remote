@@ -1,5 +1,4 @@
-//! Quem pode desbloquear com um PIN escrito na projeção, e quantas tentativas restam. Nada aqui dá esta autorização: ainda
-//! não há por onde a ligar.
+//! Quem pode desbloquear com um PIN escrito na projeção, e quantas tentativas restam. Quem a dá é `view::admit`.
 use bindnet_uac::PublicKey;
 use bindnet_uac::lock::Attempts;
 
@@ -7,6 +6,8 @@ use super::view::{SECRET, stored, write};
 use crate::windows::Result;
 
 pub const UNLOCKERS: &str = "Unlock";
+/// Legível pelo agente, só para se mostrar: as tentativas, essas, estão na subchave fechada.
+pub const STOPPED: &str = "Stopped";
 const ATTEMPTS: &str = "Attempts";
 
 pub fn unlockers() -> Vec<PublicKey> {
@@ -39,6 +40,10 @@ pub fn change<T>(change: impl FnOnce(&mut Attempts) -> T) -> Result<T> {
     let done = change(&mut after);
     if after != before {
         write(SECRET, ATTEMPTS, &after.bytes())?;
+        // Só para se mostrar: não o conseguir não estraga o que já ficou guardado.
+        if after.stopped() != before.stopped() {
+            let _ = super::set(STOPPED, &[after.stopped().into()]);
+        }
     }
     Ok(done)
 }

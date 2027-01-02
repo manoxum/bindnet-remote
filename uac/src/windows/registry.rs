@@ -1,4 +1,5 @@
 //! As chaves públicas autorizadas, em HKLM, onde só um administrador escreve.
+pub mod grant;
 mod turn;
 pub mod unlock;
 pub mod view;
@@ -54,7 +55,10 @@ pub fn keep(controllers: &[PublicKey], windows: &[PublicKey], locks: &[PublicKey
 }
 
 fn write(value: &str, keys: &[PublicKey]) -> Result {
-    let data = keys.concat();
+    set(value, &keys.concat())
+}
+
+fn set(value: &str, data: &[u8]) -> Result {
     let (key, value) = (wide(KEY), wide(value));
     // SAFETY: o tamanho declarado é o dos dados.
     let wrote = unsafe { RegSetKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr(), REG_BINARY, data.as_ptr().cast(), data.len() as u32) };
@@ -67,7 +71,7 @@ pub fn forget() {
     let key = wide(KEY);
     // SAFETY: textos terminados em zero.
     unsafe {
-        for value in [unlock::UNLOCKERS, PROMPTS, WINDOWS, LOCK, view::VIEWERS] {
+        for value in [unlock::UNLOCKERS, unlock::STOPPED, PROMPTS, WINDOWS, LOCK, view::VIEWERS, view::FAR] {
             RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), wide(value).as_ptr());
         }
         RegDeleteTreeW(HKEY_LOCAL_MACHINE, key.as_ptr());

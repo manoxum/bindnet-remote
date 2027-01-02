@@ -143,7 +143,7 @@ impl Peer {
             && !self.monitor
             && self.node.drives_me()
             && self.greeting.as_ref().is_some_and(|greeting| greeting.can.shows_uac)
-            && self.trust.scope.reaches(self.links.of(Session::Control).as_deref())
+            && self.trust.scope().reaches(self.links.of(Session::Control).as_deref())
             && self.trust.theirs.is_some_and(|key| gate::knows_view(&key))
     }
 }

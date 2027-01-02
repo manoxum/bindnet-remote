@@ -2,10 +2,10 @@
 //! A segunda vem de fora: só serve depois de a pessoa a autorizar, comparando a impressão.
 use std::path::Path;
 
-use bindnet_uac::{PublicKey, fingerprint, parse_key};
+use bindnet_uac::{Grant, PublicKey, fingerprint, parse_key};
 
+use super::given::Barred;
 use super::keys;
-use super::scope::{Scope, scope};
 use crate::hub::Peer;
 use crate::wire::messages::Greeting;
 
@@ -17,10 +17,12 @@ pub struct Trust {
     pub theirs: Option<PublicKey>,
     /// Já se fixou aqui a identidade do ajudante dele.
     pub pinned: bool,
-    /// Por onde ele pode ver os pedidos deste computador.
-    pub scope: Scope,
-    /// A última escolha não se guardou: vale «Não», mesmo que o ficheiro diga outra coisa.
-    pub unsaved: bool,
+    /// O que ele pode fazer neste computador, e o que se lhe disse disso nesta ligação.
+    pub granted: Grant,
+    pub said: Option<u8>,
+    pub barred: Barred,
+    /// O que ele diz que este computador pode fazer lá; fica quando cai, para se mostrar. Não decide nada.
+    pub given: Option<Grant>,
 }
 
 impl Trust {
@@ -48,8 +50,6 @@ pub fn met(dir: &Path, peer: &mut Peer, greeting: &Greeting) {
     // Só um Windows tem o que autorizar (os testes correm noutros sistemas).
     let asked = cfg!(any(windows, test)) && peer.node.drives_me();
     peer.trust.pinned = mine.is_some() && keys::pinned(dir, &peer.node.id).is_some() && keys::word(dir, &peer.node.id).is_some();
-    if !peer.trust.unsaved {
-        peer.trust.scope = scope(dir, &peer.node.id, &peer.node.key);
-    }
+    peer.trust.said = None;
     peer.trust.theirs = asked.then(|| parse_key(&greeting.uac_key)).flatten();
 }

@@ -3,6 +3,7 @@
 //! conta da pessoa, que é o adversário.
 mod controller;
 mod gesture;
+mod grant;
 mod held;
 mod helper;
 mod identity;
@@ -14,12 +15,13 @@ pub mod view;
 
 pub use controller::Signer;
 pub use gesture::{Aim, Gesture, Key, refuses};
+pub use grant::Grant;
 pub use held::{Held, SILENCE};
 pub use helper::{Helper, MAX_CONTROLLERS, signed_by};
 pub use identity::{Identity, PublicKey, fingerprint, parse_key};
 pub use mode::Mode;
 pub use policy::{Asking, Desktop};
-pub use retire::{RETIRE_SIZE, retire, retired};
+pub use retire::{RETIRE_SIZE, Taken, retire, retired};
 
 /// Onde o ajudante atende o agente da pessoa.
 pub const PIPE: &str = r"\\.\pipe\bindnet-uac";
@@ -28,7 +30,7 @@ pub const WINDOW_PIPE: &str = r"\\.\pipe\bindnet-uac-window";
 pub const VIEW_PIPE: &str = r"\\.\pipe\bindnet-uac-view";
 /// Onde o processo elevado espera por quem quer ver.
 pub const ENROL_PIPE: &str = r"\\.\pipe\bindnet-uac-enrol";
-/// Onde o serviço aceita que se retire, e só isso, uma autorização de ver.
+/// Onde o serviço aceita que se retire, e só isso, uma autorização.
 pub const RETIRE_PIPE: &str = r"\\.\pipe\bindnet-uac-retire";
 pub const LOCK_PIPE: &str = r"\\.\pipe\bindnet-uac-lock";
 /// Onde recebe o PIN escrito em quem projeta.

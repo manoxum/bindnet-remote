@@ -1,5 +1,5 @@
 //! Quem pode ver e responder dentro da projeção. Só se escreve à frente do computador; sem nada escrito, está desligado.
-use bindnet_uac::{Identity, MAX_CONTROLLERS, PublicKey};
+use bindnet_uac::{Identity, PublicKey};
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, LocalFree};
 use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
 use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, SECURITY_ATTRIBUTES};
@@ -12,6 +12,8 @@ use crate::windows::Result;
 use crate::windows::system::{failed, wide};
 
 pub const VIEWERS: &str = "View";
+/// Quem o pode fazer também pela internet. Quem confere o caminho é o agente.
+pub const FAR: &str = "Far";
 /// Legível só por SYSTEM e administradores: é onde está a chave privada.
 pub(super) const SECRET: &str = r"SOFTWARE\Bindnet\Uac\View";
 const CLOSED: &str = "O:BAD:P(A;OICI;KA;;;SY)(A;OICI;KA;;;BA)";
@@ -49,39 +51,6 @@ pub fn own() -> Result<PublicKey> {
     let kept = write(SECRET, "Identity", &bytes);
     bytes.fill(0);
     kept.map(|()| identity.public())
-}
-
-/// Junta esta às que já lá estão.
-pub fn admit(key: PublicKey) -> Result {
-    let _turn = super::turn::take()?;
-    let mut viewers = viewers();
-    if !viewers.contains(&key) {
-        if viewers.len() >= MAX_CONTROLLERS {
-            return Err("já há o máximo de computadores autorizados; retire o acesso e volte a ligar os que usa".into());
-        }
-        viewers.push(key);
-    }
-    super::write(VIEWERS, &viewers)
-}
-
-/// Tira só esta, de ver e de desbloquear: as duas são do mesmo acordo. `false`: já não estava.
-pub fn withdraw(key: &PublicKey) -> Result<bool> {
-    let _turn = super::turn::take()?;
-    let mut taken = false;
-    for list in [super::unlock::UNLOCKERS, VIEWERS] {
-        let (left, before) = without(super::read(list), key);
-        if left.len() != before {
-            super::write(list, &left)?;
-            taken = true;
-        }
-    }
-    Ok(taken)
-}
-
-fn without(mut viewers: Vec<PublicKey>, key: &PublicKey) -> (Vec<PublicKey>, usize) {
-    let before = viewers.len();
-    viewers.retain(|one| one != key);
-    (viewers, before)
 }
 
 /// `None` só se nunca se guardou: não conseguir ler é um erro, e não uma conta nova.
@@ -129,13 +98,4 @@ pub(super) fn write(path: &str, value: &str, data: &[u8]) -> Result {
         done
     };
     if wrote == 0 { Ok(()) } else { Err(format!("gravar no registo: erro {wrote} do Windows")) }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_others_stay() {
-        assert_eq!(super::without(vec![[1; 32], [2; 32], [3; 32]], &[2; 32]), (vec![[1; 32], [3; 32]], 3));
-        assert_eq!(super::without(vec![[1; 32]], &[2; 32]), (vec![[1; 32]], 1));
-    }
 }

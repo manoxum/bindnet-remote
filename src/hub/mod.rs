@@ -147,7 +147,6 @@ impl Hub {
             eprintln!("a configuração retirou um nó ou mudou-lhe a chave");
             self.unproject_lost(&id);
             self.lose(&id);
-            uac::scope::forget_scope(&self.dir, &id);
             self.peers.remove(&id);
         }
         self.uac_agreements(config.listed, &config.nodes);
@@ -267,6 +266,7 @@ impl Hub {
         self.carry_tick();
         self.uac_enrol_tick();
         self.uac_retire_tick();
+        self.uac_given_tick();
         self.check_window();
         self.greet();
         self.wish_host();

@@ -25,28 +25,10 @@ fn a_house_address_follows_the_card_it_leaves_by() {
     }
 }
 
+/// Um acordo novo com o mesmo nó tem outra chave, e por isso outra marca; a marca não mostra a chave.
 #[test]
-fn what_is_not_saved_leaves_nothing_behind() {
-    let dir = std::env::temp_dir().join(format!("bindnet-por-onde-{}", std::process::id()));
-    assert!(keep_scope(&dir, "a", "k", Scope::Internet) && scope(&dir, "a", "k") == Scope::Internet);
-    // O nome onde se escreve está ocupado por uma pasta: não se consegue guardar.
-    std::fs::create_dir_all(dir.join("uac/a.view.novo")).unwrap();
-    assert!(!keep_scope(&dir, "a", "k", Scope::Local));
-    assert_eq!(scope(&dir, "a", "k"), Scope::No);
-    assert!(keep_scope(&dir, "a", "k", Scope::No) && keep_scope(&dir, "nunca", "k", Scope::No));
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-/// O acordo acabou com o agente parado e fez-se outro com o mesmo nó: o ficheiro ficou, mas é do anterior.
-#[test]
-fn a_new_agreement_never_inherits_the_choice() {
-    let dir = std::env::temp_dir().join(format!("bindnet-por-onde-acordo-{}", std::process::id()));
-    assert!(keep_scope(&dir, "a", "antes", Scope::Internet));
-    let file = dir.join("uac/a.view");
-    assert_eq!((scope(&dir, "a", "antes"), scope(&dir, "a", "agora")), (Scope::Internet, Scope::No));
-    assert!(!std::fs::read_to_string(&file).unwrap().contains("antes"));
-    // Sem dizer de que acordo é, não vale.
-    std::fs::write(&file, "internet").unwrap();
-    assert_eq!(scope(&dir, "a", "antes"), Scope::No);
-    let _ = std::fs::remove_dir_all(dir);
+fn each_agreement_has_its_own_mark() {
+    assert_eq!(agreement("antes"), agreement("antes"));
+    assert_ne!(agreement("antes"), agreement("agora"));
+    assert!(agreement("antes").len() == 32 && !agreement("antes").contains("antes"));
 }

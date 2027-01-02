@@ -1,9 +1,9 @@
 //! Do lado do Windows bloqueado: confere-se de quem vem e transporta-se. O PIN vai cifrado até ao `bindnet-uac`, que é quem decide.
 use std::collections::VecDeque;
 
-use bindnet_uac::PublicKey;
 use bindnet_uac::lock::{ASK_SIZE, Heard, REQUEST_SIZE};
 
+use crate::hub::uac::given::unlocks;
 use crate::hub::{Hub, Peer};
 use crate::wire::frames::UNLOCK_TOLD;
 use crate::wire::messages::Abilities;
@@ -76,19 +76,12 @@ impl Hub {
 impl Peer {
     /// Projeta este ecrã, pode controlá-lo, está na rede local, e a chave dele foi autorizada a isto à frente deste computador.
     fn may_open_this(&self) -> bool {
-        self.showing.is_some() && !self.windowed && !self.monitor && self.node.drives_me() && self.reaches() && self.trust.theirs.is_some_and(|key| knows(&key))
-    }
-}
-
-fn knows(key: &PublicKey) -> bool {
-    #[cfg(all(windows, not(test)))]
-    return crate::input::unlocks(key);
-    #[cfg(test)]
-    return super::super::AUTHORIZED.with_borrow(|keys| keys.contains(key));
-    #[cfg(all(not(windows), not(test)))]
-    {
-        _ = key;
-        false
+        self.showing.is_some()
+            && !self.windowed
+            && !self.monitor
+            && self.node.drives_me()
+            && self.reaches()
+            && self.trust.theirs.is_some_and(|key| unlocks(&key, &self.trust.barred))
     }
 }
 

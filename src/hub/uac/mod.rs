@@ -12,6 +12,7 @@ use crate::wire::frames::UAC;
 
 mod enrol;
 mod gate;
+pub(super) mod given;
 pub(super) mod keys;
 mod lock;
 mod offer;
@@ -26,6 +27,9 @@ pub use enrol::ELEVATED;
 pub use enrol::{Admits, Watches};
 #[cfg(test)]
 pub use gate::{AUTHORIZED, FORWARDED};
+#[cfg(test)]
+pub use given::GRANTED;
+pub use given::Part;
 pub use lock::Bolt;
 #[cfg(test)]
 pub use lock::{ASKED, NEAR, here::HELPER, here::TOLD};
@@ -54,6 +58,8 @@ pub struct Uac {
     /// A ligação inicial, em qualquer dos lados.
     enrol: enrol::Enrolling,
     retire: retire::Retiring,
+    /// Quando se viu o que está autorizado neste Windows.
+    looked: Option<tokio::time::Instant>,
 }
 
 impl Hub {
