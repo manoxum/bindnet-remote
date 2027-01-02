@@ -1,6 +1,7 @@
 //! `SendInput` na secretária onde o ajudante corre. Guarda o que ficou premido, para o repetir e largar.
 pub mod local;
 mod once;
+pub mod pin;
 
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;

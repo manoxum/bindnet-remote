@@ -61,7 +61,7 @@ fn check(state: &mut Local) {
             Some((last, injected)) => format!("{} ms depois da última injeção", last.wrapping_sub(injected)),
             None => "sem injeção antes".into(),
         };
-        log::line(&format!("ver na projeção: mexeram neste computador, daqui em diante só se recusa ({after})"));
+        log::line(&format!("mexeram neste computador, a projeção deixa de responder ({after})"));
     }
 }
 
@@ -75,6 +75,12 @@ pub fn begin(again: bool) {
     if again {
         log::line("ver na projeção: este pedido já tinha tido um ajudante, daqui em diante só se recusa");
     }
+}
+
+/// Começa a contar de agora, esquecendo o que houve: para cada PIN que chega.
+pub fn restart() {
+    // SAFETY: sem argumentos.
+    *state() = Local { since: Some(unsafe { GetTickCount() }), ..Local::default() };
 }
 
 pub fn touched() -> bool {

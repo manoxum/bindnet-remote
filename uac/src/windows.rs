@@ -21,6 +21,7 @@ pub fn run(arguments: &[String]) -> i32 {
         }
         ["windows"] => helper::windows(),
         ["lock"] => helper::lock(),
+        ["unlock"] => helper::unlock(),
         ["enable", key] => setup::enable(key, Level::Prompt),
         ["enable-windows", key] => setup::enable(key, Level::Window),
         ["enable-full", key] => setup::enable(key, Level::Full),
@@ -33,7 +34,7 @@ pub fn run(arguments: &[String]) -> i32 {
         Ok(()) => 0,
         Err(problem) => {
             log::once(&format!("falhou: {problem}"));
-            if !matches!(words.first(), Some(&"service" | &"helper" | &"windows" | &"lock")) {
+            if !matches!(words.first(), Some(&"service" | &"helper" | &"windows" | &"lock" | &"unlock")) {
                 system::message(&problem, system::ERROR);
             }
             1

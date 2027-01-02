@@ -13,7 +13,7 @@ use crate::windows::system::{failed, wide};
 
 pub const VIEWERS: &str = "View";
 /// Legível só por SYSTEM e administradores: é onde está a chave privada.
-const SECRET: &str = r"SOFTWARE\Bindnet\Uac\View";
+pub(super) const SECRET: &str = r"SOFTWARE\Bindnet\Uac\View";
 const CLOSED: &str = "O:BAD:P(A;OICI;KA;;;SY)(A;OICI;KA;;;BA)";
 
 pub fn viewers() -> Vec<PublicKey> {
@@ -64,14 +64,18 @@ pub fn admit(key: PublicKey) -> Result {
     super::write(VIEWERS, &viewers)
 }
 
-/// Tira só esta. `false`: já não estava.
+/// Tira só esta, de ver e de desbloquear: as duas são do mesmo acordo. `false`: já não estava.
 pub fn withdraw(key: &PublicKey) -> Result<bool> {
     let _turn = super::turn::take()?;
-    let (viewers, before) = without(viewers(), key);
-    if viewers.len() == before {
-        return Ok(false);
+    let mut taken = false;
+    for list in [super::unlock::UNLOCKERS, VIEWERS] {
+        let (left, before) = without(super::read(list), key);
+        if left.len() != before {
+            super::write(list, &left)?;
+            taken = true;
+        }
     }
-    super::write(VIEWERS, &viewers).map(|()| true)
+    Ok(taken)
 }
 
 fn without(mut viewers: Vec<PublicKey>, key: &PublicKey) -> (Vec<PublicKey>, usize) {
@@ -89,7 +93,7 @@ pub fn keep_tries(bytes: &[u8]) -> Result {
     write(SECRET, "Tries", bytes)
 }
 
-fn stored(value: &str) -> Result<Option<Vec<u8>>> {
+pub(super) fn stored(value: &str) -> Result<Option<Vec<u8>>> {
     let (mut data, mut size) = ([0u8; 256], 256);
     let (key, value) = (wide(SECRET), wide(value));
     // SAFETY: `size` é o tamanho do tampão.
@@ -103,7 +107,7 @@ fn stored(value: &str) -> Result<Option<Vec<u8>>> {
 }
 
 /// Na subchave fechada, que se cria ou se volta a fechar antes de lá pôr alguma coisa.
-fn write(path: &str, value: &str, data: &[u8]) -> Result {
+pub(super) fn write(path: &str, value: &str, data: &[u8]) -> Result {
     let (path, value, rules) = (wide(path), wide(value), wide(CLOSED));
     // SAFETY: textos terminados em zero; o descritor e a chave libertam-se no fim.
     let wrote = unsafe {

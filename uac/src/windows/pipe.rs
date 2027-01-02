@@ -37,6 +37,11 @@ pub fn view_line(session: u32) -> Result<Line> {
     Line::new(open(bindnet_uac::VIEW_PIPE, &rules(session)?, Line::FLAGS, 64 * 1024)?, LARGEST)
 }
 
+/// O canal por onde chega o PIN cifrado.
+pub fn unlock_line(session: u32) -> Result<Line> {
+    Line::new(open(bindnet_uac::UNLOCK_PIPE, &rules(session)?, Line::FLAGS, 512)?, bindnet_uac::lock::ASK_SIZE)
+}
+
 /// O canal do processo elevado que liga quem vê. Qualquer programa da mesma sessão lhe pode falar (as outras recusam-se
 /// ao entrar): nada do que lá chega vale sem o código. O dono são os administradores, e o agente confere-o.
 pub fn enrol_line(largest: usize) -> Result<Line> {
