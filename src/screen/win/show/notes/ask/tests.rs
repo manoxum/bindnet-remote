@@ -1,11 +1,17 @@
 //! Um pedido de UAC na doca, sem abrir janelas: o que conta como resposta e onde cai.
 use super::layout::inside;
+
+use bindnet_uac::{Key, view::Reply};
+
 use super::*;
+
 use crate::screen::win::show::notes::dock::{hand::Hit, motion::Shown};
 use crate::screen::win::show::notes::layout::plan;
 use crate::screen::win::show::notes::scene::Press;
 
+mod hand;
 mod trouble;
+mod wait;
 
 /// Uma janela clara com dois botões, para se ver o sítio deles.
 pub fn picture(number: u32, (width, height): (u16, u16)) -> Pane {
@@ -24,6 +30,12 @@ pub fn picture(number: u32, (width, height): (u16, u16)) -> Pane {
     Pane::Picture { number, width, height, word: "girassol".into(), pixels: (0..w * h).flat_map(colour).collect() }
 }
 
+/// Carrega e larga no mesmo instante.
+fn click(ask: &mut Ask, id: usize, point: (u16, u16), now: Instant) -> Option<Reply> {
+    ask.touch(id, point, now);
+    ask.click(id, point, now)
+}
+
 fn at(from: Instant, millis: u64) -> Instant {
     from + Duration::from_millis(millis)
 }
@@ -32,7 +44,8 @@ fn at(from: Instant, millis: u64) -> Instant {
 pub fn armed(from: Instant) -> Ask {
     let mut ask = Ask::default();
     ask.take(picture(7, (456, 376)), from);
-    assert_eq!(ask.painted(1, from), Some(Reply::Shown(7)));
+    assert!(ask.painted(1, from));
+    assert_eq!(ask.shown(), Some(Reply::Shown(7)));
     assert_eq!(ask.arm(), Some(Reply::Arm(7)));
     ask.armed();
     ask
@@ -43,50 +56,16 @@ fn nothing_counts_until_it_is_seen_and_armed() {
     let now = Instant::now();
     let mut ask = Ask::default();
     ask.take(picture(7, (456, 376)), now);
-    assert!(ask.arm().is_none() && ask.click(1, (5, 5), at(now, 5000)).is_none(), "ainda não está à vista");
-    assert_eq!(ask.painted(2, now), None, "outra imagem");
-    assert_eq!(ask.painted(1, now), Some(Reply::Shown(7)));
-    assert_eq!(ask.painted(1, now), None, "diz-se uma vez");
-    assert!(ask.click(1, (5, 5), at(now, 5000)).is_none() && !ask.holds_keys(), "falta «Responder»");
+    assert!(ask.arm().is_none() && click(&mut ask, 1, (5, 5), at(now, 5000)).is_none(), "ainda não está à vista");
+    assert!(!ask.painted(2, now), "outra imagem");
+    assert!(ask.painted(1, now) && !ask.painted(1, now));
+    assert_eq!((ask.shown(), ask.shown()), (Some(Reply::Shown(7)), None), "diz-se uma vez");
+    assert!(click(&mut ask, 1, (5, 5), at(now, 5000)).is_none() && !ask.holds_keys(), "falta «Responder»");
     assert_eq!(ask.arm(), Some(Reply::Arm(7)));
-    assert!(ask.arm().is_none() && ask.click(1, (5, 5), at(now, 5000)).is_none(), "falta a espera");
+    assert!(ask.arm().is_none() && click(&mut ask, 1, (5, 5), at(now, 5000)).is_none(), "falta a espera");
     ask.armed();
-    assert_eq!(ask.click(1, (5, 6), at(now, 5000)), Some(Reply::Click(7, 5, 6)));
-    assert_eq!(ask.click(1, (5, 6), at(now, 5200)), None, "um duplo clique responde uma vez");
-}
-
-#[test]
-fn a_picture_that_changed_has_to_settle_first() {
-    let now = Instant::now();
-    let mut ask = armed(now);
-    ask.take(picture(8, (456, 376)), at(now, 1000));
-    assert_eq!(ask.click(1, (5, 5), at(now, 2000)), None, "era a anterior");
-    assert_eq!(ask.click(2, (5, 5), at(now, 2000)), None, "ainda não se vê");
-    ask.painted(2, at(now, 2000));
-    assert_eq!(ask.click(2, (5, 5), at(now, 2300)), None);
-    assert_eq!(ask.click(2, (5, 5), at(now, 2400)), Some(Reply::Click(8, 5, 5)));
-    // De outro tamanho, os botões mudaram de sítio: a espera inteira outra vez, e só depois de se ver.
-    ask.take(picture(9, (456, 500)), at(now, 3000));
-    ask.armed();
-    assert!(ask.arming());
-    ask.painted(3, at(now, 3100));
-    ask.armed();
-    assert!(ask.holds_keys());
-}
-
-#[test]
-fn keys_count_only_when_pressed_and_let_go_here() {
-    let now = Instant::now();
-    let mut ask = armed(now);
-    assert_eq!(ask.key_up(Key::Enter, at(now, 1000)), None, "foi premida antes");
-    ask.key_down(Key::Enter, true, at(now, 1000));
-    assert_eq!(ask.key_up(Key::Enter, at(now, 1100)), None, "já vinha premida");
-    ask.key_down(Key::Enter, false, at(now, 1200));
-    assert_eq!(ask.key_up(Key::Tab, at(now, 1250)), None);
-    assert_eq!(ask.key_up(Key::Enter, at(now, 1300)), Some(Reply::Press(7, Key::Enter)));
-    assert!(!ask.key_down(Key::Escape, false, at(now, 2000)) && !ask.key_down(Key::Escape, true, at(now, 4000)));
-    assert!(ask.key_down(Key::Escape, true, at(now, 5000)), "mantida, sai da projeção");
-    assert_eq!(ask.key_up(Key::Escape, at(now, 5100)), None, "e não responde");
+    assert_eq!(click(&mut ask, 1, (5, 6), at(now, 5000)), Some(Reply::Click(7, 5, 6)));
+    assert_eq!(click(&mut ask, 1, (5, 6), at(now, 5200)), None, "um duplo clique responde uma vez");
 }
 
 #[test]
@@ -95,11 +74,11 @@ fn the_end_takes_everything_and_the_next_starts_over() {
     for end in [Pane::Gone, Pane::Identity, Pane::Unknown] {
         let mut ask = armed(now);
         ask.take(end, now);
-        assert!(!ask.open() && !ask.holds_keys() && ask.click(1, (5, 5), at(now, 9000)).is_none());
+        assert!(!ask.open() && !ask.holds_keys() && click(&mut ask, 1, (5, 5), at(now, 9000)).is_none());
         ask.take(picture(1, (456, 376)), now);
         assert!(ask.scene("X", now).unwrap().ask.is_some(), "um pedido novo passa à frente do que correu mal");
-        assert_eq!(ask.click(1, (5, 5), at(now, 9000)), None, "o clique no anterior não serve neste");
-        assert!(ask.painted(2, now).is_some() && !ask.holds_keys());
+        assert_eq!(click(&mut ask, 1, (5, 5), at(now, 9000)), None, "o clique no anterior não serve neste");
+        assert!(ask.painted(2, now) && !ask.holds_keys());
     }
 }
 

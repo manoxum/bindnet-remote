@@ -16,7 +16,7 @@ use super::link::{Link, Target};
 use super::notes::Notes;
 use super::reading::{self, GONE, TOLD};
 use super::{pin::Pin, sound};
-use crate::wire::{frames::UAC_REPLY, pane::READY};
+use crate::wire::{frames::UAC_REPLY, pane};
 
 /// A imagem chegou (com o tamanho dela) ou parou.
 const SEEN: u32 = WM_APP + 2;
@@ -75,7 +75,7 @@ pub fn run(target: Target) -> Result<()> {
     if let Some(pin) = with(|state| state.pin.clone()) {
         pin.place(window);
     }
-    link.send(UAC_REPLY, READY);
+    link.send(UAC_REPLY, &pane::ready(&std::env::var(pane::WINDOW_KEY).unwrap_or_default()));
     link.view(None);
     attend_all();
     link.close();

@@ -8,7 +8,7 @@ use bindnet_uac::{Desktop, Identity, Key, Refused};
 use super::unseen::{Shown, watching};
 use super::*;
 use crate::hub::uac::{AUTHORIZED, FORWARDED, keys};
-use crate::wire::pane::READY;
+use crate::wire::pane::{ready, window_key};
 
 mod ends;
 mod window;
@@ -66,7 +66,9 @@ impl Case {
         let own = dir.clone();
         look(&a, move |hub| {
             hub.dir = own;
-            hub.uac_replied(ID, READY);
+            hub.uac_replied(ID, &ready("outra"));
+            assert!(hub.peers[ID].shelf_empty(), "uma página do navegador não sabe a chave");
+            hub.uac_replied(ID, &ready(window_key()));
         })
         .await;
         look(&b, move |hub| hub.peers.get_mut(ID).unwrap().trust.theirs = Some(viewer)).await;

@@ -82,6 +82,7 @@ impl Notes {
 
     pub fn cover(&mut self, area: Area) {
         self.area = area;
+        self.fit();
         self.show();
     }
 

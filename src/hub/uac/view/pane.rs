@@ -4,7 +4,7 @@ use bindnet_uac::view::{Reply, Seen};
 use super::Viewing;
 use crate::hub::{Hub, Peer};
 use crate::wire::frames::{UAC_REPLY, UAC_SEEN};
-use crate::wire::pane::{Pane, READY};
+use crate::wire::pane::{Pane, is_ready};
 
 #[derive(Default)]
 pub struct Shelf {
@@ -19,7 +19,7 @@ impl Hub {
     pub(in crate::hub) fn uac_replied(&mut self, node: &str, data: &[u8]) {
         let Some(peer) = self.peers.get_mut(node) else { return };
         let Some(window) = peer.window.as_ref().map(|(id, _)| *id) else { return };
-        if data == READY {
+        if is_ready(data) {
             peer.shelf.ready = Some(window);
         } else if peer.shows_prompts()
             && peer.takes(UAC_REPLY)
@@ -35,6 +35,11 @@ impl Peer {
     /// Há uma janela aberta que sabe mostrar um pedido.
     pub(super) fn shows_prompts(&self) -> bool {
         !self.frameless && self.window.as_ref().is_some_and(|(id, _)| self.shelf.ready == Some(*id))
+    }
+
+    #[cfg(test)]
+    pub(in crate::hub) fn shelf_empty(&self) -> bool {
+        self.shelf.ready.is_none()
     }
 
     pub(super) fn left_there(&self, challenge: &[u8]) -> bool {

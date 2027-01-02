@@ -25,9 +25,10 @@ pub use press::Press;
 /// Ditos à janela da projeção: carregou-se num botão, e o rato saiu dos comandos.
 pub const PRESSED: u32 = WM_APP + 4;
 pub const LEFT: u32 = WM_APP + 5;
-/// Um pedido de UAC está à vista, inteiro; e carregou-se nele, neste ponto.
+/// Um pedido de UAC está à vista, inteiro; carregou-se e largou-se nele, neste ponto; e só se carregou.
 pub const PAINTED: u32 = WM_APP + 6;
 pub const CLICKED: u32 = WM_APP + 7;
+pub const TOUCHED: u32 = WM_APP + 8;
 /// De quanto em quanto se anima.
 const BEAT: u32 = 33;
 
@@ -61,6 +62,8 @@ impl Dock {
         };
         let before = SHOWN.take().map(|(_, shown)| shown);
         let (tall, since, told) = before.as_ref().map_or((0, Instant::now(), 0), |shown| (shown.tall, shown.since, shown.told));
+        // Saiu da vista: se voltar, volta-se a dizer.
+        let told = if scene.ask.is_some() { told } else { 0 };
         let plan = self.plan(&scene, (area.2, area.3), dots);
         let kept = if scene.size == Size::Deck { 0 } else { plan.height as u32 };
         let calm = calm();
@@ -75,7 +78,7 @@ impl Dock {
         kept
     }
 
-    fn dots(&self) -> i32 {
+    pub fn dots(&self) -> i32 {
         // SAFETY: só lê, do monitor da dona.
         unsafe { GetDpiForWindow(GetWindow(self.window, GW_OWNER)) }.max(96) as i32
     }

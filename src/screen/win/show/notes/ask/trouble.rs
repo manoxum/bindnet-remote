@@ -2,6 +2,7 @@
 use std::time::Instant;
 
 use super::super::scene::{Button, Look, Press, Scene, Size, Tone};
+use super::super::veil::SHIELD;
 use super::{Ask, LASTS};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -19,7 +20,8 @@ impl Ask {
     }
 
     pub(super) fn fail(&mut self, trouble: Trouble, now: Instant) {
-        *self = Ask { made: self.made, trouble: Some(trouble), since: Some(now), ..Ask::default() };
+        self.reset();
+        (self.trouble, self.since) = (Some(trouble), Some(now));
     }
 
     /// A pessoa leu.
@@ -40,6 +42,23 @@ impl Ask {
     pub fn expire(&mut self, now: Instant) {
         if self.since.is_some_and(|since| (now - since).as_secs_f64() >= LASTS) {
             self.nothing_there();
+        }
+    }
+
+    /// Não cabe sem ficar ilegível: daqui não se responde ao que não se lê.
+    pub(super) fn too_large(&self, there: &str) -> Scene {
+        Scene {
+            size: Size::Sheet,
+            ring: None,
+            tone: Tone::Warn,
+            still: false,
+            alone: false,
+            badge: Some(SHIELD),
+            clock: None,
+            title: "O pedido não cabe aqui".into(),
+            note: format!("Ficava pequeno demais para se ler. Responda no {there}."),
+            buttons: vec![Button { label: "Respondo lá", press: Press::There, look: Look::Plain, ready: true }],
+            ask: None,
         }
     }
 

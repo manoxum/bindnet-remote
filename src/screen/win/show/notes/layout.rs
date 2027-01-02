@@ -47,7 +47,7 @@ pub fn height(size: Size) -> i32 {
 pub fn plan(scene: &Scene, size: (i32, i32), dots: i32, measure: impl Fn(&str, (i32, i32)) -> i32) -> Plan {
     let unit = |size: i32| size * dots / 96;
     if let Some(sheet) = &scene.ask {
-        return ask::layout::plan(scene, sheet, size, &unit, &measure);
+        return ask::layout::plan(scene, sheet, size, &unit);
     }
     let (width, tall) = (size.0, unit(height(scene.size)));
     let room = Room { width, tall, unit: &unit };

@@ -69,6 +69,7 @@ impl Notes {
             self.explain_exit();
         } else if info.countdown > 0 {
             self.countdown = info.countdown;
+            self.ask.hidden();
         } else if !info.cursor.is_empty() {
             input.cursor = info.cursor;
             pointer::refresh(self.window);

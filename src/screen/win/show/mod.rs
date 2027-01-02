@@ -15,6 +15,7 @@ mod sound;
 mod tests;
 mod window;
 
+use crate::wire::pane;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -34,7 +35,7 @@ const SETTLED: Duration = Duration::from_secs(5);
 pub fn open(address: &str, instead: fn(&str)) -> bool {
     let Ok(own) = std::env::current_exe() else { return false };
     let mut window = command(own);
-    window.arg(ARGUMENT).env(ADDRESS, address).stdout(Stdio::null()).stderr(Stdio::inherit()).kill_on_drop(false);
+    window.arg(ARGUMENT).env(ADDRESS, address).env(pane::WINDOW_KEY, pane::window_key()).stdout(Stdio::null()).stderr(Stdio::inherit()).kill_on_drop(false);
     let spawned = window.spawn();
     let mut child = match spawned {
         Ok(child) => child,

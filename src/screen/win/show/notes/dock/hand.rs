@@ -7,7 +7,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::super::ask::layout::inside;
 use super::motion::Shown;
-use super::{CLICKED, PRESSED, SHOWN};
+use super::{CLICKED, PRESSED, SHOWN, TOUCHED};
 
 /// Mais do que isto, a 96 pontos, é arrastar.
 const DRAG: i32 = 4;
@@ -46,13 +46,23 @@ impl Shown {
     }
 }
 
+fn packed((x, y): (u16, u16)) -> LPARAM {
+    (isize::from(y as i16) << 16) | x as isize
+}
+
 pub fn mouse(window: HWND, message: u32, second: LPARAM) {
     let at = (i32::from(second as i16), i32::from((second >> 16) as i16));
     if message == WM_LBUTTONDOWN {
-        DOWN.set(SHOWN.with_borrow(|shown| shown.as_ref().and_then(|(_, shown)| shown.hit(at))).map(|hit| (hit, at)));
+        let hit = SHOWN.with_borrow(|shown| shown.as_ref().and_then(|(_, shown)| shown.hit(at)));
+        DOWN.set(hit.map(|hit| (hit, at)));
         // Largar fora da doca também chega aqui, para não ficar meio clique à espera.
         // SAFETY: a janela é deste fio.
-        unsafe { SetCapture(window) };
+        unsafe {
+            SetCapture(window);
+            if let Some(Hit::Picture(id, point)) = hit {
+                PostMessageW(GetWindow(window, GW_OWNER), TOUCHED, id, packed(point));
+            }
+        }
         return;
     }
     let down = DOWN.take();
@@ -63,7 +73,7 @@ pub fn mouse(window: HWND, message: u32, second: LPARAM) {
         let owner = GetWindow(window, GW_OWNER);
         match hit {
             Some(Hit::Button(press)) => PostMessageW(owner, PRESSED, press, 0),
-            Some(Hit::Picture(id, (x, y))) => PostMessageW(owner, CLICKED, id, (isize::from(y as i16) << 16) | x as isize),
+            Some(Hit::Picture(id, point)) => PostMessageW(owner, CLICKED, id, packed(point)),
             None => 0,
         };
     }

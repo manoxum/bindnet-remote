@@ -1,6 +1,8 @@
 //! O pedido de UAC entre o agente e a janela nativa da projeção, no mesmo computador. Nunca sai daqui para outro nó.
 
 /// O que a janela mostra do pedido.
+use std::sync::OnceLock;
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum Pane {
     /// Acabou, ou já não se vê.
@@ -31,8 +33,30 @@ const AGAIN: u8 = 4;
 /// Uma palavra, não um texto.
 pub const LONGEST_WORD: usize = 40;
 
-/// O que a janela manda ao abrir: sabe mostrar pedidos. A página do navegador nunca o diz.
-pub const READY: &[u8] = &[0];
+/// Por onde a janela do próprio programa recebe a chave dela: o ambiente do processo, e nunca o endereço, que também vai
+/// para o navegador.
+pub const WINDOW_KEY: &str = "BINDNET_WINDOW_KEY";
+const READY: u8 = 0;
+
+/// A chave desta execução do agente; vazia se não houve acaso para a fazer, e então nenhuma janela serve.
+pub fn window_key() -> &'static str {
+    static KEY: OnceLock<String> = OnceLock::new();
+    KEY.get_or_init(|| {
+        let mut key = [0; 24];
+        getrandom::fill(&mut key).map_or_else(|_| String::new(), |()| key.iter().map(|byte| format!("{byte:02x}")).collect())
+    })
+}
+
+/// O que a janela manda ao abrir: sabe mostrar pedidos, e é a que o agente abriu.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub fn ready(key: &str) -> Vec<u8> {
+    [&[READY], key.as_bytes()].concat()
+}
+
+pub fn is_ready(data: &[u8]) -> bool {
+    let key = window_key();
+    !key.is_empty() && data.split_first() == Some((&READY, key.as_bytes()))
+}
 
 impl Pane {
     pub fn write(&self) -> Vec<u8> {

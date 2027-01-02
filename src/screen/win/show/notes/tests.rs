@@ -29,6 +29,11 @@ pub fn all() -> Vec<(&'static str, Scene)> {
         ask.scene(name, now).unwrap()
     };
     vec![
+        ("nao-cabe", {
+            let mut ask = armed(now);
+            ask.fits(false);
+            ask.scene(name, now).unwrap()
+        }),
         ("nao-confirmado", failed(Pane::Identity)),
         ("sem-resposta", failed(Pane::Unknown)),
         ("pedido", shown.unwrap()),

@@ -46,11 +46,14 @@ impl Sheet {
 impl Ask {
     pub fn scene(&self, there: &str, now: Instant) -> Option<Scene> {
         let Some(shot) = self.shot.clone() else { return self.troubled(there) };
+        if self.cramped {
+            return Some(self.too_large(there));
+        }
         let (armed, arming) = (self.phase == Phase::Armed, self.arming());
         let gone = self.since.map_or(0.0, |since| (now - since).as_secs_f64().floor());
         let note = match () {
-            () if self.again => "Não contou: o pedido mudou. Veja-o outra vez.".into(),
-            () if armed => "Carregue em «Sim» ou «Não».".into(),
+            () if self.again => format!("Não contou. Veja o pedido no {there} outra vez e responda com calma."),
+            () if armed => format!("Carregue em «Sim» ou «Não». Pedido no {there}."),
             () => format!("Pedido no {there}."),
         };
         let mut buttons = vec![Button { label: "Respondo lá", press: Press::There, look: Look::Plain, ready: true }];
