@@ -4,6 +4,9 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
 use super::keys::{keep, name};
 use crate::hub::{Hub, debug};
 use crate::link::Link;
@@ -58,21 +61,30 @@ fn near(link: &Link) -> bool {
     near
 }
 
-pub fn scope(dir: &Path, node: &str) -> Scope {
-    let kept = name(node).and_then(|name| std::fs::read_to_string(dir.join("uac").join(format!("{name}.view"))).ok()).unwrap_or_default();
-    [Scope::Local, Scope::Internet].into_iter().find(|scope| scope.word() == kept).unwrap_or_default()
+/// O que se guarda: a escolha e o acordo em que se fez. A chave do canal é própria de cada acordo, por isso um acordo
+/// novo com o mesmo nó não herda a escolha, mesmo que o anterior tenha acabado com o agente parado.
+fn kept(scope: Scope, key: &str) -> String {
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key.as_bytes()).expect("HMAC aceita qualquer tamanho");
+    mac.update(b"bindnet-uac-view-v1");
+    let agreement: String = mac.finalize().into_bytes()[..16].iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("{} {agreement}", scope.word())
+}
+
+pub fn scope(dir: &Path, node: &str, key: &str) -> Scope {
+    let found = name(node).and_then(|name| std::fs::read_to_string(dir.join("uac").join(format!("{name}.view"))).ok()).unwrap_or_default();
+    [Scope::Local, Scope::Internet].into_iter().find(|scope| kept(*scope, key) == found).unwrap_or_default()
 }
 
 /// `false`: não ficou guardado. Uma escolha que não se guarde não deixa lá a anterior.
-pub fn keep_scope(dir: &Path, node: &str, scope: Scope) -> bool {
+pub fn keep_scope(dir: &Path, node: &str, key: &str, scope: Scope) -> bool {
     match scope {
         Scope::No => forget_scope(dir, node) || keep(dir, node, "view", b"no").is_ok(),
         _ => {
-            let kept = keep(dir, node, "view", scope.word().as_bytes()).is_ok();
-            if !kept {
+            let saved = keep(dir, node, "view", kept(scope, key).as_bytes()).is_ok();
+            if !saved {
                 forget_scope(dir, node);
             }
-            kept
+            saved
         }
     }
 }
@@ -91,7 +103,7 @@ impl Hub {
     /// «Não» fecha o que estiver aberto, e vale sempre, mesmo que não se guarde.
     pub(in crate::hub) fn uac_scope(&mut self, node: &str, scope: Scope) {
         let Some(peer) = self.peers.get_mut(node) else { return };
-        let kept = keep_scope(&self.dir, node, scope);
+        let kept = keep_scope(&self.dir, node, &peer.node.key, scope);
         (peer.trust.scope, peer.trust.unsaved) = (if kept { scope } else { Scope::No }, !kept);
         self.uac_view_tick();
         self.tell(false);
@@ -101,7 +113,7 @@ impl Hub {
     pub(in crate::hub) fn uac_clear(&mut self) {
         let dir = self.dir.clone();
         for (node, peer) in &mut self.peers {
-            (peer.trust.scope, peer.trust.unsaved) = (Scope::No, !keep_scope(&dir, node, Scope::No));
+            (peer.trust.scope, peer.trust.unsaved) = (Scope::No, !keep_scope(&dir, node, &peer.node.key, Scope::No));
         }
         for file in std::fs::read_dir(dir.join("uac")).into_iter().flatten().flatten().map(|file| file.path()) {
             if file.extension().is_some_and(|kind| kind == "view") && !gone(&file) {
