@@ -22,9 +22,20 @@ impl fmt::Display for End {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.write_str(match self {
             End::Locked => "o ecrã está bloqueado",
-            End::Stopped => "a partilha foi parada no GNOME; para retomar, desligue e volte a ligar o acesso no painel",
-            End::Revoked => "a autorização direta do GNOME foi retirada; para o sistema perguntar, desligue e volte a ligar o acesso no painel",
+            End::Stopped => "a partilha foi parada no GNOME. Para voltar, carregue em «Retomar», no programa Bindnet.",
+            End::Revoked => "a autorização direta do GNOME foi retirada. Para o sistema perguntar, carregue em «Retomar», no programa Bindnet.",
         })
+    }
+}
+
+impl End {
+    /// O monitor extra volta por quem o vê, no outro computador: o «Retomar» daqui não o abre.
+    pub fn of_monitor(self) -> &'static str {
+        match self {
+            End::Locked => "o ecrã está bloqueado",
+            End::Stopped => "a partilha foi parada no GNOME",
+            End::Revoked => "a autorização direta do GNOME foi retirada",
+        }
     }
 }
 

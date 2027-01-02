@@ -1,18 +1,19 @@
 //! Ligar e desligar, à frente do computador e com UAC. Desligado por omissão: sem chave em HKLM
 //! e sem serviço, nada disto corre.
+mod serve;
 mod talk;
 pub mod view;
 mod window;
 
 use std::path::Path;
-use std::process::Command;
 
 use bindnet_uac::{MAX_CONTROLLERS, PublicKey, fingerprint, parse_key};
 use windows_sys::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-use super::system::{ERROR, INFORMATION, QUESTION, YES, failed, message, program_files, system_folder, wide};
-use super::{Result, log, registry, service};
+use super::system::{ERROR, INFORMATION, QUESTION, YES, failed, message, program_files, wide};
+use super::{Result, log, registry};
+use serve::with_service;
 
 /// Sem direitos, pede-os e acaba. `arguments` só leva palavras fixas e hexadecimais.
 fn elevated(arguments: &str) -> Result<bool> {
@@ -25,10 +26,6 @@ fn elevated(arguments: &str) -> Result<bool> {
     // SAFETY: textos terminados em zero.
     let started = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), arguments.as_ptr(), std::ptr::null(), SW_SHOWNORMAL) };
     if started as usize > 32 { Ok(false) } else { Err(failed("pedir a autorização de administrador")) }
-}
-
-fn sc(arguments: &[&str]) -> bool {
-    Command::new(system_folder().join("sc.exe")).args(arguments).output().is_ok_and(|done| done.status.success())
 }
 
 /// O serviço corre como SYSTEM: só um executável que um utilizador não possa trocar.
@@ -99,8 +96,7 @@ pub fn enable(key: &str, level: Level) -> Result {
             list.push(key);
         }
     }
-    registry::keep(&controllers, &administrators, &locks)?;
-    serve(&exe)?;
+    with_service(&exe, || registry::keep(&controllers, &administrators, &locks))?;
     log::line(&format!("ligado ({word}) para {}", fingerprint(&key)));
     message(
         "Ligado, para quem entra com o rato pela borda do ecrã. Quem vê e responde dentro da projeção não muda. Para retirar: bindnet-uac disable",
@@ -109,24 +105,12 @@ pub fn enable(key: &str, level: Level) -> Result {
     Ok(())
 }
 
-/// O serviço que lança o ajudante em cada pedido.
-fn serve(exe: &Path) -> Result {
-    let command = format!("\"{}\" service", exe.display());
-    if !sc(&["query", service::NAME]) && !sc(&["create", service::NAME, "binPath=", &command, "start=", "auto", "obj=", "LocalSystem"]) {
-        return Err("não foi possível criar o serviço".into());
-    }
-    // Já a correr não é falha.
-    sc(&["start", service::NAME]);
-    Ok(())
-}
-
 pub fn disable() -> Result {
     if !elevated("disable")? {
         return Ok(());
     }
     registry::forget();
-    sc(&["stop", service::NAME]);
-    sc(&["delete", service::NAME]);
+    serve::remove();
     log::line("desligado");
     message("Desligado: nenhum outro computador responde ao UAC, mexe nas janelas de administrador nem usa o ecrã bloqueado daqui.", INFORMATION);
     Ok(())

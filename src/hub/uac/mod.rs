@@ -15,6 +15,7 @@ mod gate;
 pub(super) mod keys;
 mod offer;
 mod refuse;
+pub(super) mod scope;
 mod steering;
 mod view;
 
@@ -23,8 +24,8 @@ pub use enrol::ELEVATED;
 pub use enrol::{Admits, Watches};
 #[cfg(test)]
 pub use gate::{AUTHORIZED, FORWARDED};
-pub use keys::Scope;
 pub use offer::{Trust, met};
+pub use scope::Scope;
 pub use steering::Steering;
 pub use view::{Shelf, Viewing};
 

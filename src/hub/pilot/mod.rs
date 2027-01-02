@@ -131,6 +131,11 @@ impl Pilot {
         }
     }
 
+    /// «Retomar» uma captura que o sistema parou.
+    pub fn grab_again(&self) {
+        let _ = self.grab.send(Grab::Again);
+    }
+
     pub fn suspend(&mut self, on: bool) {
         self.suspended = on;
         self.tell_suspended();

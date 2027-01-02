@@ -60,6 +60,7 @@ fn only_a_newer_request_acts() {
 fn a_tunnel_or_a_public_address_is_not_near() {
     assert!(["tun0", "wg0", "tailscale0", "ProtonVPN", "ppp0"].iter().all(|name| tunnel(name)));
     assert!(!["wlan0", "enp1s0", "eth0", "Wi-Fi", "Ethernet"].iter().any(|name| tunnel(name)));
+    assert!(["Check Point Virtual Network Adapter For Endpoint VPN Client", "TAP-Windows Adapter V9", "WireGuard Tunnel"].iter().all(|about| tunnel(about)));
     for (kind, remote) in [("network", "8.8.8.8:8533"), ("gateway", "gateway"), ("p2p", "192.168.1.4:1"), ("bluetooth", "aa")] {
         assert!(!is_near(&Link::new(Medium { kind, name: kind.into() }, kind.into(), remote.into(), true)), "{kind}");
     }

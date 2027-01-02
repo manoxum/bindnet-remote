@@ -121,6 +121,11 @@ impl Locks {
         self.nodes.get(id).is_some_and(|state| state.locked)
     }
 
+    #[cfg(test)]
+    pub fn hold(&mut self, id: &str) {
+        self.nodes.entry(id.into()).or_default().locked = true;
+    }
+
     /// Trancado, ou acabado de voltar sem ainda dizer quem é.
     pub fn held(&self, id: &str) -> bool {
         self.nodes.get(id).is_some_and(|state| state.locked || state.dropped)

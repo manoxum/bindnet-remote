@@ -4,7 +4,8 @@ use std::path::Path;
 
 use bindnet_uac::{PublicKey, fingerprint, parse_key};
 
-use super::keys::{self, Scope};
+use super::keys;
+use super::scope::{Scope, scope};
 use crate::hub::Peer;
 use crate::wire::messages::Greeting;
 
@@ -18,6 +19,8 @@ pub struct Trust {
     pub pinned: bool,
     /// Por onde ele pode ver os pedidos deste computador.
     pub scope: Scope,
+    /// A última escolha não se guardou: vale «Não», mesmo que o ficheiro diga outra coisa.
+    pub unsaved: bool,
 }
 
 impl Trust {
@@ -45,6 +48,8 @@ pub fn met(dir: &Path, peer: &mut Peer, greeting: &Greeting) {
     // Só um Windows tem o que autorizar (os testes correm noutros sistemas).
     let asked = cfg!(any(windows, test)) && peer.node.drives_me();
     peer.trust.pinned = mine.is_some() && keys::pinned(dir, &peer.node.id).is_some() && keys::word(dir, &peer.node.id).is_some();
-    peer.trust.scope = keys::scope(dir, &peer.node.id);
+    if !peer.trust.unsaved {
+        peer.trust.scope = scope(dir, &peer.node.id);
+    }
     peer.trust.theirs = asked.then(|| parse_key(&greeting.uac_key)).flatten();
 }

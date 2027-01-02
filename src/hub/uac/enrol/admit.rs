@@ -4,7 +4,6 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;
 
 use super::{LASTS, LEFT, PROMISE, REPLY, RESULT, REVEAL, line, say};
-use crate::hub::uac::{keys, keys::Scope};
 use crate::hub::{Event, Hub, Peer, Task};
 
 #[derive(Default)]
@@ -12,6 +11,8 @@ pub struct Admitting {
     here: Option<Admit>,
     /// O número da última conversa: o que ainda vinha de outra não conta.
     turn: u64,
+    /// Quantas vezes se aceitou começar: só depois de isto mudar é que o programa pede a elevação.
+    accepted: u64,
 }
 
 struct Admit {
@@ -37,18 +38,9 @@ impl Hub {
         self.uac_admit_end();
         if !self.session.locks.held(node) && self.peers.get(node).is_some_and(Peer::can_admit) {
             self.uac.enrol.admits.here = Some(Admit { node: node.into(), since: Instant::now(), line: None, revealed: false, heard: 0 });
+            self.uac.enrol.admits.accepted += 1;
             self.uac_admit_open();
         }
-        self.tell(false);
-    }
-
-    /// Por onde pode ver; «não» fecha o que estiver aberto.
-    pub(in crate::hub) fn uac_scope(&mut self, node: &str, scope: Scope) {
-        let Some(peer) = self.peers.get_mut(node) else { return };
-        // O que não se guardou não vale, e um «não» vale sempre.
-        let kept = keys::keep_scope(&self.dir, node, scope).is_ok();
-        peer.trust.scope = if kept { scope } else { Scope::No };
-        self.uac_view_tick();
         self.tell(false);
     }
 
@@ -136,6 +128,10 @@ impl Hub {
         {
             say(peer, LEFT, &[]);
         }
+    }
+
+    pub(super) fn uac_accepted(&self) -> u64 {
+        self.uac.enrol.admits.accepted
     }
 
     pub(super) fn uac_admitting(&self, node: &str) -> Option<bool> {

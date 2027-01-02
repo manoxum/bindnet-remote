@@ -84,6 +84,10 @@ pub enum Ask {
         node: String,
         scope: crate::hub::uac::Scope,
     },
+    /// «Retomar»: volta a abrir o que o sistema parou, retirou ou recusou. Ver `hub/retry.rs`.
+    Retry,
+    /// Neste Windows: «Retirar o acesso» a todos.
+    UacClear,
     /// Na bandeja de quem é mostrado: para só a projeção; o acordo continua.
     StopProjected {
         node: String,

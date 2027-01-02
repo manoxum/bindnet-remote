@@ -13,7 +13,7 @@ impl Host {
     pub async fn extension(&self, node: &str, wanted: Wanted) -> Result<Arc<Extension>> {
         let mut monitors = self.monitors.lock().await;
         if let Some(how) = self.halted.lock().unwrap().get(node) {
-            bail!("monitor extra: {how}. Encerre o ecrã externo e volte a ligá-lo.");
+            bail!("monitor extra: {}. Encerre o ecrã externo e volte a ligá-lo.", how.of_monitor());
         }
         let monitor = match monitors.get(node) {
             Some(monitor) => monitor.clone(),

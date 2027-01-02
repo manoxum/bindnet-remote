@@ -4,9 +4,8 @@
 use std::time::{Duration, Instant};
 
 use bindnet_uac::Mode;
-use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 
+use super::system::own_session;
 use super::{Result, inject, log, observe, registry};
 
 mod serve;
@@ -19,10 +18,7 @@ pub use view::LARGEST;
 const LINGER: Duration = Duration::from_secs(1);
 
 fn session() -> u32 {
-    let mut session = 0;
-    // SAFETY: a sessão deste processo.
-    unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
-    session
+    own_session().unwrap_or_default()
 }
 
 /// O `consent.exe` e o bloqueio chegam um pouco antes de a secretária mudar.

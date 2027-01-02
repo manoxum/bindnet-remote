@@ -9,6 +9,7 @@ use windows_sys::Win32::Foundation::HANDLE;
 
 use crate::windows::Result;
 use crate::windows::pipe::{Heard, Line};
+use crate::windows::system::own_session;
 
 /// O outro computador responde logo; quem demora é a pessoa.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -24,14 +25,24 @@ pub trait Vault {
     fn tries(&mut self) -> Result<Tries>;
     fn keep(&mut self, tries: &Tries) -> Result;
     fn admit(&mut self, key: PublicKey) -> Result;
+    /// Quem entrou no canal é da sessão desta janela, e não de outra pessoa com a sua aberta.
+    fn ours(&mut self, session: Option<u32>) -> bool {
+        session.is_some() && session == own_session()
+    }
 }
 
 const LEFT: &str = "O outro computador saiu a meio. Recomece nos dois.";
 
 /// Uma só tentativa. `asks`: já se pode escrever o código. `Ok(None)`: a pessoa fechou a janela.
 pub fn talk(line: &mut Line, vault: &mut impl Vault, stop: HANDLE, asks: impl FnOnce(), typed: &Receiver<String>) -> Result<Option<PublicKey>> {
-    if !line.connect(stop)? {
-        return Ok(None);
+    loop {
+        if !line.connect(stop)? {
+            return Ok(None);
+        }
+        if vault.ours(line.session()) {
+            break;
+        }
+        line.leave();
     }
     let Some(commitment) = hear(line, stop)? else { return Ok(None) };
     let own = vault.identity()?;

@@ -36,7 +36,7 @@ impl Hub {
     /// Conta o estado ao painel se mudou, ou de vez em quando.
     pub fn tell(&mut self, always: bool) {
         let target = self.pilot.target();
-        let problems = [&self.problems.network, &self.problems.capture, &self.problems.host];
+        let problems = [self.problems.network.clone(), self.problems.of_system()];
         let services: BTreeMap<_, _> = self.lanes.values().map(Lane::describe).collect();
         let node = |(id, peer): (&String, &Peer)| {
             let served = services.get(id).is_some_and(|links| !links.is_empty());
@@ -49,12 +49,13 @@ impl Hub {
             width: self.size.0,
             height: self.size.1,
             problem: problems
-                .into_iter()
+                .iter()
                 .map(String::as_str)
                 .chain([crate::input::layout_notice(), self.blocked_notice(), self.window_notice(), self.deaf_notice()])
                 .filter(|text| !text.is_empty())
                 .collect::<Vec<_>>()
                 .join(" "),
+            stopped: self.problems.stopped(),
             adb_devices: self.devices.clone(),
             screens: self.monitors.clone(),
             projected: self.projected.clone(),

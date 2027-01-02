@@ -7,7 +7,7 @@ use std::time::Duration;
 use windows_sys::Win32::Foundation::{ERROR_IO_PENDING, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, GetLastError, HANDLE};
 use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OVERLAPPED, ReadFile, WriteFile};
 use windows_sys::Win32::System::IO::GetOverlappedResult;
-use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, DisconnectNamedPipe};
+use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, DisconnectNamedPipe, GetNamedPipeClientSessionId};
 
 use crate::windows::Result;
 use crate::windows::system::{Handle, failed};
@@ -118,6 +118,13 @@ impl Line {
         self.write.pending = false;
         // SAFETY: a operação já acabou.
         unsafe { GetOverlappedResult(self.pipe.0, &*self.write.about, &mut moved, 0) != 0 && moved as usize == message.len() }
+    }
+
+    /// A sessão do Windows de quem entrou.
+    pub fn session(&self) -> Option<u32> {
+        let mut session = 0;
+        // SAFETY: o canal é nosso.
+        (unsafe { GetNamedPipeClientSessionId(self.pipe.0, &mut session) } != 0).then_some(session)
     }
 
     /// Larga este agente, para poder entrar outro.

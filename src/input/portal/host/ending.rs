@@ -36,16 +36,18 @@ impl Host {
         }
     }
 
-    /// Volta quando se pode reabrir: depois de desbloquear. Parada ou revogada, só com novo pedido.
-    pub async fn reopenable(&self) {
+    /// Volta quando se pode reabrir, depois de desbloquear. Parada ou revogada, só com novo pedido:
+    /// `false` diz que a autorização saiu com o ecrã bloqueado, e a razão passou a ser essa.
+    pub async fn reopenable(&self) -> bool {
         if *self.ended.borrow() == Some(End::Locked) {
             loop {
                 sleep(LOCKED).await;
                 if !route::direct() {
-                    break;
+                    self.ended.send_replace(Some(End::Revoked));
+                    return false;
                 }
                 if !mutter::locked().await {
-                    return;
+                    return true;
                 }
             }
         }

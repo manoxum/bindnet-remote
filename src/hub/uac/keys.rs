@@ -5,11 +5,9 @@ use std::path::Path;
 
 use bindnet_uac::{Identity, PublicKey, fingerprint};
 
-use crate::hub::session::near;
-use crate::link::Link;
 use crate::wire::pane::LONGEST_WORD;
 
-fn name(node: &str) -> Option<String> {
+pub(super) fn name(node: &str) -> Option<String> {
     let name: String = node.chars().filter(|one| one.is_ascii_alphanumeric() || matches!(one, '-' | '_')).take(64).collect();
     (!name.is_empty()).then_some(name)
 }
@@ -36,46 +34,8 @@ pub fn pin(dir: &Path, node: &str, helper: &PublicKey, word: &str) -> std::io::R
     keep(dir, node, "pin", helper)
 }
 
-/// Por onde um nó pode ver os UAC deste Windows; sem nada escolhido, por lado nenhum.
-#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Scope {
-    #[default]
-    No,
-    Local,
-    Internet,
-}
-
-impl Scope {
-    /// Se o controle passa agora por onde se deixa.
-    pub fn reaches(self, link: Option<&Link>) -> bool {
-        match self {
-            Scope::No => false,
-            Scope::Local => link.is_some_and(near),
-            Scope::Internet => true,
-        }
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Scope::No => "no",
-            Scope::Local => "local",
-            Scope::Internet => "internet",
-        }
-    }
-}
-
-pub fn scope(dir: &Path, node: &str) -> Scope {
-    let kept = name(node).and_then(|name| std::fs::read_to_string(dir.join("uac").join(format!("{name}.view"))).ok()).unwrap_or_default();
-    [Scope::Local, Scope::Internet].into_iter().find(|scope| scope.word() == kept).unwrap_or_default()
-}
-
-pub fn keep_scope(dir: &Path, node: &str, scope: Scope) -> std::io::Result<()> {
-    keep(dir, node, "view", scope.word().as_bytes())
-}
-
 /// Inteiro ou nada: escreve-se ao lado e troca-se.
-fn keep(dir: &Path, node: &str, kind: &str, data: &[u8]) -> std::io::Result<()> {
+pub(super) fn keep(dir: &Path, node: &str, kind: &str, data: &[u8]) -> std::io::Result<()> {
     let name = name(node).ok_or(std::io::ErrorKind::InvalidInput)?;
     let folder = dir.join("uac");
     std::fs::create_dir_all(&folder)?;

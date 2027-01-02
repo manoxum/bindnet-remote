@@ -4,6 +4,7 @@ use bindnet_uac::{Identity, PublicKey};
 
 use super::unseen::watching;
 use super::*;
+use crate::hub::uac::scope::scope;
 use crate::hub::uac::{ELEVATED, Scope, Watches, keys};
 use crate::ipc::Ask;
 use crate::wire::frames::UAC_ENROL;
@@ -176,10 +177,60 @@ async fn each_attempt_needs_both_people_again() {
 #[tokio::test]
 async fn the_way_in_is_chosen_here_and_starts_closed() {
     let case = Case::new("por-onde").await;
-    let scope = |hub: &mut Hub| hub.peers[ID].trust.scope;
-    assert_eq!(look(&case.b, scope).await, Scope::No);
+    let (now, dir) = (|hub: &mut Hub| hub.peers[ID].trust.scope, case.dir.join("windows"));
+    assert_eq!(look(&case.b, now).await, Scope::No);
     case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Local }).await;
-    assert_eq!((look(&case.b, scope).await, keys::scope(&case.dir.join("windows"), ID)), (Scope::Local, Scope::Local));
+    assert_eq!((look(&case.b, now).await, scope(&dir, ID)), (Scope::Local, Scope::Local));
     case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::No }).await;
-    assert_eq!(keys::scope(&case.dir.join("windows"), ID), Scope::No);
+    assert_eq!(scope(&dir, ID), Scope::No);
+    // «Retirar o acesso» também apaga as de quem já não está na lista.
+    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Internet }).await;
+    std::fs::write(dir.join("uac/antigo.view"), "internet").unwrap();
+    case.ask(true, Ask::UacClear).await;
+    assert_eq!((look(&case.b, now).await, scope(&dir, ID), scope(&dir, "antigo")), (Scope::No, Scope::No, Scope::No));
+}
+
+/// Um «Não» que não se guarda vale na mesma, diz-se, e voltar a apresentar-se não o desfaz.
+#[tokio::test]
+async fn a_choice_that_is_not_saved_closes_and_is_told() {
+    let case = Case::new("sem-guardar").await;
+    let folder = case.dir.join("windows/uac");
+    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Internet }).await;
+    std::fs::create_dir_all(folder.join(format!("{ID}.view.novo"))).unwrap();
+    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Local }).await;
+    std::fs::write(folder.join(format!("{ID}.view")), "internet").unwrap();
+    let told = look(&case.b, |hub| {
+        let (dir, peer) = (hub.dir.clone(), hub.peers.get_mut(ID).unwrap());
+        let greeting = peer.greeting.take().unwrap();
+        crate::hub::uac::met(&dir, peer, &greeting);
+        peer.greeting = Some(greeting);
+        (peer.trust.scope, peer.trust.unsaved)
+    })
+    .await;
+    assert_eq!(told, (Scope::No, true));
+}
+
+/// O programa só pede a elevação depois de o agente aceitar: recusado, a conta não sobe.
+#[tokio::test]
+async fn a_locked_node_is_offered_nothing() {
+    let case = Case::new("trancado").await;
+    let accepted = |hub: &mut Hub| hub.uac_admits(ID, &hub.peers[ID]).map(|admits| (admits.state, admits.accepted));
+    case.admit().await;
+    assert_eq!(look(&case.b, accepted).await, Some(("waiting", 1)));
+    look(&case.b, |hub| hub.session.locks.hold(ID)).await;
+    case.admit().await;
+    assert_eq!(look(&case.b, accepted).await, None);
+}
+
+#[tokio::test]
+async fn ending_the_agreement_forgets_the_choice() {
+    let case = Case::new("encerrado").await;
+    case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Internet }).await;
+    look(&case.b, |hub| {
+        let config = serde_json::json!({"name": "b", "dir": hub.dir, "nodes": [], "stun": ""});
+        hub.configure(serde_json::from_value(config).unwrap());
+    })
+    .await;
+    assert_eq!(scope(&case.dir.join("windows"), ID), Scope::No);
+    assert!(!case.dir.join(format!("windows/uac/{ID}.view")).exists());
 }

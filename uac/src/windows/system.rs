@@ -5,8 +5,9 @@ use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, LocalFre
 use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows_sys::Win32::Security::{GetTokenInformation, PSID, TOKEN_USER, TokenUser};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
+use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows_sys::Win32::System::Threading::CreateEventW;
+use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcessId};
 use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     MB_DEFBUTTON2, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW,
@@ -109,4 +110,11 @@ pub fn program_files() -> Option<PathBuf> {
         CoTaskMemFree(path.cast());
         Some(folder.into())
     }
+}
+
+/// A sessão do Windows em que este processo corre.
+pub fn own_session() -> Option<u32> {
+    let mut session = 0;
+    // SAFETY: `session` é nossa.
+    (unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) } != 0).then_some(session)
 }

@@ -14,6 +14,7 @@ struct Memory {
     tries: Tries,
     kept: usize,
     admitted: Vec<PublicKey>,
+    strangers: usize,
 }
 
 impl Vault for Memory {
@@ -31,6 +32,12 @@ impl Vault for Memory {
         self.admitted.push(key);
         Ok(())
     }
+    fn ours(&mut self, session: Option<u32>) -> bool {
+        assert_eq!(session, own_session(), "o canal diz de que sessão é quem entrou");
+        let stranger = self.strangers > 0;
+        self.strangers = self.strangers.saturating_sub(1);
+        !stranger
+    }
 }
 
 fn key() -> PublicKey {
@@ -38,7 +45,7 @@ fn key() -> PublicKey {
 }
 
 fn memory() -> Memory {
-    Memory { own: key(), tries: Tries::default(), kept: 0, admitted: vec![] }
+    Memory { own: key(), tries: Tries::default(), kept: 0, admitted: vec![], strangers: 0 }
 }
 
 /// Um computador que pede, e o que a pessoa escreve ao ler o código; devolve o que ele ouviu no fim.
@@ -113,4 +120,30 @@ fn closing_the_window_ends_it_without_a_word() {
     let (mut memory, (_send, typed)) = (memory(), channel());
     assert_eq!(talk(&mut line, &mut memory, stop.0, || panic!("não há código"), &typed), Ok(None));
     assert_eq!(memory.kept, 0);
+}
+
+/// Quem entra de outra sessão larga-se sem ouvir nada, e a tentativa fica para o agente certo.
+#[test]
+fn another_session_is_left_outside() {
+    let (stop, (mut line, name)) = (event().unwrap(), line("ligar-sessao", 64));
+    let (mut memory, (send, typed)) = (Memory { strangers: 1, ..memory() }, channel());
+    let (viewer, other) = (key(), name.clone());
+    let agents = std::thread::spawn(move || {
+        let mut heard = vec![];
+        let _ = agent(&other).read_to_end(&mut heard);
+        assert!(heard.is_empty());
+        let mut pipe = agent(&other);
+        let (enrol, commitment) = Enrol::start(&viewer).unwrap();
+        pipe.write_all(&commitment).unwrap();
+        let mut reply = [0; REPLY_SIZE];
+        pipe.read_exact(&mut reply).unwrap();
+        let (revealed, code, _) = enrol.reveal(&reply).unwrap();
+        pipe.write_all(&revealed).unwrap();
+        send.send(code).unwrap();
+        let _ = pipe.read_to_end(&mut heard);
+        heard
+    });
+    assert_eq!(talk(&mut line, &mut memory, stop.0, || (), &typed), Ok(Some(viewer)));
+    drop(line);
+    assert_eq!((agents.join().unwrap(), memory.kept), (vec![DONE], 1));
 }

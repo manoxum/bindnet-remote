@@ -13,7 +13,6 @@ use crate::wire::messages::encode;
 
 mod near;
 use near::near;
-#[cfg(test)]
 pub use near::near as is_near;
 #[cfg(test)]
 pub use near::tunnel;

@@ -28,7 +28,13 @@ pub struct Admits {
     pub asked: bool,
     /// `no`, `local` ou `internet`.
     pub scope: &'static str,
+    /// Sobe de cada vez que se aceita começar.
+    pub accepted: u64,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub problem: &'static str,
 }
+
+const UNSAVED: &str = "Não se pôde guardar a escolha. Por agora ninguém vê, mas confirme-a depois de reiniciar o Bindnet.";
 
 impl Hub {
     pub(in crate::hub) fn uac_watches(&self, node: &str, peer: &Peer) -> Option<Watches> {
@@ -51,6 +57,13 @@ impl Hub {
             Some(false) => "waiting",
             Some(true) => "open",
         };
-        peer.can_admit().then(|| Admits { state, asked: self.uac.enrol.promised.contains_key(node), scope: peer.trust.scope.word() })
+        // A um nó trancado não se oferece nada: o agente recusava, e a pessoa aprovava um UAC para nada.
+        (peer.can_admit() && !self.session.locks.held(node)).then(|| Admits {
+            state,
+            asked: self.uac.enrol.promised.contains_key(node),
+            scope: peer.trust.scope.word(),
+            accepted: self.uac_accepted(),
+            problem: if peer.trust.unsaved { UNSAVED } else { "" },
+        })
     }
 }

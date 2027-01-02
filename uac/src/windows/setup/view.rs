@@ -1,5 +1,6 @@
 //! Deixar outro computador ver e responder aos UAC dentro da projeção. À parte do `enable`: não dá nem retira janelas
 //! de administrador ou o ecrã bloqueado.
+use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
 
@@ -9,7 +10,7 @@ use windows_sys::Win32::Foundation::HANDLE;
 
 use super::talk::{Vault, talk};
 use super::window::{News, Teller, Window};
-use super::{elevated, installed, serve};
+use super::{elevated, installed, with_service};
 use crate::windows::pipe::enrol_line;
 use crate::windows::registry::{self, view};
 use crate::windows::system::event;
@@ -31,12 +32,11 @@ pub fn enable() -> Result {
         // Um identificador do sistema serve em qualquer fio, e este acaba antes de ele se fechar.
         let end = stop.0 as usize;
         scope.spawn(move || {
-            let done = attempt(end as HANDLE, &teller, &typed).and_then(|key| {
-                let Some(key) = key else { return Ok(()) };
-                log::line(&format!("ver e responder na projeção: ligado para {}", fingerprint(&key)));
-                serve(&exe)?;
-                teller.tell(News::Done);
-                Ok(())
+            let done = attempt(&exe, end as HANDLE, &teller, &typed).map(|key| {
+                if let Some(key) = key {
+                    log::line(&format!("ver e responder na projeção: ligado para {}", fingerprint(&key)));
+                    teller.tell(News::Done);
+                }
             });
             if let Err(why) = done {
                 log::line("ver e responder na projeção: não ficou ligado");
@@ -49,15 +49,15 @@ pub fn enable() -> Result {
     })
 }
 
-fn attempt(stop: HANDLE, teller: &Teller, typed: &Receiver<String>) -> Result<Option<PublicKey>> {
+fn attempt(exe: &Path, stop: HANDLE, teller: &Teller, typed: &Receiver<String>) -> Result<Option<PublicKey>> {
     // O canal só se cria uma vez: é ele que impede duas janelas de gastarem a mesma conta de tentativas.
     let mut line = enrol_line(REVEAL_SIZE).map_err(|_| "Não se pôde começar. Veja se já há uma janela destas aberta neste computador.")?;
-    talk(&mut line, &mut Registry, stop, || teller.tell(News::Code), typed)
+    talk(&mut line, &mut Registry(exe), stop, || teller.tell(News::Code), typed)
 }
 
-struct Registry;
+struct Registry<'a>(&'a Path);
 
-impl Vault for Registry {
+impl Vault for Registry<'_> {
     fn identity(&mut self) -> Result<PublicKey> {
         view::own()
     }
@@ -78,6 +78,6 @@ impl Vault for Registry {
             }
             viewers.push(key);
         }
-        view::keep(&viewers)
+        with_service(self.0, || view::keep(&viewers))
     }
 }

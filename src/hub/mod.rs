@@ -20,6 +20,7 @@ mod phones;
 mod pilot;
 mod restore;
 pub mod resume;
+mod retry;
 mod screens;
 mod session;
 mod sound;
@@ -146,6 +147,7 @@ impl Hub {
             eprintln!("a configuração retirou um nó ou mudou-lhe a chave");
             self.unproject_lost(&id);
             self.lose(&id);
+            uac::scope::forget_scope(&self.dir, &id);
             self.peers.remove(&id);
         }
         self.trust(&config.nodes, &config.tunnels);

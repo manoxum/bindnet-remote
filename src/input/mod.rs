@@ -107,6 +107,8 @@ pub enum Grab {
     Release(Option<(f64, f64)>),
     /// Enquanto este computador é controlado, as bordas não contam.
     Suspend(bool),
+    /// «Retomar»: a captura que o sistema parou ou recusou volta a pedir-se. A correr, nada muda.
+    Again,
 }
 
 /// O que se faz no ecrã controlado, seja este computador ou um celular por adb.

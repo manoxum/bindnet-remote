@@ -49,6 +49,7 @@ pub async fn serve(requests: &mut UnboundedReceiver<Grab>, inputs: &UnboundedSen
                 }
                 Some(Grab::Release(at)) => grabber.release(at).await?,
                 Some(Grab::Suspend(on)) => grabber.suspend(on, edges).await?,
+                Some(Grab::Again) => {}
             },
         }
     }

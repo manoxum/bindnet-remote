@@ -45,6 +45,7 @@ pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSen
                 let _ = state.inputs.send(Input::Screen(desktop()));
             }
             Grab::Suspend(on) => state.suspended = on,
+            Grab::Again => {}
             Grab::Release(at) => {
                 state.active = false;
                 // O gancho do rato volta a correr com esta chamada: primeiro larga-se a tranca.
