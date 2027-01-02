@@ -31,6 +31,8 @@ pub const ENROL_PIPE: &str = r"\\.\pipe\bindnet-uac-enrol";
 /// Onde o serviço aceita que se retire, e só isso, uma autorização de ver.
 pub const RETIRE_PIPE: &str = r"\\.\pipe\bindnet-uac-retire";
 pub const LOCK_PIPE: &str = r"\\.\pipe\bindnet-uac-lock";
+/// Onde recebe o PIN escrito em quem projeta.
+pub const UNLOCK_PIPE: &str = r"\\.\pipe\bindnet-uac-unlock";
 /// Os tamanhos fixos das duas mensagens.
 pub const CHALLENGE_SIZE: usize = 1 + 16;
 /// Marca, sessão, fluxo, número, gesto e assinatura.

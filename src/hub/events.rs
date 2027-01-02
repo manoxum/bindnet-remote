@@ -253,6 +253,7 @@ impl Hub {
             Input::Blocked(on) => self.blocked_here(on),
             Input::Uac(challenge) => self.uac_here(challenge),
             Input::UacView(message) => return self.uac_view_here(message),
+            Input::Unlock(answer) => return self.unlock_answered(answer),
             Input::Screen(area) => {
                 self.size = (area.width as u32, area.height as u32);
                 self.pilot.area = Some(area);

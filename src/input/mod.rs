@@ -36,7 +36,7 @@ pub use system::{Extension, Host, Idle, apply_layout, capture, monitors, screen_
 #[cfg(target_os = "linux")]
 pub use system::{identify, layout_notice, window_capture_allowed, window_cast};
 #[cfg(all(windows, not(test)))]
-pub use system::{uac_allows, uac_enrol_carry, uac_knows, uac_knows_view, uac_listed, uac_retire, uac_view_close, uac_view_forward};
+pub use system::{uac_allows, uac_enrol_carry, uac_knows, uac_knows_view, uac_listed, uac_retire, uac_view_close, uac_view_forward, unlock_forward, unlocks};
 #[cfg(windows)]
 pub use system::{uac_close, uac_forward};
 
@@ -84,6 +84,9 @@ pub enum Input {
     /// Do `bindnet-uac`, para quem vê um UAC na projeção: o desafio, a oferta e depois os pedaços; vazio: o canal fechou.
     #[cfg_attr(not(windows), allow(dead_code))]
     UacView(Vec<u8>),
+    /// Do `bindnet-uac`, para quem desbloqueia com o PIN.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Unlock(bindnet_uac::lock::Heard),
     /// Ecrãs deste computador, no total.
     Screen(Area),
     Motion(f32, f32),

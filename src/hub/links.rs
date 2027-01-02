@@ -113,6 +113,7 @@ impl Hub {
         }
         self.uac_left(node);
         self.uac_view_left(node);
+        self.unlock_left(node);
         self.leave_room(node);
         self.end_window(node);
     }

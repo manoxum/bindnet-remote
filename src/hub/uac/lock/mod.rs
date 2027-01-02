@@ -1,8 +1,10 @@
 //! Desbloquear um Windows a partir da projeção (docs/SoT/lock-view.md): o PIN escreve-se em quem controla e vai cifrado até ao
 //! `bindnet-uac`. Até ao ensaio nenhum computador diz `unlocks`, e nada disto se abre.
 mod ends;
+pub mod here;
 mod mine;
 
+pub use here::Unlocking;
 pub use mine::Bolt;
 
 #[cfg(test)]

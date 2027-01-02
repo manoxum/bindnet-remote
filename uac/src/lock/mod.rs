@@ -1,15 +1,19 @@
-//! Desbloquear com o PIN escrito em quem controla: desenho e ameaças em `docs/SoT/lock-view.md`. Aqui só há a parte pura;
-//! nada a usa ainda. Quem controla pede, o ajudante oferece, vai o PIN cifrado e volta o resultado, sempre dos mesmos tamanhos: o
+//! Desbloquear com o PIN escrito em quem controla: desenho e ameaças em `docs/SoT/lock-view.md`. Aqui só há a parte pura.
+//! Quem controla pede, o ajudante oferece, vai o PIN cifrado e volta o resultado, sempre dos mesmos tamanhos: o
 //! agente, que é o adversário, não fica a saber o PIN nem quantos algarismos tem.
 mod ask;
+mod attempt;
 mod attempts;
+mod desk;
 mod outcome;
 mod pin;
 mod ready;
 mod request;
 
 pub use ask::{Waiting, ask};
+pub use attempt::{Attempted, Stage, attempt};
 pub use attempts::{ATTEMPTS_SIZE, Attempts, LIMIT, STREAK};
+pub use desk::{Desk, Heard, Keeper};
 pub use outcome::Outcome;
 pub use pin::Pin;
 pub use ready::{Answer, Ready};

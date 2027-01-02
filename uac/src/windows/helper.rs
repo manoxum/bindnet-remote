@@ -9,9 +9,11 @@ use super::system::own_session;
 use super::{Result, inject, log, observe, registry};
 
 mod serve;
+mod unlock;
 mod view;
 
 use serve::serve;
+pub use unlock::unlock;
 pub use view::LARGEST;
 
 /// Quanto dura a sessão depois de a janela de administrador sair do foco e de debaixo do cursor.

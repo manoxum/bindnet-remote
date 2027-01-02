@@ -49,3 +49,8 @@ pub fn lock_screen(session: u32) -> Desktop {
     let (locked, consent) = lately(session);
     Desktop { secure: receiving().eq_ignore_ascii_case("Winlogon"), consent, locked, ..Desktop::default() }
 }
+
+/// O mesmo, perguntado agora: antes de escrever um PIN não serve o que se viu há pouco.
+pub fn lock_screen_now(session: u32) -> Desktop {
+    Desktop { secure: receiving().eq_ignore_ascii_case("Winlogon"), consent: asking(session), locked: locked(session), ..Desktop::default() }
+}

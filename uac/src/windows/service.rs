@@ -16,6 +16,7 @@ use super::{Result, log, observe, pipe, registry, spawn};
 
 mod retire;
 mod standing;
+mod unlock;
 
 use standing::Standing;
 
@@ -73,6 +74,7 @@ fn watch() {
     let mut had = None;
     let mut window = Standing::new("windows", spawn::ORDINARY);
     let mut lock = Standing::new("lock", spawn::SECURE);
+    let mut unlock = unlock::Unlocking::new();
     while !STOP.load(Ordering::SeqCst) {
         std::thread::sleep(Duration::from_millis(200));
         // SAFETY: sem argumentos.
@@ -88,10 +90,12 @@ fn watch() {
         // Só com chaves autorizadas e o Windows a dizer que está bloqueada.
         // Sem ninguém com sessão aberta (ecrã de entrada) não há agente: não se lança.
         lock.tend(session, !registry::locks().is_empty() && observe::locked(session), || pipe::signed_in(session));
+        unlock.tend(session);
     }
     stop(prompt);
     window.stop();
     lock.stop();
+    unlock.stop();
 }
 
 fn launch(session: u32, consent: u32, again: bool) -> Option<Handle> {

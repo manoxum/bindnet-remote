@@ -28,7 +28,7 @@ pub use enrol::{Admits, Watches};
 pub use gate::{AUTHORIZED, FORWARDED};
 pub use lock::Bolt;
 #[cfg(test)]
-pub use lock::{ASKED, NEAR};
+pub use lock::{ASKED, NEAR, here::HELPER, here::TOLD};
 pub use offer::{Trust, met};
 #[cfg(test)]
 pub use retire::{RETIRED, record};
@@ -50,6 +50,7 @@ pub struct Uac {
     told: BTreeSet<String>,
     /// A visão do UAC de agora, e a quem se ofereceu.
     seen: view::Offered,
+    pub(super) unlock: lock::Unlocking,
     /// A ligação inicial, em qualquer dos lados.
     enrol: enrol::Enrolling,
     retire: retire::Retiring,

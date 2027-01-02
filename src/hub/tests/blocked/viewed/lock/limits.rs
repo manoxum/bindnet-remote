@@ -10,10 +10,10 @@ async fn the_pin_only_goes_to_the_pinned_helper() {
     assert_eq!(lock.answers(old.clone()).await.len(), 1);
     assert!(lock.says(PIN).await.is_empty());
     let request = ASKED.take();
-    assert!(lock.answers(old).await.is_empty() && ASKED.take().is_empty(), "uma oferta antiga não leva o PIN");
+    assert!(lock.lies(old).await.is_empty() && ASKED.take().is_empty(), "uma oferta antiga não leva o PIN");
     let other = Identity::generate().unwrap().0;
     let false_one = Ready::new(&other, vec![], Attempts::default(), &request[0], Instant::now()).unwrap();
-    assert_eq!(lock.answers(false_one.message().to_vec()).await, [Told::Identity.write()]);
+    assert_eq!(lock.lies(false_one.message().to_vec()).await, [Told::Identity.write()]);
     assert!(ASKED.take().is_empty());
 }
 

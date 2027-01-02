@@ -1,5 +1,5 @@
 //! Desbloquear com o PIN a partir da janela de quem controla. O ajudante é a fingir, com as chaves e as regras verdadeiras.
-use bindnet_uac::lock::{ASK_SIZE, Attempts, Outcome, REQUEST_SIZE, Ready};
+use bindnet_uac::lock::{ASK_SIZE, Attempts, Heard, Outcome, REQUEST_SIZE, Ready};
 
 use super::*;
 use crate::hub::uac::{ASKED, NEAR};
@@ -43,6 +43,14 @@ impl Lock {
     }
 
     async fn answers(&mut self, data: Vec<u8>) -> Vec<Vec<u8>> {
+        // Pelo caminho todo: do ajudante ao agente do Windows, e dele a quem controla.
+        self.0.b.input(Input::Unlock(Heard::Answer(data)));
+        settle().await;
+        self.told()
+    }
+
+    /// Um agente do Windows que manda o que quer, sem o ajudante.
+    async fn lies(&mut self, data: Vec<u8>) -> Vec<Vec<u8>> {
         look(&self.0.b, move |hub| hub.peers[ID].links.send(UNLOCK_TOLD, data)).await;
         settle().await;
         self.told()

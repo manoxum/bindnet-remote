@@ -15,6 +15,7 @@ pub mod enrol;
 mod pipe;
 mod registry;
 pub mod retire;
+pub mod unlock;
 pub mod view;
 
 use registry::authorized;

@@ -13,7 +13,7 @@ const LASTS: u8 = 4;
 impl Hub {
     /// Com o acesso ao UAC ligado, o ajudante trata dele e só se sabe pelo desafio.
     fn hides_screen(&self) -> bool {
-        self.blocked.here == Barrier::Secure || matches!(self.uac_mode(), Some(Mode::Prompt | Mode::Lock))
+        self.blocked.here == Barrier::Secure || matches!(self.uac_mode(), Some(Mode::Prompt | Mode::Lock)) || self.uac.unlock.open
     }
 
     pub(in crate::hub) fn tell_unseen(&mut self) {
@@ -21,7 +21,7 @@ impl Hub {
         if !std::mem::replace(&mut self.blocked.unseen, hides) && !hides {
             return;
         }
-        let locked = self.uac_mode() == Some(Mode::Lock);
+        let locked = self.uac_mode() == Some(Mode::Lock) || self.uac.unlock.open;
         let note = encode(&ViewInfo { unseen: Some(if hides { LASTS } else { 0 }), locked, ..ViewInfo::default() });
         // A quem só tem uma janela emprestada não se diz que este computador está bloqueado.
         let reads = |peer: &&Peer| peer.showing.is_some() && !peer.windowed && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.shows_unseen);

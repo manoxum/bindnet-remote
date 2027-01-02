@@ -1,5 +1,6 @@
 //! As chaves públicas autorizadas, em HKLM, onde só um administrador escreve.
 mod turn;
+pub mod unlock;
 pub mod view;
 
 pub use view::{identity, may_view, viewers};
@@ -66,7 +67,7 @@ pub fn forget() {
     let key = wide(KEY);
     // SAFETY: textos terminados em zero.
     unsafe {
-        for value in [PROMPTS, WINDOWS, LOCK, view::VIEWERS] {
+        for value in [unlock::UNLOCKERS, PROMPTS, WINDOWS, LOCK, view::VIEWERS] {
             RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), wide(value).as_ptr());
         }
         RegDeleteTreeW(HKEY_LOCAL_MACHINE, key.as_ptr());
