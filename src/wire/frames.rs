@@ -63,6 +63,12 @@ pub const UAC_VIEW: u8 = 80;
 pub const UAC_ANSWER: u8 = 81;
 /// Ligar quem vê: o passo no primeiro byte (`hub/uac/enrol`), e o resto é do `bindnet-uac` e de quem vai ver.
 pub const UAC_ENROL: u8 = 82;
+/// Desbloquear com o PIN (`docs/SoT/lock-view.md`), de quem controla: o pedido de uma oferta ou o PIN cifrado para o `bindnet-uac`. Só a
+/// quem disse `unlocks`.
+pub const UNLOCK_PIN: u8 = 83;
+/// Do Windows a quem controla: a oferta ou o resultado, cifrado. Vazio: não aceite. Não quer dizer que o PIN esteja errado: pede-se outra
+/// oferta, e é ela que diz quantas tentativas restam.
+pub const UNLOCK_TOLD: u8 = 84;
 /// Há (1) ou deixou de haver (0) em foco uma janela que recusa os gestos. Só a quem disse `hears_blocked`.
 pub const BLOCKED: u8 = 72;
 /// Um arrasto de ficheiros atravessou com o botão premido (`1`) ou foi cancelado (`0`), seguido do

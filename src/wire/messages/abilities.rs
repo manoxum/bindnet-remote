@@ -102,6 +102,9 @@ pub struct Abilities {
     /// Mostra, na janela da projeção, um UAC de um Windows que o autorizou, e responde-lhe (UAC_VIEW e UAC_ANSWER).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub shows_uac: bool,
+    /// Aceita, de quem o autorizou, o PIN cifrado que abre este Windows (UNLOCK_PIN e UNLOCK_TOLD).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unlocks: bool,
 }
 
 impl Abilities {
@@ -140,6 +143,8 @@ impl Abilities {
         uac_refusals: cfg!(any(windows, test)),
         // Ainda não há janela que o mostre.
         shows_uac: cfg!(test),
+        // Desligado até ao ensaio.
+        unlocks: cfg!(test),
     };
 
     /// Lidas de um HELLO.
