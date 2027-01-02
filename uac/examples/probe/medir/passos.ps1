@@ -116,7 +116,7 @@ function Invoke-Session($voice) {
     '3. A voz diz TRÊS vezes: «Segure Control e Alt, conte até dois, e carregue em Delete.»',
     '   Se abrir um menu do Windows, escolha só CANCELAR. Nunca «Alterar palavra-passe».',
     '4. A voz diz: «Já está. Carregue em Não.» Só então responda ao pedido.', '',
-    'Se não ouvir nada durante 30 segundos, faça os pontos 2, 3 e 4 por si, com 12 segundos entre cada vez.'
+    'Se não ouvir nada durante 30 segundos, desde que vê o pedido, nunca antes, faça os pontos 2, 3 e 4 por si, com 12 segundos entre cada vez.'
   do {
     Read-Host 'Carregue em Enter e tire as mãos' | Out-Null
     $said.Opened++
