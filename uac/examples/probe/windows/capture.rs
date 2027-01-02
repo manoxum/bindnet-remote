@@ -17,17 +17,22 @@ const CAPTURE: Duration = Duration::from_secs(15);
 
 /// A secretária que recebe os gestos é a «Winlogon».
 pub fn secure() -> bool {
+    desktop().eq_ignore_ascii_case("Winlogon")
+}
+
+/// O nome da secretária que recebe os gestos.
+pub fn desktop() -> String {
     let mut name = [0u16; 64];
     let mut needed = 0;
     // SAFETY: o tamanho declarado é o do tampão; a secretária fecha-se.
     unsafe {
         let desktop = OpenInputDesktop(0, 0, 1);
         if desktop.is_null() {
-            return false;
+            return "nenhuma".into();
         }
         let read = GetUserObjectInformationW(desktop, UOI_NAME, name.as_mut_ptr().cast(), size_of_val(&name) as u32, &mut needed);
         CloseDesktop(desktop);
-        read != 0 && from_wide(&name).eq_ignore_ascii_case("Winlogon")
+        if read != 0 { from_wide(&name) } else { "desconhecida".into() }
     }
 }
 

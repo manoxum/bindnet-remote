@@ -1,6 +1,6 @@
 //! Ensaio da fase 0 de `docs/SoT/uac-view.md`: o GDI capta o pedido do UAC, na secretária
 //! «Winlogon», a partir de um processo SYSTEM? Corre-se uma vez, à frente do Windows. Não é
-//! distribuído. Só capta a janela do pedido, não injeta nada, não responde e não usa a rede.
+//! distribuído. Não injeta nada, não responde e não usa a rede. O `menu` compara o ecrã só em memória.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod pixels;

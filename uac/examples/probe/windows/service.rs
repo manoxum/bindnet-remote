@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+use windows_sys::Win32::Foundation::{ERROR_PROCESS_ABORTED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
 use windows_sys::Win32::System::Services::{
     RegisterServiceCtrlHandlerExW, SERVICE_ACCEPT_STOP, SERVICE_CONTROL_STOP, SERVICE_RUNNING, SERVICE_STATUS, SERVICE_STOPPED, SERVICE_TABLE_ENTRYW,
@@ -16,7 +16,7 @@ use super::{Result, report, spawn};
 
 pub const NAME: &str = "BindnetUacProbe";
 /// Acima disto o ensaio é morto.
-pub const LONGEST: Duration = Duration::from_secs(440);
+pub const LONGEST: Duration = Duration::from_secs(330);
 /// Qual dos ensaios se lança.
 static WHAT: OnceLock<&str> = OnceLock::new();
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -54,6 +54,8 @@ unsafe extern "system" fn main(_: u32, _: *mut *mut u16) {
         SetServiceStatus(status, &now);
         if let Err(problem) = watch() {
             report::line(&format!("falhou: {problem}"));
+            // Quem espera por este serviço não pode contar com o ensaio terminado.
+            now.dwWin32ExitCode = ERROR_PROCESS_ABORTED;
         }
         now.dwCurrentState = SERVICE_STOPPED;
         SetServiceStatus(status, &now);
@@ -68,10 +70,15 @@ fn watch() -> Result {
     // SAFETY: o identificador é do processo que lançámos.
     while unsafe { WaitForSingleObject(child.0, 200) } != WAIT_OBJECT_0 {
         if STOP.load(Ordering::SeqCst) || started.elapsed() > LONGEST {
-            report::line("o ensaio não saiu a tempo: terminado");
+            report::line(if STOP.load(Ordering::SeqCst) { "parado a pedido" } else { "o ensaio não saiu a tempo: terminado" });
+            // Terminar não é imediato, e o guião só avança com isto parado.
             // SAFETY: o identificador é do processo que lançámos.
-            if unsafe { TerminateProcess(child.0, 1) } == 0 {
-                return Err(failed("terminar o ensaio"));
+            let ended = unsafe {
+                TerminateProcess(child.0, 1);
+                WaitForSingleObject(child.0, 5000) == WAIT_OBJECT_0
+            };
+            if !ended {
+                return Err("o ensaio não terminou".into());
             }
             break;
         }
