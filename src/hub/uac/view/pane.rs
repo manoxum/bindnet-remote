@@ -89,6 +89,8 @@ impl Peer {
         let pane = match seen {
             Seen::Nothing | Seen::Over => return,
             Seen::Refused => Pane::Again,
+            // Não diz nada do que se respondeu antes.
+            Seen::Local => return self.pane(&Pane::Local),
             Seen::Picture(number) => {
                 let Some(pane) = viewing.painted(*number) else { return };
                 pane

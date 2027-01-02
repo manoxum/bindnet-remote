@@ -62,6 +62,8 @@ pub struct Ask {
     again: bool,
     /// Nem chegou a sair daqui: a imagem ainda mudava.
     moving: bool,
+    /// Alguém mexeu no outro computador: daqui só se recusa, até este pedido fechar.
+    local: bool,
     /// Sem imagem: o que correu mal.
     trouble: Option<Trouble>,
 }
@@ -98,6 +100,7 @@ impl Ask {
                 }
             }
             Pane::Again => {}
+            Pane::Local => (self.local, self.touched) = (self.open(), None),
             Pane::Identity => self.fail(Trouble::Unconfirmed, now),
             Pane::Unknown => self.fail(Trouble::Unknown, now),
             // O que correu mal antes não desaparece por o pedido ter acabado.

@@ -55,3 +55,19 @@ fn the_end_is_said_and_leaving_is_heard() {
     let over = both.talk.end(both.now).unwrap();
     assert_eq!(both.board.take(&both.viewer.open(&over, both.now).unwrap()), Ok(Seen::Over));
 }
+
+/// Com alguém a mexer no próprio computador, daqui só se recusa; e quem vê fica a saber porquê, uma vez.
+#[test]
+fn with_someone_at_the_computer_only_escape_counts() {
+    let mut both = Both::armed(&prompt(456, 376, 1));
+    both.screen.local = true;
+    both.say(Reply::Press(1, Key::Enter)).unwrap();
+    assert!(both.screen.acts.is_empty());
+    let seen: Vec<Seen> = (0..3).flat_map(|_| both.after(500).unwrap()).collect();
+    assert_eq!(seen, [Seen::Refused, Seen::Local]);
+    both.say(Reply::Click(1, 5, 5)).unwrap();
+    assert!(both.screen.acts.is_empty());
+    both.after(500).unwrap();
+    both.say(Reply::Press(1, Key::Escape)).unwrap();
+    assert_eq!(both.screen.acts, ["Press(Escape)"]);
+}

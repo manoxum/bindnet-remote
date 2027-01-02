@@ -23,8 +23,12 @@ impl Stage for Screen {
     fn look(&mut self) -> Result<Option<Look>, Refused> {
         let bgra: Vec<u8> = (0..456 * 376u32).flat_map(|at| (at / 7).to_le_bytes()).collect();
         let desktop = Desktop { secure: true, consent: true, unlocked: true, ..Desktop::default() };
-        let watch = Watch { desktop, focus: Some(ONE), covers: false };
+        let watch = Watch { desktop, focus: Some(ONE), covers: false, menu: false };
         Ok(Look::taken(&watch, Picture::captured(456, 376, &bgra).unwrap(), &watch))
+    }
+
+    fn local(&mut self) -> bool {
+        false
     }
 
     fn act(&mut self, _: Prompt, act: &Act) -> bool {

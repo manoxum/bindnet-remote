@@ -48,12 +48,12 @@ impl Ask {
 
     /// Carregou-se neste ponto da imagem.
     pub fn touch(&mut self, id: usize, point: (u16, u16), now: Instant) {
-        self.touched = (self.ready(id, now) && self.quiet(Some(point), now)).then_some(id);
+        self.touched = (!self.local && self.ready(id, now) && self.quiet(Some(point), now)).then_some(id);
     }
 
     /// E largou-se, no mesmo sítio.
     pub fn click(&mut self, id: usize, (x, y): (u16, u16), now: Instant) -> Option<Reply> {
-        self.touched.take_if(|touched| *touched == id).filter(|_| self.ready(id, now))?;
+        self.touched.take_if(|touched| *touched == id).filter(|_| !self.local && self.ready(id, now))?;
         Some(Reply::Click(self.answer(now)?, x, y))
     }
 
@@ -71,7 +71,7 @@ impl Ask {
     pub fn key_down(&mut self, key: Key, plain: bool, now: Instant) {
         let Some(id) = self.shot.as_ref().map(|shot| shot.id) else { return };
         // Recusar nunca faz mal: a Esc não espera que a imagem assente.
-        let counts = plain && self.ready(id, now) && (key == Key::Escape || self.quiet(None, now));
+        let counts = plain && self.ready(id, now) && (key == Key::Escape || !self.local && self.quiet(None, now));
         self.disown(key);
         self.keys.push(Held { key, id, since: now, counts });
     }
@@ -84,7 +84,7 @@ impl Ask {
     pub fn key_up(&mut self, key: Key, plain: bool, now: Instant) -> Option<Reply> {
         let at = self.keys.iter().position(|held| held.key == key)?;
         let Held { id, since, counts, .. } = self.keys.remove(at);
-        let taps = counts && plain && now.saturating_duration_since(since) < TAP && self.ready(id, now);
+        let taps = counts && plain && (key == Key::Escape || !self.local) && now.saturating_duration_since(since) < TAP && self.ready(id, now);
         taps.then(|| self.answer(now)).flatten().map(|number| Reply::Press(number, key))
     }
 

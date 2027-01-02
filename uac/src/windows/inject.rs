@@ -1,4 +1,5 @@
 //! `SendInput` na secretária onde o ajudante corre. Guarda o que ficou premido, para o repetir e largar.
+pub mod local;
 mod once;
 
 use std::sync::{Mutex, MutexGuard};
@@ -64,7 +65,7 @@ fn aim(x: i64, y: i64) -> INPUT {
 /// `false`: o Windows recusou, por exemplo com um UAC à frente.
 fn send(inputs: &[INPUT]) -> bool {
     // SAFETY: o número e o tamanho declarados são os das estruturas.
-    unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) == inputs.len() as u32 }
+    local::own(|| unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) == inputs.len() as u32 })
 }
 
 fn perform(gesture: Gesture) -> bool {

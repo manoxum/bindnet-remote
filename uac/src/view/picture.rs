@@ -1,11 +1,14 @@
 //! A imagem de um pedido, em quadrados de 64 píxeis. Só se manda o que mudou, sem perdas: quem carrega em «Sim» vê
 //! exatamente o que o ajudante vai comparar.
 mod pack;
+mod sign;
 mod stream;
 mod target;
 
+pub(super) use sign::local;
+pub use sign::{over, refused};
 pub(super) use stream::pieces;
-pub use stream::{Board, Seen, over, refused, whole};
+pub use stream::{Board, Seen, whole};
 pub use target::{Look, Prompt, Watch, covers};
 
 /// O lado de um quadrado, em píxeis.

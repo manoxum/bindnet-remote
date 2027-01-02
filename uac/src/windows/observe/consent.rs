@@ -1,11 +1,15 @@
 //! Há um pedido de autorização nesta sessão? Para responder a um, conta só o verdadeiro; para o ecrã
 //! bloqueado, qualquer dúvida conta como haver.
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
 use windows_sys::Win32::Foundation::{ERROR_NO_MORE_FILES, GetLastError, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Security::{GetTokenInformation, IsWellKnownSid, TOKEN_QUERY, TOKEN_USER, TokenUser, WinLocalSystemSid};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
 use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows_sys::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
 
+use crate::windows::log;
 use crate::windows::system::{Handle, from_wide, system_folder};
 
 /// Não se conseguiu saber.
@@ -30,7 +34,19 @@ pub fn verified(pid: u32, session: u32) -> bool {
 
 /// Corre nesta sessão o ecrã do Ctrl+Alt+Del ou do bloqueio. Basta o nome: a mais, só se deixa de mostrar o pedido.
 pub fn logon(session: u32) -> bool {
-    !matches!(find(session, "LogonUI.exe", |_| Ok(true)), Ok(None))
+    static SEEN: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    // Percorrer os processos custa uns milésimos: enquanto lá estiver, chega duas vezes por segundo. Dizer que não há é
+    // sempre visto na hora.
+    if seen.is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
+        return true;
+    }
+    let there = !matches!(find(session, "LogonUI.exe", |_| Ok(true)), Ok(None));
+    *seen = there.then(Instant::now);
+    if there {
+        log::once("ver na projeção: o ecrã do Ctrl+Alt+Del ou do bloqueio está a correr; não se mostra o pedido");
+    }
+    there
 }
 
 fn path() -> String {

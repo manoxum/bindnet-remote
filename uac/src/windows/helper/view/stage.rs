@@ -2,7 +2,7 @@
 use std::time::{Duration, Instant};
 
 use bindnet_uac::view::{Act, Look, Prompt, Stage};
-use bindnet_uac::{PublicKey, Refused};
+use bindnet_uac::{Key, PublicKey, Refused};
 
 use crate::windows::observe::{Place, Target, asks, owns};
 use crate::windows::{inject, registry};
@@ -46,10 +46,14 @@ impl Stage for Screen<'_> {
         Ok(Some(look))
     }
 
+    fn local(&mut self) -> bool {
+        inject::local::touched()
+    }
+
     /// A última conferência e o clique vêm um a seguir ao outro. Fica um instante em que o Windows pode mudar; a
     /// secretária segura só recebe cliques dela própria, e o pedido seguinte demora a aparecer.
     fn act(&mut self, prompt: Prompt, act: &Act) -> bool {
-        let still = || self.may() && self.target.still(prompt, self.place);
+        let still = || self.may() && self.target.still(prompt, self.place) && (*act == Act::Press(Key::Escape) || !inject::local::touched());
         match *act {
             Act::Click(x, y) => {
                 let (x, y) = (self.place.left + i32::from(x), self.place.top + i32::from(y));

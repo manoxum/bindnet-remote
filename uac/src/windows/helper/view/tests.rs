@@ -20,6 +20,10 @@ impl Stage for Fake {
         Ok(Some(self.look.clone()))
     }
 
+    fn local(&mut self) -> bool {
+        false
+    }
+
     fn act(&mut self, _: Prompt, act: &Act) -> bool {
         self.acts.push(format!("{act:?}"));
         true

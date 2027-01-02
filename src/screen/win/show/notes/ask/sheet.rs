@@ -52,6 +52,8 @@ impl Ask {
         let (armed, arming) = (self.phase == Phase::Armed, self.arming());
         let gone = self.since.map_or(0.0, |since| (now - since).as_secs_f64().floor());
         let note = match () {
+            () if self.local && armed => format!("Alguém está a mexer no {there}. Daqui só pode recusar, com a tecla Esc."),
+            () if self.local => format!("Alguém está a mexer no {there}. Para recusar daqui, carregue em «Responder» e depois na tecla Esc."),
             () if self.moving => "O pedido ainda estava a mudar. Confira-o e tente outra vez com o rato; a Esc recusa.".into(),
             () if self.again => format!("Não contou. Veja o pedido no {there} outra vez e responda com calma."),
             () if armed => format!("Carregue em «Sim» ou «Não». Pedido no {there}."),
@@ -70,10 +72,17 @@ impl Ask {
             alone: arming,
             badge: None,
             clock: None,
-            title: if armed { "Responda no pedido" } else { "Permitir este pedido?" }.into(),
+            title: if self.local {
+                "Responda no outro computador"
+            } else if armed {
+                "Responda no pedido"
+            } else {
+                "Permitir este pedido?"
+            }
+            .into(),
             note,
             buttons,
-            ask: Some(Sheet { shot, armed }),
+            ask: Some(Sheet { shot, armed: armed && !self.local }),
         })
     }
 }

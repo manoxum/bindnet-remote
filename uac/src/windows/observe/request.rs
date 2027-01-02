@@ -71,7 +71,10 @@ impl Target {
             Desktop { secure: receiving().eq_ignore_ascii_case("Winlogon"), consent: self.alive(), unlocked: unlocked(self.session), ..Desktop::default() };
         let prompt = Prompt { process: self.pid, born: self.born, window: window as usize as u64 };
         let focus = (place != Place::default() && bare(prompt, place)).then_some(prompt);
-        (Watch { desktop, focus, covers: over, menu: logon(self.session) }, place)
+        // Só se pergunta quando o resto já deixava: sem isso não se mostra na mesma.
+        let mut watch = Watch { desktop, focus, covers: over, menu: false };
+        watch.menu = watch.prompt().is_some() && logon(self.session);
+        (watch, place)
     }
 
     /// A imagem do pedido e onde estava, se antes e depois de captar era ele e não se mexeu.

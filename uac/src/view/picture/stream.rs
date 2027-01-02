@@ -1,6 +1,7 @@
 //! Uma imagem em pedaços que cabem na conversa cifrada, e o lado de quem os junta. Uma imagem incompleta nunca se
 //! mostra, e qualquer coisa fora do sítio acaba com a sessão.
 use super::pack::{MAX_PACKED, pack, unpack};
+use super::sign::{LOCAL, OVER, REFUSED};
 use super::{Picture, fits};
 use crate::Refused;
 use crate::view::MAX_PIECE;
@@ -8,18 +9,6 @@ use crate::view::MAX_PIECE;
 const BEGIN: u8 = 1;
 const TILES: u8 = 2;
 const END: u8 = 3;
-const OVER: u8 = 4;
-const REFUSED: u8 = 5;
-
-/// O pedido fechou: sem esta mensagem, quem vê lê «não se sabe o resultado».
-pub fn over() -> Vec<u8> {
-    vec![OVER]
-}
-
-/// O último clique não contou: o pedido já não é o que se viu.
-pub fn refused() -> Vec<u8> {
-    vec![REFUSED]
-}
 
 /// Uma imagem inteira, para quem ainda não tem nenhuma.
 pub fn whole(number: u32, picture: &Picture) -> Vec<Vec<u8>> {
@@ -63,6 +52,8 @@ pub enum Seen {
     /// Uma imagem completa, com este número, pronta a mostrar.
     Picture(u32),
     Refused,
+    /// Só se responde lá.
+    Local,
     Over,
 }
 
@@ -99,6 +90,7 @@ impl Board {
             }),
             (OVER, _) if rest.is_empty() => Some(Seen::Over),
             (REFUSED, None) if rest.is_empty() => Some(Seen::Refused),
+            (LOCAL, None) if rest.is_empty() => Some(Seen::Local),
             _ => None,
         };
         done.ok_or(Refused::Malformed)

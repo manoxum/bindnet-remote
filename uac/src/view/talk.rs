@@ -4,9 +4,9 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use super::answer::{Act, Desk};
-use super::picture::{Look, over, refused};
+use super::picture::{Look, local, over, refused};
 use super::{Channel, Prompt};
-use crate::Refused;
+use crate::{Key, Refused};
 
 /// Entre duas capturas, e sempre a este ritmo: uma imagem que saísse logo que algo muda dizia ao agente quando se
 /// carrega numa tecla.
@@ -20,6 +20,9 @@ const BEAT: Duration = Duration::from_millis(200);
 pub trait Stage {
     /// O pedido, se não houver dúvida de que é ele. Com erro, deixou de se poder mostrar e a conversa acaba.
     fn look(&mut self) -> Result<Option<Look>, Refused>;
+    /// Alguém mexeu no próprio computador desde que o pedido apareceu: a resposta passa a ser de lá. Só o «Não» da Esc
+    /// continua a valer daqui.
+    fn local(&mut self) -> bool;
     /// Confere tudo outra vez e carrega; `false`: já não era o que se captou, e nada se fez.
     fn act(&mut self, prompt: Prompt, act: &Act) -> bool;
 }
@@ -42,11 +45,13 @@ pub struct Talk {
     looked: Option<Instant>,
     beat: Option<Instant>,
     count: Count,
+    /// Já se disse a quem vê que só se responde lá.
+    local: bool,
 }
 
 impl Talk {
     pub fn new(channel: Channel) -> Self {
-        Self { channel, desk: None, queue: VecDeque::new(), looked: None, beat: None, count: Count::default() }
+        Self { channel, desk: None, queue: VecDeque::new(), looked: None, beat: None, count: Count::default(), local: false }
     }
 
     pub fn count(&self) -> Count {
@@ -66,7 +71,8 @@ impl Talk {
             Act::Nothing => return Ok(true),
             Act::Leave => return Ok(false),
             Act::Refuse => false,
-            Act::Click(..) | Act::Press(_) => stage.act(*prompt, &act),
+            Act::Press(Key::Escape) => stage.act(*prompt, &act),
+            Act::Click(..) | Act::Press(_) => !stage.local() && stage.act(*prompt, &act),
         };
         if done {
             (self.count.done, self.count.now) = (self.count.done + 1, 0);
@@ -86,6 +92,11 @@ impl Talk {
             self.looked = Some(now);
             if let Some(look) = stage.look()? {
                 self.show(look)?;
+            }
+            // Só depois da primeira imagem, para quem vê saber de que se fala.
+            if self.desk.is_some() && !self.local && stage.local() {
+                self.local = true;
+                self.queue.push_back(local());
             }
         }
         let content = match self.queue.pop_front() {

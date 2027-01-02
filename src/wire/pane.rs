@@ -24,6 +24,8 @@ pub enum Pane {
     Unknown,
     /// O outro não aceitou: mudou alguma coisa, é preciso olhar outra vez.
     Again,
+    /// Alguém mexeu no outro computador: daqui só se recusa.
+    Local,
 }
 
 const GONE: u8 = 0;
@@ -31,6 +33,7 @@ const PICTURE: u8 = 1;
 const IDENTITY: u8 = 2;
 const UNKNOWN: u8 = 3;
 const AGAIN: u8 = 4;
+const LOCAL: u8 = 5;
 
 /// Uma palavra, não um texto.
 pub const LONGEST_WORD: usize = 40;
@@ -67,6 +70,7 @@ impl Pane {
             Self::Identity => vec![IDENTITY],
             Self::Unknown => vec![UNKNOWN],
             Self::Again => vec![AGAIN],
+            Self::Local => vec![LOCAL],
             Self::Picture { number, age, width, height, word, pixels } => {
                 [&[PICTURE][..], &number.to_be_bytes(), &[*age], &width.to_be_bytes(), &height.to_be_bytes(), &[word.len() as u8], word.as_bytes(), pixels]
                     .concat()
@@ -95,6 +99,7 @@ impl Pane {
             IDENTITY => Self::Identity,
             UNKNOWN => Self::Unknown,
             AGAIN => Self::Again,
+            LOCAL => Self::Local,
             _ => return None,
         })
     }
@@ -109,6 +114,7 @@ impl std::fmt::Debug for Pane {
             Self::Identity => "Identity",
             Self::Unknown => "Unknown",
             Self::Again => "Again",
+            Self::Local => "Local",
         })
     }
 }
@@ -120,7 +126,7 @@ mod tests {
     #[test]
     fn what_is_written_is_read_and_nothing_else_is() {
         let picture = Pane::Picture { number: 7, age: 9, width: 2, height: 1, word: "maçã".into(), pixels: vec![1, 2, 3, 4, 5, 6] };
-        for pane in [Pane::Gone, Pane::Identity, Pane::Unknown, Pane::Again, picture.clone()] {
+        for pane in [Pane::Gone, Pane::Identity, Pane::Unknown, Pane::Again, Pane::Local, picture.clone()] {
             assert_eq!(Pane::read(&pane.write()), Some(pane));
         }
         let whole = picture.write();

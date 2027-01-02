@@ -10,12 +10,17 @@ pub struct Screen {
     moved: bool,
     pub acts: Vec<String>,
     pub looks: u32,
+    pub local: bool,
 }
 
 impl Stage for Screen {
     fn look(&mut self) -> Result<Option<Look>, Refused> {
         self.looks += 1;
         self.now.clone()
+    }
+
+    fn local(&mut self) -> bool {
+        self.local
     }
 
     fn act(&mut self, prompt: Prompt, act: &Act) -> bool {
@@ -39,7 +44,7 @@ impl Both {
     pub fn new(first: Option<Look>) -> Self {
         let mut case = case();
         let (helper, viewer) = case.joined();
-        let screen = Screen { now: Ok(first), moved: false, acts: vec![], looks: 0 };
+        let screen = Screen { now: Ok(first), moved: false, acts: vec![], looks: 0, local: false };
         Self { talk: Talk::new(helper), viewer, board: Board::default(), screen, now: case.now }
     }
 
