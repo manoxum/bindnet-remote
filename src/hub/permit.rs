@@ -63,9 +63,13 @@ pub async fn keep_host_open(host: Arc<Host>, mut wishes: watch::Receiver<Option<
 /// Uma sessão que o sistema tira diz-se logo; volta quando se pode reabrir sem ninguém pedir.
 #[cfg(target_os = "linux")]
 async fn reopening(host: &Host, events: &UnboundedSender<Event>) {
-    let problem = format!("Este computador não pode ser controlado: {}", host.lost().await);
-    let _ = events.send(Event::Host { ready: false, problem });
-    host.reopenable().await;
+    loop {
+        let problem = format!("Este computador não pode ser controlado: {}", host.lost().await);
+        let _ = events.send(Event::Host { ready: false, problem });
+        if host.reopenable().await {
+            return;
+        }
+    }
 }
 
 /// Só no Linux a sessão pode acabar sozinha.

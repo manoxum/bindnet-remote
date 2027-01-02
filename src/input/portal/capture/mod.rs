@@ -12,7 +12,7 @@ mod portal;
 
 use super::super::{Grab, Input};
 use super::layout::jumps;
-use super::mutter::{self, route};
+use super::mutter::{self, End, route};
 use crate::input::edge::borders::Borders;
 
 const RETRY: Duration = Duration::from_secs(5);
@@ -42,7 +42,7 @@ pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSen
                 Ok(()) => return,
                 Err(problem) => {
                     let _ = inputs.send(Input::Deactivated);
-                    let _ = inputs.send(Input::Problem(format!("Não é possível captar o rato e o teclado: {}", explain(&problem))));
+                    let _ = inputs.send(unable(&problem));
                     // Uma recusa vale até a pessoa mudar alguma coisa: não se volta a perguntar.
                     if refused(&problem) {
                         break;
@@ -55,6 +55,7 @@ pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSen
                     sleep(RETRY).await;
                     // Revogada com o ecrã bloqueado: o portal não pergunta sem ninguém pedir.
                     if mutter::locked_out(&problem) && !route::direct() {
+                        let _ = inputs.send(unable(&End::Revoked.into()));
                         held = true;
                         break;
                     }
@@ -62,6 +63,10 @@ pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSen
             }
         }
     }
+}
+
+fn unable(problem: &anyhow::Error) -> Input {
+    Input::Problem(format!("Não é possível captar o rato e o teclado: {}", explain(problem)))
 }
 
 /// Espera por um pedido novo: «Retomar», ou outras bordas a levar o rato. Soltar ou suspender não conta.
