@@ -28,13 +28,13 @@ impl Hub {
     }
 
     /// A referência passa a seguir o ponteiro deste computador, onde a coisa está.
-    pub(super) fn ghost_at_home(&mut self) {
+    pub(in crate::hub::edgedrop) fn ghost_at_home(&mut self) {
         let Some(offer) = self.carry.offer.as_mut() else { return };
         // Número novo: o que ainda vier da referência anterior não conta.
         offer.batch = getrandom::u32().unwrap_or_default();
         (offer.shown, offer.home, offer.since) = (false, true, Instant::now());
         let size = match offer.load {
-            Load::Files(_) => None,
+            Load::Files(_) | Load::Beyond { .. } => None,
             Load::Window(_, size) => Some(size),
         };
         dropzone::returning();
@@ -68,6 +68,7 @@ impl Hub {
     /// Em casa não se segue nada pelos gestos captados, salvo o rato ir parar a outro lado.
     pub(super) fn follows_from_home(&mut self, gesture: Gesture) -> bool {
         let target = self.pilot.target();
+        self.follow_to(target.as_deref());
         let Some(offer) = self.carry.offer.as_ref().filter(|offer| offer.home && offer.carried) else { return false };
         if target.as_ref().is_some_and(|node| *node != offer.node || gesture != Gesture::Other) {
             if gesture == Gesture::Released {
@@ -97,7 +98,11 @@ impl Hub {
         note("largado deste lado: a travessia acabou");
         // No Windows a referência não sabe de quem é o botão: quem o sabe é a travessia.
         match (spot.map(|spot| spot.taken_by(offer.carried)), offer.load) {
-            (None, _) => note("desistiu-se já em casa (Escape, ou a referência não se pôde mostrar)"),
+            (None, load) => {
+                note("desistiu-se já em casa (Escape, ou a referência não se pôde mostrar)");
+                self.leave_source(&load);
+            }
+            (Some(spot), Load::Beyond { from, batch }) => self.beyond_landed(&from, batch, spot),
             (Some(_), Load::Window(window, _)) => system::put(window),
             (Some(Spot::App(aim)), Load::Files(paths)) => self.deliver(Some((offer.node, aim, paths))),
             (Some(Spot::Folder(Some(folder))), Load::Files(paths)) => {

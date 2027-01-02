@@ -46,7 +46,7 @@ pub(super) fn mouse(a: &Computer, kind: u8, data: Vec<u8>) {
     let _ = a.events.send(Event::Viewer(viewer::Event::Frame { node: ID.into(), kind, data }));
 }
 
-fn point(a: &Computer, x: u16) {
+pub(super) fn point(a: &Computer, x: u16) {
     mouse(a, POINTER, [x.to_be_bytes(), 32768u16.to_be_bytes()].concat());
 }
 

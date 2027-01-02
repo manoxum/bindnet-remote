@@ -22,10 +22,10 @@ impl Hub {
 
     /// Passa a `node` um lote que chegou inteiro de `from`. Só se apaga daqui depois de seguir todo; se não
     /// seguir, fica nas Transferências.
-    pub(in crate::hub) fn forward_files(&mut self, from: &str, node: &str, whole: Whole) {
+    pub(in crate::hub) fn forward_files(&mut self, from: &str, node: &str, whole: Whole, carried: Option<u32>) {
         let ready = whole.lay();
         let peer = self.peers.get_mut(node).filter(|peer| peer.takes_drops() && peer.node.clipboard_files);
-        let sent = ready.zip(peer).map(|(paths, peer)| throw(peer, paths, None, true));
+        let sent = ready.zip(peer).map(|(paths, peer)| throw(peer, paths, carried, true));
         let (private, from, events) = (self.dir.clone(), from.to_string(), self.events.clone());
         tokio::spawn(async move {
             // Cancelado ou sem ligação, o canal fecha sem resposta.

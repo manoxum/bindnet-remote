@@ -22,7 +22,7 @@ impl Peer {
 impl Hub {
     /// O computador que se vê na janela onde o rato daqui largou, se aceitar os ficheiros. Dois com o
     /// mesmo nome não se distinguem pelo título: aí não se escolhe nenhum.
-    fn seen_through(&self, aim: &Aim) -> Option<String> {
+    pub(in crate::hub::edgedrop) fn seen_through(&self, aim: &Aim) -> Option<String> {
         let name = aim.shows.as_ref().filter(|_| aim.local)?;
         let mut shown = self.peers.values().filter(|peer| peer.window.is_some() && peer.node.name == *name);
         let peer = shown.next().filter(|_| shown.next().is_none())?;
@@ -45,8 +45,11 @@ impl Hub {
     pub(super) fn offer_onwards(&mut self, to: &str) -> bool {
         let takes = self.takes_onwards(to);
         let Some(offer) = self.carry.offer.as_mut().filter(|offer| takes && offer.carried && !offer.released) else { return false };
-        let Load::Files(paths) = &offer.load else { return false };
-        let first = paths.first().cloned();
+        let first = match &offer.load {
+            Load::Files(paths) => paths.first().cloned(),
+            Load::Beyond { .. } => None,
+            Load::Window(..) => return false,
+        };
         let before = message(CANCEL, offer.batch, "");
         // Número novo: o que ainda vier do vizinho não conta.
         offer.batch = getrandom::u32().unwrap_or_default();

@@ -16,6 +16,8 @@ const LIST: Duration = Duration::from_secs(30);
 /// Uma referência que ninguém larga.
 const SHOWN_FOR: Duration = Duration::from_secs(90);
 
+mod beyond;
+mod fetch;
 mod pull;
 mod skeleton;
 mod state;
@@ -43,6 +45,9 @@ impl Hub {
             return self.skeleton_asked(node, batch, label, kind == WINDOW_BACK);
         }
         let label: String = String::from_utf8_lossy(label).chars().filter(|c| !c.is_control()).take(80).collect();
+        if kind == BACK && self.pulled_back(node, batch, &label) {
+            return;
+        }
         match kind {
             // Só quem manda neste computador mostra cá uma referência; um nó «só ver» não.
             GHOST if self.peers.get(node).is_some_and(|peer| peer.node.drives_me()) => self.show_ghost(node, batch, label, false),

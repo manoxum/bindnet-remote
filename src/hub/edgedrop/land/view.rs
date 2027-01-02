@@ -2,10 +2,12 @@
 //! daqui e, quando este rato larga ficheiros numa, recebe-os ou passa-os ao computador que lá está.
 use std::collections::BTreeMap;
 
+use tokio::time::Instant;
+
+use super::fetch::Onward;
 use super::pull::Pull;
 use crate::dropzone::Spot;
 use crate::hub::Hub;
-use crate::hub::clipboard::Whole;
 use crate::hub::edgedrop::frame::{CANCEL, ONWARDS, SEND, SHOWN_WAYS, message, ways_message};
 use crate::hub::edgedrop::note::note;
 use crate::hub::pilot::Way;
@@ -15,14 +17,14 @@ use crate::wire::frames::{CARRY, Side};
 pub(in crate::hub::edgedrop) struct Shown {
     /// As últimas portas ditas a cada nó.
     told: BTreeMap<String, Vec<(Side, String)>>,
-    pull: Option<(String, Pull)>,
+    pub(super) pull: Option<(String, Pull)>,
     /// O lote que, ao chegar, segue para outro nó.
-    onward: Option<(String, u32, String)>,
+    pub(super) onward: Option<Onward>,
 }
 
 impl Hub {
     /// O que há de cada lado do monitor que mostra `node`: o nome e o nó (`None`: este computador).
-    fn around_shown(&self, node: &str) -> Vec<(Side, String, Option<String>)> {
+    pub(super) fn around_shown(&self, node: &str) -> Vec<(Side, String, Option<String>)> {
         let found = self.pilot.around_shown(&self.peers, node).into_iter().filter_map(|(side, way)| {
             let (Way::Home(Some(to)) | Way::Node(to)) = way else { return Some((side, self.name.clone(), None)) };
             let peer = self.peers.get(&to).filter(|_| to != node && self.takes_onwards(&to))?;
@@ -91,25 +93,13 @@ impl Hub {
         });
         peer.clip.inbound.expect(batch, false);
         self.carry.awaits(node, batch, Spot::Folder(None));
-        self.carry.shown.onward = to.map(|to| (node.into(), batch, to));
+        self.carry.shown.onward = to.map(|to| Onward { from: node.into(), batch, to, carried: None, since: Instant::now() });
         peer.links.send(CARRY, message(SEND, batch, ""));
         true
     }
 
-    /// Chegou inteiro. Devolve-o se era para ficar aqui.
-    pub(in crate::hub) fn pass_onwards(&mut self, node: &str, whole: Whole) -> Option<Whole> {
-        let Some((.., to)) = self.carry.shown.onward.take_if(|onward| onward.0 == node && onward.1 == whole.batch) else { return Some(whole) };
-        // Entretanto o acordo ou a ligação podem ter mudado: então fica nas Transferências, não se perde.
-        if !self.takes_onwards(&to) {
-            note("o destino já não recebe ficheiros: ficam neste computador");
-            return Some(whole);
-        }
-        self.forward_files(node, &to, whole);
-        None
-    }
-
     pub(in crate::hub::edgedrop) fn shown_gone(&mut self, node: &str) {
         self.carry.shown.told.remove(node);
-        self.carry.shown.onward.take_if(|onward| onward.0 == node);
+        self.carry.shown.onward.take_if(|onward| onward.from == node);
     }
 }

@@ -43,6 +43,14 @@ impl Hub {
         ways.iter().map(|(side, name)| Door { side: *side, name: name.clone(), on }).collect()
     }
 
+    /// Quem leva com ele o que arrasta até uma das suas portas, se souber recebê-lo por referência.
+    pub(in crate::hub::edgedrop) fn view_taker(&self, side: Side, dragger: &Dragger) -> Option<String> {
+        let node = self.viewed_by().filter(|node| *dragger == Dragger::Node(node.to_string()))?;
+        let open = self.carry.view.ways.as_ref().is_some_and(|(_, ways)| ways.iter().any(|way| way.0 == side));
+        let able = self.peers.get(node).is_some_and(|peer| peer.takes_out() && peer.accepts_files()) && crate::dropzone::can_take();
+        (open && able).then(|| node.to_string())
+    }
+
     pub(in crate::hub::edgedrop) fn note_viewer(&mut self) {
         self.carry.view.owner = self.viewed_by().map(str::to_string);
     }
