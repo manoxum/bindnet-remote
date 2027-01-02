@@ -22,7 +22,7 @@ function Show-Step($title, $lines) {
 
 function Show-Notice {
   'O que fica registado: nomes de programas que abram, classes e posições de janelas do Windows, e as horas.'
-  'Só nos passos 1 e 2: se Ctrl e Alt estão premidas (nenhuma outra tecla) e quantos quadrados do ecrã mudam. Nenhuma imagem se guarda.'
+  'Só nos passos 1 e 2: se Ctrl e Alt estão premidas, quantas vezes houve tecla ou rato (sem dizer quais) e quantos quadrados do ecrã mudam. Nenhuma imagem se guarda.'
   'No passo 3, em que escreve a senha ou o PIN, não se lê nenhuma tecla nem nenhuma imagem.'
   'Se quiser, filme o ecrã com o telefone no passo 2. O vídeo é seu. Pare de filmar antes do passo 3.'
   ''
