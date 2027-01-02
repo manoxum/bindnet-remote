@@ -108,7 +108,7 @@ impl Hub {
             peer.links.used();
             self.pilot.suspend(true);
         }
-        let draws = peer.draws_cursors();
+        let draws = owner::draws(peer, kind);
         for act in peer.held.read(kind, data) {
             self.room.arbiter.act(node, draws, act, now);
         }

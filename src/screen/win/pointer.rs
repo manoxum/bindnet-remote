@@ -7,6 +7,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
 use super::super::{Media, Output};
+use super::capture::Capture;
+use super::whose::Whose;
 
 /// De quanto em quanto se olha, e se repete mesmo sem mudar (quem chega a meio precisa de a saber).
 const LOOK: Duration = Duration::from_millis(20);
@@ -32,20 +34,26 @@ pub struct Pointer {
     shape: &'static str,
     looked: Instant,
     told: Instant,
+    /// Só no ecrã inteiro: numa janela solta, o rato dela não é o do sistema.
+    whose: Option<Whose>,
 }
 
 impl Pointer {
-    pub fn new(output: &Output) -> Pointer {
-        let pointer = Pointer { shape: shape(), looked: Instant::now(), told: Instant::now() };
+    pub fn new(output: &Output, what: &str) -> Pointer {
+        let whose = (!what.starts_with("window:")).then(Whose::new);
+        let pointer = Pointer { shape: shape(), looked: Instant::now(), told: Instant::now(), whose };
         let _ = output.send(Media::Cursor(pointer.shape));
         pointer
     }
 
-    pub fn tell(&mut self, output: &Output) {
+    pub fn tell(&mut self, output: &Output, capture: &Capture) {
         if self.looked.elapsed() < LOOK {
             return;
         }
         self.looked = Instant::now();
+        if let Some(shown) = self.whose.as_mut().and_then(Whose::changed) {
+            capture.show_pointer(shown);
+        }
         let now = shape();
         if now != self.shape || self.told.elapsed() >= AGAIN {
             (self.shape, self.told) = (now, Instant::now());
