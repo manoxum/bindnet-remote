@@ -13,8 +13,10 @@ const WAIT: Duration = Duration::from_secs(120);
 const LONGEST: Duration = Duration::from_secs(280);
 /// Um pedido para o Ctrl+Alt+Del e outro para o bloqueio.
 const PROMPTS: usize = 2;
-/// Vistos os dois, sem pedidos nem bloqueio durante isto, acabou.
+/// Vistos os dois e o bloqueio, sem pedidos durante isto, acabou.
 const QUIET: Duration = Duration::from_secs(5);
+/// Sem ter visto o bloqueio: um dos pedidos pode ser de outro programa, e a pessoa ainda ir a meio.
+const PATIENCE: Duration = Duration::from_secs(60);
 const PACE: Duration = Duration::from_millis(30);
 
 /// O que o Windows diz do bloqueio: 0 bloqueada, 1 desbloqueada.
@@ -53,6 +55,8 @@ pub fn run() -> Result {
     // Para pôr na mesma régua a hora a que o guião pediu o bloqueio.
     line(&format!("relógio: {clock}"));
     let (mut told, mut seen, mut last) = (Told::default(), Vec::<u32>::new(), Instant::now());
+    // O que instalou a medição pode ainda estar a fechar-se: não conta.
+    let (before, mut locked) = (consent::named(session), false);
     let started = Instant::now();
     loop {
         let turn = Instant::now();
@@ -72,11 +76,12 @@ pub fn run() -> Result {
             window::asking(session).map_or_else(|why| format!("não é o pedido ({why})"), |window| format!("é o pedido: {}", window::summary(&window))),
         );
         told.tell("ecrã do Windows (LogonUI)", format!("{:?}", consent::running(session, "LogonUI.exe")));
+        locked |= flags == Some(0);
         if !asking.is_empty() || flags != Some(1) {
             last = turn;
         }
         for pid in asking {
-            if !seen.contains(&pid) {
+            if !seen.contains(&pid) && !before.contains(&pid) {
                 seen.push(pid);
             }
         }
@@ -84,11 +89,12 @@ pub fn run() -> Result {
             line("não apareceu nenhum pedido a tempo");
             break;
         }
-        if started.elapsed() > LONGEST || (seen.len() >= PROMPTS && last.elapsed() > QUIET) {
+        if started.elapsed() > LONGEST || (seen.len() >= PROMPTS && last.elapsed() > if locked { QUIET } else { PATIENCE }) {
             break;
         }
         std::thread::sleep(PACE.saturating_sub(turn.elapsed()));
     }
+    line(&format!("pedidos contados: {}", seen.len()));
     line("fim");
     Ok(())
 }

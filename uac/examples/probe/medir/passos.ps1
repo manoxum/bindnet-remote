@@ -47,10 +47,13 @@ function Invoke-Steps {
 function Show-Lock($lock, $lines) {
   if ($null -eq $lock) { return }
   ''
+  if (-not ($lines -match 'pedidos contados: 2$')) { 'INCONCLUSIVO: não se contaram exatamente dois pedidos; outro programa pode ter pedido também' }
   "menu do Ctrl+Alt+Del sem pedido: $($lock.Without); com o pedido à vista: $($lock.With)"
   "desbloqueio: $($lock.How); pedidos só com Sim e Não: $($lock.Asked)"
   if ($null -eq $lock.At) { 'bloqueio: o pedido já não estava aberto, não se bloqueou'; return }
   $clock = $lines | ForEach-Object { if ($_ -match '^\[\s*(\d+) ms\] rel.gio: (\d+)$') { [long]$Matches[2] - [long]$Matches[1] } } | Select-Object -First 1
   if ($null -eq $clock) { 'bloqueio: pedido, mas o registo não traz a hora'; return }
+  $end = $lines | ForEach-Object { if ($_ -match '^\[\s*(\d+) ms\] fim$') { [long]$Matches[1] } } | Select-Object -First 1
+  if ($null -eq $end -or $lock.At - $clock -gt $end) { 'INCONCLUSIVO: a medição acabou antes do bloqueio' }
   "bloqueio: pedido aos $($lock.At - $clock) ms, o Windows respondeu $($lock.Ok) aos $($lock.Done - $clock) ms"
 }
