@@ -26,7 +26,7 @@ use crate::{Mode, Refused};
 
 const VERSION: u8 = 1;
 const KEYS: &[u8] = b"bindnet-uac view 1 ";
-// O primeiro byte de cada mensagem; do 1 ao 4 são os desafios e os gestos, e do 8 ao 10 o PIN (`lock`).
+// O primeiro byte de cada mensagem; do 1 ao 4 são os desafios e os gestos, e do 8 ao 11 o PIN (`lock`).
 const OFFER: u8 = 5;
 const ANSWER: u8 = 6;
 const SEALED: u8 = 7;

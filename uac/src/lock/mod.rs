@@ -1,15 +1,19 @@
 //! Desbloquear com o PIN escrito em quem controla: desenho e ameaças em `docs/SoT/lock-view.md`. Aqui só há a parte pura;
-//! nada a usa ainda. Uma oferta do ajudante, um pedido com o PIN cifrado e uma resposta, sempre dos mesmos tamanhos: o
+//! nada a usa ainda. Quem controla pede, o ajudante oferece, vai o PIN cifrado e volta o resultado, sempre dos mesmos tamanhos: o
 //! agente, que é o adversário, não fica a saber o PIN nem quantos algarismos tem.
 mod ask;
 mod attempts;
+mod outcome;
 mod pin;
 mod ready;
+mod request;
 
 pub use ask::{Waiting, ask};
-pub use attempts::{Attempts, LIMIT};
+pub use attempts::{ATTEMPTS_SIZE, Attempts, LIMIT, STREAK};
+pub use outcome::Outcome;
 pub use pin::Pin;
 pub use ready::{Answer, Ready};
+pub use request::{REQUEST_SIZE, Request};
 
 use std::time::Duration;
 
@@ -21,20 +25,20 @@ const VERSION: u8 = 1;
 // O primeiro byte de cada mensagem, a seguir aos da visão de um UAC.
 const OFFER: u8 = 8;
 const ASK: u8 = 9;
-const REPLY: u8 = 10;
+const REPLY: u8 = 10; // a 11 é a de `request`
 const TAG: usize = 16;
 const OFFER_BODY: usize = 3 + 32 + 32;
 const ASK_HEAD: usize = 2 + 32 + 32;
 const ASK_BODY: usize = ASK_HEAD + pin::SIZE + TAG;
 
-/// Marca, versão, número da tentativa, identidade, chave da vez e assinatura.
+/// Marca, versão, tentativas que restam (0: não há mais), identidade, chave da vez e assinatura.
 pub const OFFER_SIZE: usize = OFFER_BODY + 64;
 /// Marca, versão, identidade, chave da vez, PIN cifrado e assinatura.
 pub const ASK_SIZE: usize = ASK_BODY + 64;
 /// Marca, versão e o resultado cifrado.
 pub const REPLY_SIZE: usize = 2 + 1 + TAG;
 
-/// Quem controla pede a oferta já com o PIN escrito, e por isso é curta: um PIN guardado pelo agente não desbloqueia mais tarde.
+/// Quem controla pede outra oferta já com o PIN escrito, e por isso é curta: um PIN guardado pelo agente não desbloqueia mais tarde.
 pub const OFFER_LIFE: Duration = Duration::from_secs(10);
 /// Sem resposta até aqui, não se sabe se desbloqueou.
 pub const REPLY_LIFE: Duration = Duration::from_secs(20);

@@ -4,7 +4,9 @@ use std::time::Instant;
 use ring::aead::{Aad, LessSafeKey};
 
 use super::pin::{self, Pin, Wiped};
-use super::{ASK, ASK_BODY, ASK_HEAD, ASK_SIZE, ASKED, Attempts, KEYS, OFFER, OFFER_LIFE, OFFERED, REPLY, TAG, VERSION, nonce, part};
+use super::{
+    ASK, ASK_BODY, ASK_HEAD, ASK_SIZE, ASKED, Attempts, KEYS, OFFER, OFFER_LIFE, OFFERED, Outcome, REPLY, REQUEST_SIZE, TAG, VERSION, nonce, part, request,
+};
 use crate::Refused;
 use crate::helper::{BAD_LIMIT, MAX_CONTROLLERS};
 use crate::identity::{Identity, PublicKey, verify};
@@ -12,8 +14,8 @@ use crate::view::keys::Ephemeral;
 
 pub struct Ready {
     message: Vec<u8>,
-    number: u8,
-    /// Gasta-se no primeiro pedido bom.
+    left: u8,
+    /// Gasta-se no primeiro pedido bom. Sem tentativas não há nenhuma.
     ephemeral: Option<Ephemeral>,
     authorized: Vec<PublicKey>,
     made: Instant,
@@ -24,17 +26,21 @@ pub struct Ready {
 pub struct Answer(LessSafeKey);
 
 impl Ready {
-    /// `authorized` são só os que podem **desbloquear**: nem os do UAC nem os da borda servem. Larga-se ao desbloquear.
-    pub fn new(identity: &Identity, mut authorized: Vec<PublicKey>, attempts: Attempts, now: Instant) -> Result<Self, Refused> {
-        let number = attempts.next()?;
+    /// Só a pedido (`request`), e não de antemão. `authorized` são só os que podem **desbloquear**: nem os do UAC nem os da
+    /// borda servem. Esgotadas as tentativas, é a oferta que o diz, assinada. Larga-se ao desbloquear.
+    pub fn new(identity: &Identity, mut authorized: Vec<PublicKey>, attempts: Attempts, request: &[u8], now: Instant) -> Result<Self, Refused> {
+        if request.len() != REQUEST_SIZE || request[..2] != [request::MARK, VERSION] {
+            return Err(Refused::Malformed);
+        }
+        let left = attempts.left();
         let ephemeral = Ephemeral::new().ok_or(Refused::Closed)?;
-        let mut message = vec![OFFER, VERSION, number];
+        let mut message = vec![OFFER, VERSION, left];
         message.extend_from_slice(&identity.public());
         message.extend_from_slice(&ephemeral.public);
-        let signature = identity.sign(OFFERED, &[&message]);
+        let signature = identity.sign(OFFERED, &[request, &message]);
         message.extend_from_slice(&signature);
         authorized.truncate(MAX_CONTROLLERS);
-        Ok(Self { message, number, ephemeral: Some(ephemeral), authorized, made: now, bad: 0 })
+        Ok(Self { message, left, ephemeral: (left > 0).then_some(ephemeral), authorized, made: now, bad: 0 })
     }
 
     /// O que se manda a quem controla.
@@ -42,7 +48,8 @@ impl Ready {
         &self.message
     }
 
-    /// Quem pediu, o PIN e por onde se responde. A tentativa conta logo: quem chama guarda `attempts` **antes** de escrever o PIN.
+    /// Quem pediu, o PIN e por onde se responde. A tentativa conta logo: quem chama guarda `attempts` **antes** de escrever o PIN,
+    /// e sem conseguir guardá-lo não o escreve.
     pub fn accept(&mut self, ask: &[u8], attempts: &mut Attempts, now: Instant) -> Result<(PublicKey, Pin, Answer), Refused> {
         if self.bad >= BAD_LIMIT || self.ephemeral.is_none() {
             return Err(Refused::Closed);
@@ -53,7 +60,7 @@ impl Ready {
         }
         let (who, public) = self.check(ask).inspect_err(|_| self.bad += 1)?;
         let ephemeral = self.ephemeral.take().ok_or(Refused::Closed)?;
-        attempts.spend(self.number)?;
+        attempts.spend(self.left)?;
         let keys = ephemeral.agree(&public, KEYS, [&self.message, &ask[..ASK_HEAD]])?;
         let mut body = Wiped::<{ pin::SIZE + TAG }>::new();
         body.0.copy_from_slice(&ask[ASK_HEAD..ASK_BODY]);
@@ -76,9 +83,8 @@ impl Ready {
 }
 
 impl Answer {
-    /// Só se desbloqueou ou não: porquê, não se diz.
-    pub fn say(self, unlocked: bool) -> Result<Vec<u8>, Refused> {
-        let mut body = vec![u8::from(unlocked)];
+    pub fn say(self, outcome: Outcome) -> Result<Vec<u8>, Refused> {
+        let mut body = vec![outcome.mark()];
         self.0.seal_in_place_append_tag(nonce(), Aad::empty(), &mut body).map_err(|_| Refused::Closed)?;
         Ok([&[REPLY, VERSION], &body[..]].concat())
     }
