@@ -24,6 +24,13 @@ $name = 'BindnetUacProbe-' + [Guid]::NewGuid().ToString('N')
 $to = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) $name
 $data = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) $name
 $made = $false
+# A de ProgramData é o programa que a cria, com dono administradores. Outra, ou uma ligação, não se apaga: podia levar a outro sítio.
+function Test-Own($folder) {
+  try {
+    if ([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::ReparsePoint) { return $false }
+    [IO.Directory]::GetAccessControl($folder).GetOwner([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-544'
+  } catch { $false }
+}
 try {
   # Sem -Force: falha se já existir, e só se apaga o que aqui se criou.
   New-Item -ItemType Directory $to | Out-Null
@@ -32,7 +39,7 @@ try {
   [IO.File]::Copy([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('@SOURCE@')), $exe)
   $read = [IO.File]::OpenRead($exe)
   try { $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($read)).Replace('-', '') } finally { $read.Dispose() }
-  if ($hash -ne '@HASH@') { throw 'o programa copiado nao e o que se compilou' }
+  if ($hash -ne '@HASH@') { throw 'o programa copiado não é o que se compilou' }
   try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
   $ErrorActionPreference = 'Continue'
   & $exe run states 2>&1 | ForEach-Object { Send-Line $_ }
@@ -41,7 +48,8 @@ try {
   $ErrorActionPreference = 'SilentlyContinue'
   if ($made) {
     for ($n = 0; $n -lt 20 -and ((Test-Path -LiteralPath $to) -or (Test-Path -LiteralPath $data)); $n++) {
-      Remove-Item -LiteralPath $to, $data -Recurse -Force
+      Remove-Item -LiteralPath $to -Recurse -Force
+      if (Test-Own $data) { Remove-Item -LiteralPath $data -Recurse -Force }
       Start-Sleep -Milliseconds 250
     }
   }

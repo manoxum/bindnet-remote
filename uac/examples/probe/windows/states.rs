@@ -89,7 +89,11 @@ pub fn run() -> Result {
             line("não apareceu nenhum pedido a tempo");
             break;
         }
-        if started.elapsed() > LONGEST || (seen.len() >= PROMPTS && last.elapsed() > if locked { QUIET } else { PATIENCE }) {
+        if started.elapsed() > LONGEST {
+            line("passou o tempo todo: acaba aqui");
+            break;
+        }
+        if seen.len() >= PROMPTS && last.elapsed() > if locked { QUIET } else { PATIENCE } {
             break;
         }
         std::thread::sleep(PACE.saturating_sub(turn.elapsed()));
