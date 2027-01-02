@@ -1,6 +1,7 @@
 # O desbloqueio na janela: o que chega do agente, do orbe e do teclado, e o que se responde.
 class Bolting:
     unbolting = 0
+    shifted, standing = 0, None  # quando mudou o cartão ou voltou o foco, e que cartão era
 
     def build_bolt(self):
         self.latch = Latch()
@@ -9,8 +10,13 @@ class Bolting:
         # Carregar na imagem é voltar ao outro computador.
         back = Gtk.GestureClick(button=0)
         back.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        back.connect('pressed', lambda *_: self.latch.phase and self.bolt_says(self.latch.leave()))
+        back.connect('pressed', lambda *_: self.bolt_left())
         self.picture.add_controller(back)
+
+    def bolt_left(self):
+        """O clique que só traz a janela de volta, ou que apanha a doca a encolher debaixo do rato, não é desistir."""
+        if self.latch.phase and clock() - self.shifted >= SETTLES:
+            self.bolt_says(self.latch.leave())
 
     def bolt_says(self, data):
         if data:
@@ -57,6 +63,8 @@ class Bolting:
 
     def bolt_shows(self):
         latch, found = self.latch, latched(self.latch, THERE)
+        if self.standing != (latch.phase, latch.how):
+            self.standing, self.shifted = (latch.phase, latch.how), clock()
         if not found:
             return self.dock.tell('bolt', None)
         title, about, tone, icon, acts = found

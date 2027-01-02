@@ -107,6 +107,22 @@ class Bolt(unittest.TestCase):
         press(latch, QUIT)
         self.assertEqual((latch.typed(30, DOWN, True, True, 2)[0], latch.shows()), (THEIRS, False))
 
+    def test_trying_again_never_gives_the_keyboard_back(self):
+        for gone in (lambda latch: latch.lock(False)), (lambda latch: latch.take(bytes([MAY, 0]), 2)):
+            for how in SILENT, UNTRIED, None:
+                latch = typing()
+                if how == UNTRIED:
+                    press(latch, 2, 2, 2, 2, 28)
+                latch.waits(99) if how is None else latch.take(bytes([how, 0] if how == UNTRIED else [how]), 1)
+                gone(latch)
+                self.assertIsNone(latch.open(2))
+                self.assertEqual([act[2] for act in latched(latch, 'X')[4]], [FINE])
+                self.assertEqual([latch.typed(code, DOWN, True, True, 3)[0] for code in (3, 28)], [OURS, OURS])
+        latch = typing()
+        press(latch, 2, 2, 2, 2, 28)
+        latch.take(bytes([WRONG, 0]), 2)
+        self.assertEqual(latched(latch, 'X')[0], 'Não há mais tentativas daqui')
+
     def test_what_is_covered_is_not_written(self):
         latch = typing()
         self.assertEqual(latch.typed(3, DOWN, True, False, 1), (OURS, None))

@@ -47,7 +47,7 @@ class Viewer(Notes, Asking, Bolting, Shape, Pin):
     def claims(self, code, stroke, state):
         """Uma tecla que não é para o outro computador; `None`: a janela perdeu o foco, ou voltou a tê-lo."""
         if code is None and stroke == DOWN:
-            self.ask.back(clock())
+            self.ask.returned = self.shifted = clock()
             return False
         if code is None:
             self.ask.let_go()

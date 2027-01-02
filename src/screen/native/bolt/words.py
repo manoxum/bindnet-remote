@@ -22,7 +22,7 @@ def latched(latch, there):
         about = note.get(latch.how, f'O ecrã do {there} fica à vista de quem lá estiver. {remains(latch.left)}')
         return 'PIN do Windows, só algarismos', about, '', '', (('Cancelar', '', FINE),)
     return {
-        CLOSED: ('O bloqueio saiu da frente', 'O PIN não foi enviado, e apagou-se.', '', 'dialog-information-symbolic', fine),
+        CLOSED: ('Já não está à espera do PIN', 'O que tenha escrito aqui apagou-se.', '', 'dialog-information-symbolic', fine),
         PAUSED: ('O PIN apagou-se', 'Passou um minuto sem escrever.', '', 'dialog-information-symbolic', (('Escrever outra vez', 'main', RETRY), ('Deixar', '', FINE))),
         UNTRIED: ('Não se escreveu lá nada', 'Alguém mexeu no computador, ou o ecrã não respondeu.', '', 'avatar-default-symbolic', (('Tentar de novo', 'main', RETRY), ('Deixar', '', FINE))),
         SPENT: ('Não há mais tentativas daqui', f'Desbloqueie no próprio {there}.', 'bad', 'system-lock-screen-symbolic', fine),

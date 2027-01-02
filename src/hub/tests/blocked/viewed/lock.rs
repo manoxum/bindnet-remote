@@ -55,6 +55,15 @@ impl Lock {
         assert!(self.answers(vec![]).await.is_empty());
     }
 
+    /// O ajudante fecha o canal sem responder ao que tinha, e abre outro.
+    async fn shuts(&mut self) {
+        self.0.b.input(Input::Unlock(Heard::Closed));
+        self.0.b.input(Input::Unlock(Heard::Open));
+        settle().await;
+        ASKED.take();
+        assert!(self.told().is_empty());
+    }
+
     /// Um agente do Windows que manda o que quer, sem o ajudante.
     async fn lies(&mut self, data: Vec<u8>) -> Vec<Vec<u8>> {
         look(&self.0.b, move |hub| hub.peers[ID].links.send(UNLOCK_TOLD, data)).await;
