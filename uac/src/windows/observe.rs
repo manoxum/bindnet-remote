@@ -6,10 +6,12 @@ use bindnet_uac::Desktop;
 use windows_sys::Win32::System::RemoteDesktop::{WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx};
 use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, GetUserObjectInformationW, OpenInputDesktop, UOI_NAME};
 
+mod aim;
 mod consent;
 mod lock;
 mod window;
 
+pub use aim::aimed;
 pub use consent::consent;
 pub use lock::{lock_screen, locked, still_locked};
 pub use window::{administrator, dragging, true_pixels};

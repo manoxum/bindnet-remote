@@ -3,7 +3,7 @@
 //! o permitir. Vive o tempo de uma sessão; o serviço lança o seguinte.
 use std::time::{Duration, Instant};
 
-use bindnet_uac::Mode;
+use bindnet_uac::{Gesture, Mode};
 use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 
@@ -41,7 +41,9 @@ pub fn prompt(consent: u32) -> Result {
     if authorized.is_empty() || !allowed() {
         return Ok(());
     }
-    serve(session, Mode::Prompt, authorized, allowed, move || {
+    // O alvo confere-se em último, colado ao gesto.
+    let aimed = move |gesture: &Gesture| allowed() && observe::aimed(consent, gesture);
+    serve(session, Mode::Prompt, authorized, aimed, move || {
         std::thread::sleep(Duration::from_millis(100));
         observe::consent(session) == Some(consent)
     })
@@ -58,7 +60,8 @@ pub fn lock() -> Result {
         return Ok(());
     }
     let (given, mut checked, mut same) = (authorized.clone(), Instant::now(), true);
-    serve(session, Mode::Lock, authorized, allowed, move || {
+    let any = move |_: &Gesture| allowed();
+    serve(session, Mode::Lock, authorized, any, move || {
         std::thread::sleep(Duration::from_millis(15));
         inject::keep(allowed);
         // A lista muda só à mão: lê-se de segundo a segundo. Mudada, sai e entra outro com a nova.
@@ -82,7 +85,8 @@ pub fn windows() -> Result {
         std::thread::sleep(Duration::from_millis(40));
     }
     let mut seen = Instant::now();
-    serve(session, Mode::Window, registry::windows(), allowed, move || {
+    let any = move |_: &Gesture| allowed();
+    serve(session, Mode::Window, registry::windows(), any, move || {
         std::thread::sleep(Duration::from_millis(15));
         inject::keep(allowed);
         if observe::administrator() || inject::holding() {

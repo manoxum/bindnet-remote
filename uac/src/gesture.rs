@@ -32,7 +32,26 @@ pub fn refuses(message: &[u8]) -> bool {
         && matches!(Gesture::decode(&message[1 + 16 + 8 + 8..][..SIZE]), Some(Gesture::Key(Key::Escape, _)))
 }
 
+/// O que tem de ser do pedido para um gesto contar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aim {
+    /// Andar com o rato e largar não acionam nada. Largar tem de passar sempre, para nada ficar premido.
+    Nowhere,
+    /// A janela em foco, que é a que recebe as teclas.
+    Focus,
+    /// Essa e a que está debaixo do cursor.
+    Pointer,
+}
+
 impl Gesture {
+    pub fn aim(&self) -> Aim {
+        match self {
+            Self::Button(_, true) | Self::Wheel(..) => Aim::Pointer,
+            Self::Key(_, true) | Self::Scan(_, _, true) => Aim::Focus,
+            Self::Button(_, false) | Self::Key(_, false) | Self::Scan(_, _, false) | Self::Move(..) | Self::Hold => Aim::Nowhere,
+        }
+    }
+
     /// Um gesto que aciona: premir um botão ou uma tecla.
     pub(crate) fn presses(&self) -> bool {
         matches!(self, Self::Button(_, true) | Self::Key(_, true) | Self::Scan(_, _, true))
