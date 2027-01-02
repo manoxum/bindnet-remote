@@ -72,6 +72,9 @@ pub fn begin(again: bool) {
     // SAFETY: sem argumentos.
     state.since.get_or_insert(unsafe { GetTickCount() });
     state.touched |= again;
+    if again {
+        log::line("ver na projeção: este pedido já tinha tido um ajudante, daqui em diante só se recusa");
+    }
 }
 
 pub fn touched() -> bool {

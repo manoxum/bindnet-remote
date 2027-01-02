@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use bindnet_uac::{GESTURE_SIZE, Helper, Mode, PublicKey, Refused, fingerprint};
+use bindnet_uac::{GESTURE_SIZE, Gesture, Helper, Mode, PublicKey, Refused, fingerprint};
 
 use super::view;
 use crate::windows::pipe::Pipe;
@@ -42,7 +42,13 @@ impl Count {
     }
 }
 
-pub(super) fn serve(session: u32, mode: Mode, authorized: Vec<PublicKey>, allowed: impl Fn() -> bool, wanted: impl FnMut() -> bool + Send + 'static) -> Result {
+pub(super) fn serve(
+    session: u32,
+    mode: Mode,
+    authorized: Vec<PublicKey>,
+    allowed: impl Fn(&Gesture) -> bool,
+    wanted: impl FnMut() -> bool + Send + 'static,
+) -> Result {
     let pipe = Pipe::create(session, mode)?;
     let count = Arc::new(Count::default());
     watch(mode, wanted, count.clone());
@@ -54,7 +60,7 @@ pub(super) fn serve(session: u32, mode: Mode, authorized: Vec<PublicKey>, allowe
     let mut known = false;
     while let Some(message) = pipe.read(&mut buffer) {
         match helper.gesture(message, Instant::now()) {
-            Ok(gesture) if allowed() && inject::act(gesture) => _ = count.accepted.fetch_add(1, Ordering::SeqCst),
+            Ok(gesture) if allowed(&gesture) && inject::act(gesture) => _ = count.accepted.fetch_add(1, Ordering::SeqCst),
             Ok(_) => _ = count.refused.fetch_add(1, Ordering::SeqCst),
             // Perdeu-se um gesto (troca de canal) ou alguém o reteve: nova sessão, no mesmo canal.
             Err(Refused::Gap) => {

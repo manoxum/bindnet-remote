@@ -3,7 +3,7 @@
 //! o permitir. Vive o tempo de uma sessão; o serviço lança o seguinte.
 use std::time::{Duration, Instant};
 
-use bindnet_uac::Mode;
+use bindnet_uac::{Gesture, Mode};
 
 use super::system::own_session;
 use super::{Result, inject, log, observe, registry};
@@ -33,8 +33,10 @@ fn settle(allowed: impl Fn() -> bool) {
 pub fn prompt(consent: u32, again: bool) -> Result {
     let session = session();
     observe::true_pixels();
-    let allowed = move || Mode::Prompt.may_inject(observe::desktop(session, Some(consent)));
-    let (authorized, started) = (registry::controllers(), Instant::now());
+    let started = Instant::now();
+    let held = observe::Held::open(session, consent).ok_or("não se confirmou o pedido")?;
+    let allowed = move || held.allowed();
+    let authorized = registry::controllers();
     settle(allowed);
     if authorized.is_empty() && registry::viewers().is_empty() || !allowed() {
         return Ok(());
@@ -44,10 +46,9 @@ pub fn prompt(consent: u32, again: bool) -> Result {
         session,
         Mode::Prompt,
         authorized,
-        move || !view::busy() && allowed(),
+        move |gesture: &Gesture| !view::busy() && held.takes(gesture),
         move || {
-            std::thread::sleep(Duration::from_millis(100));
-            let there = observe::consent(session) == Some(consent);
+            let there = held.alive(100);
             if !there {
                 view::farewell();
             }
@@ -59,9 +60,7 @@ pub fn prompt(consent: u32, again: bool) -> Result {
         if let Err(problem) = &edge {
             log::line(&format!("borda: {problem}"));
         }
-        while observe::consent(session) == Some(consent) && started.elapsed() < Mode::Prompt.life() {
-            std::thread::sleep(Duration::from_millis(100));
-        }
+        while held.alive(100) && started.elapsed() < Mode::Prompt.life() {}
         view::farewell();
     }
     edge
@@ -78,7 +77,8 @@ pub fn lock() -> Result {
         return Ok(());
     }
     let (given, mut checked, mut same) = (authorized.clone(), Instant::now(), true);
-    serve(session, Mode::Lock, authorized, allowed, move || {
+    let any = move |_: &Gesture| allowed();
+    serve(session, Mode::Lock, authorized, any, move || {
         std::thread::sleep(Duration::from_millis(15));
         inject::keep(allowed);
         // A lista muda só à mão: lê-se de segundo a segundo. Mudada, sai e entra outro com a nova.
@@ -102,7 +102,8 @@ pub fn windows() -> Result {
         std::thread::sleep(Duration::from_millis(40));
     }
     let mut seen = Instant::now();
-    serve(session, Mode::Window, registry::windows(), allowed, move || {
+    let any = move |_: &Gesture| allowed();
+    serve(session, Mode::Window, registry::windows(), any, move || {
         std::thread::sleep(Duration::from_millis(15));
         inject::keep(allowed);
         if observe::administrator() || inject::holding() {
