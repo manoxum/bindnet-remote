@@ -1,4 +1,4 @@
-//! `%ProgramData%\BindnetUacProbe`, criada de novo e só para SYSTEM e administradores.
+//! Em `%ProgramData%`, com o nome da pasta de onde o programa corre (`BindnetUacProbe…`), criada de novo e só para SYSTEM e administradores.
 use std::path::PathBuf;
 
 use windows_sys::Win32::Foundation::LocalFree;
@@ -16,6 +16,9 @@ const ACCESS: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
 
 /// Pela API e não pelo ambiente, que a pessoa pode mudar.
 pub fn path() -> Result<PathBuf> {
+    let exe = std::env::current_exe().map_err(|problem| problem.to_string())?;
+    let own = exe.parent().and_then(|folder| folder.file_name()).filter(|name| name.to_string_lossy().starts_with("BindnetUacProbe"));
+    let own = own.ok_or("o programa tem de estar numa pasta BindnetUacProbe…")?;
     let mut text = std::ptr::null_mut();
     // SAFETY: o texto devolvido lê-se até ao zero e liberta-se com CoTaskMemFree.
     unsafe {
@@ -25,7 +28,7 @@ pub fn path() -> Result<PathBuf> {
         let length = (0..).take_while(|at| *text.add(*at) != 0).count();
         let folder = PathBuf::from(String::from_utf16_lossy(std::slice::from_raw_parts(text, length)));
         CoTaskMemFree(text.cast());
-        Ok(folder.join("BindnetUacProbe"))
+        Ok(folder.join(own))
     }
 }
 

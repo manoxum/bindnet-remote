@@ -9,8 +9,13 @@ use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, OpenPr
 
 use super::system::{Handle, from_wide, system_folder};
 
-/// Todos os processos com esse nome na sessão, verdadeiros ou não.
+/// Todos os `consent.exe` da sessão, verdadeiros ou não.
 pub fn named(session: u32) -> Vec<u32> {
+    running(session, "consent.exe")
+}
+
+/// Todos os processos com esse nome na sessão.
+pub fn running(session: u32, name: &str) -> Vec<u32> {
     let mut found = Vec::new();
     // SAFETY: a estrutura leva o seu tamanho; o instantâneo fecha-se.
     unsafe {
@@ -24,7 +29,7 @@ pub fn named(session: u32) -> Vec<u32> {
         let mut more = Process32FirstW(snapshot.0, &mut entry) != 0;
         while more {
             let (pid, mut its) = (entry.th32ProcessID, 0);
-            if from_wide(&entry.szExeFile).eq_ignore_ascii_case("consent.exe") && ProcessIdToSessionId(pid, &mut its) != 0 && its == session {
+            if from_wide(&entry.szExeFile).eq_ignore_ascii_case(name) && ProcessIdToSessionId(pid, &mut its) != 0 && its == session {
                 found.push(pid);
             }
             more = Process32NextW(snapshot.0, &mut entry) != 0;

@@ -1,6 +1,6 @@
 //! `probe states`, como SYSTEM: por que estados passa o Windows durante um pedido. Não capta nenhuma imagem: só
-//! diz que pedidos há, que janela está em foco, se a secretária é a segura e se a sessão está bloqueada.
-use std::time::{Duration, Instant};
+//! diz que pedidos há, que janela está em foco, se o ecrã do Windows (Ctrl+Alt+Del ou bloqueio) corre, se a secretária é a segura e se a sessão está bloqueada.
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use windows_sys::Win32::System::RemoteDesktop::{WTS_CURRENT_SERVER_HANDLE, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx};
 
@@ -8,10 +8,13 @@ use super::capture::{prepare, secure};
 use super::report::line;
 use super::{Result, consent, window};
 
-const WAIT: Duration = Duration::from_secs(60);
-const LONGEST: Duration = Duration::from_secs(150);
-/// Sem pedidos nem bloqueio durante isto, acabou.
-const QUIET: Duration = Duration::from_secs(12);
+/// A pessoa lê e carrega ao seu ritmo.
+const WAIT: Duration = Duration::from_secs(120);
+const LONGEST: Duration = Duration::from_secs(280);
+/// Um pedido para o Ctrl+Alt+Del e outro para o bloqueio.
+const PROMPTS: usize = 2;
+/// Vistos os dois, sem pedidos nem bloqueio durante isto, acabou.
+const QUIET: Duration = Duration::from_secs(5);
 const PACE: Duration = Duration::from_millis(30);
 
 /// O que o Windows diz do bloqueio: 0 bloqueada, 1 desbloqueada.
@@ -46,7 +49,10 @@ impl Told {
 pub fn run() -> Result {
     let session = prepare()?;
     line(&format!("à espera do primeiro pedido na sessão {session}"));
-    let (mut told, mut first, mut last) = (Told::default(), None::<Instant>, Instant::now());
+    let clock = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis());
+    // Para pôr na mesma régua a hora a que o guião pediu o bloqueio.
+    line(&format!("relógio: {clock}"));
+    let (mut told, mut seen, mut last) = (Told::default(), Vec::<u32>::new(), Instant::now());
     let started = Instant::now();
     loop {
         let turn = Instant::now();
@@ -61,20 +67,25 @@ pub fn run() -> Result {
                 other => format!("não se sabe ({other:?})"),
             },
         );
-        told.tell("em foco", window::asking(session).map_or_else(|_| "não é o pedido".into(), |window| format!("é o pedido: {}", window::summary(&window))));
+        told.tell(
+            "em foco",
+            window::asking(session).map_or_else(|why| format!("não é o pedido ({why})"), |window| format!("é o pedido: {}", window::summary(&window))),
+        );
+        told.tell("ecrã do Windows (LogonUI)", format!("{:?}", consent::running(session, "LogonUI.exe")));
         if !asking.is_empty() || flags != Some(1) {
             last = turn;
         }
-        if !asking.is_empty() && first.is_none() {
-            first = Some(turn);
-        }
-        match first {
-            None if started.elapsed() > WAIT => {
-                line("não apareceu nenhum pedido em 60 s");
-                break;
+        for pid in asking {
+            if !seen.contains(&pid) {
+                seen.push(pid);
             }
-            Some(at) if at.elapsed() > LONGEST || last.elapsed() > QUIET => break,
-            _ => {}
+        }
+        if seen.is_empty() && started.elapsed() > WAIT {
+            line("não apareceu nenhum pedido a tempo");
+            break;
+        }
+        if started.elapsed() > LONGEST || (seen.len() >= PROMPTS && last.elapsed() > QUIET) {
+            break;
         }
         std::thread::sleep(PACE.saturating_sub(turn.elapsed()));
     }
