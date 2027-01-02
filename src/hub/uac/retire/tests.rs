@@ -51,3 +51,20 @@ fn a_key_still_to_be_taken_is_not_given_again() {
     assert!(!record(&dir, "b", "agora", &ONE));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Uma linha que não se lê sai, e as outras ficam; sem nenhuma, o ficheiro também.
+#[test]
+fn a_broken_line_does_not_stay_forever() {
+    let dir = folder("estragada");
+    assert!(record(&dir, "a", "k1", &ONE));
+    let file = dir.join("uac/a.viewer");
+    let good = std::fs::read(&file).unwrap();
+    std::fs::write(&file, [&good[..], b"\nmarca sem-chave\n\xff\xfe\nsolta"].concat()).unwrap();
+    assert_eq!(viewers(&dir, &[]), [ONE]);
+    assert_eq!(std::fs::read(&file).unwrap(), good);
+    for broken in [&b""[..], b"\xff", b"so uma"] {
+        std::fs::write(&file, broken).unwrap();
+        assert!(viewers(&dir, &[("a", "k1")]).is_empty() && !file.exists());
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

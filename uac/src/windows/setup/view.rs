@@ -5,14 +5,14 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
 
 use bindnet_uac::view::{REVEAL_SIZE, Tries};
-use bindnet_uac::{MAX_CONTROLLERS, PublicKey, fingerprint};
+use bindnet_uac::{PublicKey, fingerprint};
 use windows_sys::Win32::Foundation::HANDLE;
 
 use super::talk::{Vault, talk};
 use super::window::{News, Teller, Window};
 use super::{elevated, installed, with_service};
 use crate::windows::pipe::enrol_line;
-use crate::windows::registry::{self, view};
+use crate::windows::registry::view;
 use crate::windows::system::event;
 use crate::windows::{Result, log};
 
@@ -71,13 +71,6 @@ impl Vault for Registry<'_> {
     }
 
     fn admit(&mut self, key: PublicKey) -> Result {
-        let mut viewers = registry::viewers();
-        if !viewers.contains(&key) {
-            if viewers.len() >= MAX_CONTROLLERS {
-                return Err("já há o máximo de computadores autorizados; retire o acesso e volte a ligar os que usa".into());
-            }
-            viewers.push(key);
-        }
-        with_service(self.0, || view::keep(&viewers))
+        with_service(self.0, || view::admit(key))
     }
 }
