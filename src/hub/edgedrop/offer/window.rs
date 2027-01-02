@@ -6,7 +6,7 @@ use tokio::time::Instant;
 use super::Offer;
 use crate::dropzone;
 use crate::hub::Hub;
-use crate::hub::edgedrop::frame::{GHOST, message, window_message};
+use crate::hub::edgedrop::frame::{CANCEL, GHOST, message, window_message};
 use crate::preview::Source;
 use crate::wire::frames::CARRY;
 
@@ -14,13 +14,24 @@ pub(in crate::hub::edgedrop) enum Load {
     Files(Vec<PathBuf>),
     /// A janela e o tamanho dela em milésimos do ecrã.
     Window(isize, (u16, u16)),
+    /// Apanhados noutro computador, que este mostra num monitor: o lote é o de lá.
+    Beyond {
+        from: String,
+        batch: u32,
+    },
+}
+
+impl Load {
+    pub fn comes_from(&self, node: &str, lot: Option<u32>) -> bool {
+        matches!(self, Load::Beyond { from, batch } if from == node && lot.is_none_or(|lot| lot == *batch))
+    }
 }
 
 impl Offer {
     /// O pedido de referência que vai quando o rato passa.
     pub(super) fn crossing(&self) -> Vec<u8> {
         match self.load {
-            Load::Files(_) => message(GHOST, self.batch, &self.label),
+            Load::Files(_) | Load::Beyond { .. } => message(GHOST, self.batch, &self.label),
             Load::Window(_, size) => window_message(false, self.batch, size, &self.label),
         }
     }
@@ -30,8 +41,20 @@ impl Hub {
     /// O acordo e a ligação ainda cobrem o que se oferece.
     pub(super) fn covers(&self, offer: &Offer) -> bool {
         match offer.load {
-            Load::Files(_) => self.peers.get(&offer.node).is_some_and(|peer| peer.node.clipboard_files),
+            Load::Files(_) => self.takes_files(&offer.node),
+            Load::Beyond { ref from, .. } => self.takes_files(&offer.node) && self.takes_files(from),
             Load::Window(..) => self.may_receive(&offer.node),
+        }
+    }
+
+    fn takes_files(&self, node: &str) -> bool {
+        self.peers.get(node).is_some_and(|peer| peer.node.clipboard_files)
+    }
+
+    /// Acabou sem se pedir nada: quem tem o arrasto apanhado esquece-o.
+    pub(super) fn leave_source(&mut self, load: &Load) {
+        if let Load::Beyond { from, batch } = load {
+            self.tell_source(from, CANCEL, *batch);
         }
     }
 

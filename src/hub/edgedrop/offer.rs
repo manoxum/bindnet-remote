@@ -7,7 +7,7 @@ use tokio::time::Instant;
 
 use super::frame::{BACK, CANCEL, label, message};
 use super::note::note;
-use crate::dropzone;
+use crate::dropzone::{self, Spot};
 use crate::hub::Hub;
 use crate::preview::Source;
 use crate::wire::frames::CARRY;
@@ -25,7 +25,7 @@ mod through;
 mod ways;
 mod window;
 pub(in crate::hub::edgedrop) use state::Offer;
-use window::Load;
+pub(in crate::hub::edgedrop) use window::Load;
 
 impl Hub {
     pub(in crate::hub) fn caught(&mut self, node: String, paths: Vec<PathBuf>) {
@@ -55,6 +55,7 @@ impl Hub {
             return;
         }
         let target = self.pilot.target();
+        self.follow_to(target.as_deref());
         let Some(offer) = self.carry.offer.as_mut().filter(|offer| !offer.shown && target.as_ref() == Some(&offer.node)) else { return };
         if std::mem::take(&mut offer.home) {
             dropzone::unghost();
@@ -78,6 +79,7 @@ impl Hub {
         dropzone::carrying(false);
         match offer.load {
             Load::Window(window, _) => self.lift_wanted(node.into(), window),
+            Load::Beyond { from, batch: there } => self.fetch(&from, there, Spot::Folder(None), Some((node.into(), Some(batch)))),
             Load::Files(paths) => {
                 note("o outro lado pediu os ficheiros: a enviar");
                 if !self.carry_files(node, paths, batch) {
@@ -102,19 +104,20 @@ impl Hub {
         if let Some(peer) = self.peers.get_mut(&offer.node).filter(|_| tell && offer.shown) {
             peer.links.send(CARRY, message(CANCEL, offer.batch, ""));
         }
+        self.leave_source(&offer.load);
     }
 
     pub(super) fn offer_cancelled(&mut self, node: &str, batch: u32) {
-        if self.carry.offer.as_ref().is_some_and(|offer| offer.node == node && offer.batch == batch) {
+        if self.carry.offer.as_ref().is_some_and(|offer| offer.node == node && offer.batch == batch || offer.load.comes_from(node, Some(batch))) {
             note("o outro lado desistiu (recusou, não mostrou a referência, ou largou-se cedo demais)");
-            self.drop_offer(false);
+            self.drop_offer(self.carry.offer.as_ref().is_some_and(|offer| offer.node != node));
         }
     }
 
     pub(super) fn offer_gone(&mut self, node: &str) {
-        if self.carry.offer.as_ref().is_some_and(|offer| offer.node == node) {
+        if self.carry.offer.as_ref().is_some_and(|offer| offer.node == node || offer.load.comes_from(node, None)) {
             note("perdeu-se a ligação ao nó da oferta");
-            self.drop_offer(false);
+            self.drop_offer(self.carry.offer.as_ref().is_some_and(|offer| offer.node != node));
         }
     }
 

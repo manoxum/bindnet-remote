@@ -56,6 +56,11 @@ impl Peer {
         greeting.screens.iter().find(|screen| screen.primary).map_or((greeting.width, greeting.height), |screen| (screen.width, screen.height))
     }
 
+    /// Mostra este computador e sabe levar o que de cá se arrasta.
+    pub(super) fn takes_out(&self) -> bool {
+        self.takes_ghost() && self.greeting.as_ref().is_some_and(|greeting| greeting.can.takes_out)
+    }
+
     /// Atravessa por referência.
     pub(super) fn takes_ghost(&self) -> bool {
         self.takes_drops() && self.greeting.as_ref().is_some_and(|greeting| greeting.can.ghost)
