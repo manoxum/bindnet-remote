@@ -39,6 +39,7 @@ async fn chain(dir: &Path) -> (Computer, Computer, Computer) {
         sound: Default::default(),
         tunnels: vec![],
         max_guests: 0,
+        listed: false,
     };
     let _ = b.events.send(Event::Ask(crate::ipc::Ask::Config(config)));
     link(&b, &c).await;

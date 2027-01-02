@@ -150,6 +150,7 @@ impl Hub {
             uac::scope::forget_scope(&self.dir, &id);
             self.peers.remove(&id);
         }
+        self.uac_agreements(config.listed, &config.nodes);
         self.trust(&config.nodes, &config.tunnels);
         self.deck.keep(&mut config.tunnels, &self.events);
         self.keep_lanes(config.tunnels);
@@ -265,6 +266,7 @@ impl Hub {
         self.watch_copies();
         self.carry_tick();
         self.uac_enrol_tick();
+        self.uac_retire_tick();
         self.check_window();
         self.greet();
         self.wish_host();

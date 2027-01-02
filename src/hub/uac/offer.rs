@@ -36,7 +36,7 @@ impl Trust {
     }
 }
 
-fn hex(key: &PublicKey) -> String {
+pub(super) fn hex(key: &PublicKey) -> String {
     key.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 

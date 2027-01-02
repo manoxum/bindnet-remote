@@ -5,7 +5,7 @@ use bindnet_uac::{Identity, PublicKey};
 use super::unseen::watching;
 use super::*;
 use crate::hub::uac::scope::scope;
-use crate::hub::uac::{ELEVATED, Scope, Watches, keys};
+use crate::hub::uac::{ELEVATED, RETIRED, Scope, Watches, keys};
 use crate::ipc::Ask;
 use crate::wire::frames::UAC_ENROL;
 
@@ -234,4 +234,34 @@ async fn ending_the_agreement_forgets_the_choice() {
     })
     .await;
     assert!(!case.dir.join(format!("windows/uac/{ID}.view")).exists());
+}
+
+/// O que se deu neste acordo retira-se quando ele acaba, e só com a lista verdadeira do servidor.
+#[tokio::test]
+async fn ending_the_agreement_takes_the_permission_back() {
+    let case = Case::new("retirar").await;
+    case.watch().await;
+    case.admit().await;
+    case.elevated().await;
+    let file = case.dir.join(format!("windows/uac/{ID}.viewer"));
+    assert!(file.exists(), "guarda-se antes de a pessoa escrever o código");
+    let viewer = case.viewer;
+    RETIRED.set((Some(vec![viewer]), vec![]));
+    let gone = |listed: bool| {
+        look(&case.b, move |hub| {
+            let config = serde_json::json!({"name": "b", "dir": hub.dir, "nodes": [], "stun": "", "listed": listed});
+            hub.configure(serde_json::from_value(config).unwrap());
+        })
+    };
+    gone(false).await;
+    assert!(RETIRED.with_borrow(|(_, asked)| asked.is_empty()), "sem a lista do servidor não se sabe");
+    gone(true).await;
+    assert_eq!(RETIRED.with_borrow(|(_, asked)| asked.clone()), [viewer]);
+    assert!(file.exists(), "só se esquece depois de se ver que saiu");
+    RETIRED.with_borrow_mut(|(listed, _)| *listed = None);
+    gone(true).await;
+    assert!(file.exists(), "sem se conseguir ler, fica por retirar");
+    RETIRED.with_borrow_mut(|(listed, _)| *listed = Some(vec![]));
+    gone(true).await;
+    assert!(!file.exists());
 }

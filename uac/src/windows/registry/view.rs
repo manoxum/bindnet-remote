@@ -55,6 +55,21 @@ pub fn keep(viewers: &[PublicKey]) -> Result {
     super::write(VIEWERS, viewers)
 }
 
+/// Tira só esta. `false`: já não estava.
+pub fn withdraw(key: &PublicKey) -> Result<bool> {
+    let (viewers, before) = without(viewers(), key);
+    if viewers.len() == before {
+        return Ok(false);
+    }
+    keep(&viewers).map(|()| true)
+}
+
+fn without(mut viewers: Vec<PublicKey>, key: &PublicKey) -> (Vec<PublicKey>, usize) {
+    let before = viewers.len();
+    viewers.retain(|one| one != key);
+    (viewers, before)
+}
+
 /// `None` só se nunca se guardou: não conseguir ler é um erro, e não uma conta nova.
 pub fn tries() -> Result<Option<Vec<u8>>> {
     stored("Tries")
@@ -100,4 +115,13 @@ fn write(path: &str, value: &str, data: &[u8]) -> Result {
         done
     };
     if wrote == 0 { Ok(()) } else { Err(format!("gravar no registo: erro {wrote} do Windows")) }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_others_stay() {
+        assert_eq!(super::without(vec![[1; 32], [2; 32], [3; 32]], &[2; 32]), (vec![[1; 32], [3; 32]], 3));
+        assert_eq!(super::without(vec![[1; 32]], &[2; 32]), (vec![[1; 32]], 1));
+    }
 }

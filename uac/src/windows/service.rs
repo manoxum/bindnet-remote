@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+use windows_sys::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
 use windows_sys::Win32::System::Services::{
     RegisterServiceCtrlHandlerExW, SERVICE_ACCEPT_SHUTDOWN, SERVICE_ACCEPT_STOP, SERVICE_CONTROL_SHUTDOWN, SERVICE_CONTROL_STOP, SERVICE_RUNNING,
@@ -11,9 +11,10 @@ use windows_sys::Win32::System::Services::{
 };
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, TerminateProcess, WaitForSingleObject};
 
-use super::system::{Handle, failed, wide};
+use super::system::{Handle, event, failed, wide};
 use super::{Result, log, observe, pipe, registry, spawn};
 
+mod retire;
 mod standing;
 
 use standing::Standing;
@@ -51,7 +52,16 @@ unsafe extern "system" fn main(_: u32, _: *mut *mut u16) {
         now.dwCurrentState = SERVICE_RUNNING;
         now.dwControlsAccepted = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
         SetServiceStatus(status, &now);
-        watch();
+        let stop = event();
+        std::thread::scope(|scope| {
+            if let Some(stop) = &stop {
+                // Um identificador do sistema serve em qualquer fio, e este acaba antes de ele se fechar.
+                let end = stop.0 as usize;
+                scope.spawn(move || retire::run(end as HANDLE));
+            }
+            watch();
+            stop.iter().for_each(Handle::signal);
+        });
         now.dwCurrentState = SERVICE_STOPPED;
         SetServiceStatus(status, &now);
     }

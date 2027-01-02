@@ -3,6 +3,7 @@
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;
 
+use super::super::retire::record;
 use super::{LASTS, LEFT, PROMISE, REPLY, RESULT, REVEAL, line, say};
 use crate::hub::{Event, Hub, Peer, Task};
 
@@ -65,6 +66,11 @@ impl Hub {
         let here = self.uac.enrol.admits.here.as_mut().filter(|here| here.node == node);
         match (kind, here) {
             (REVEAL, Some(here)) if here.heard == 1 && !here.revealed => {
+                // Antes de a pessoa escrever o código: sem isto guardado, não se sabia depois o que retirar.
+                let noted = data.first_chunk::<32>().is_some_and(|viewer| record(&self.dir, node, &self.peers[node].node.key, viewer));
+                if !noted {
+                    return self.uac_admit_end();
+                }
                 here.revealed = true;
                 if let Some((line, _)) = &here.line {
                     let _ = line.send(data.to_vec());
