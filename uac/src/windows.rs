@@ -16,7 +16,9 @@ pub fn run(arguments: &[String]) -> i32 {
     let done = match words[..] {
         ["service"] => service::run(),
         // Lançados pelo serviço, já como SYSTEM, na secretária do UAC e na da pessoa.
-        ["helper", consent] => consent.parse().map_err(|_| "processo inválido".into()).and_then(helper::prompt),
+        ["helper", consent, ref again @ ..] if matches!(again, [] | ["again"]) => {
+            consent.parse().map_err(|_| "processo inválido".into()).and_then(|consent| helper::prompt(consent, !again.is_empty()))
+        }
         ["windows"] => helper::windows(),
         ["lock"] => helper::lock(),
         ["enable", key] => setup::enable(key, Level::Prompt),

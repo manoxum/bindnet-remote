@@ -43,12 +43,12 @@ pub fn farewell() {
 }
 
 /// À parte, para não atrasar quem entra pela borda. `false`: sem ninguém autorizado, nem começa.
-pub fn start(session: u32, consent: u32, started: Instant) -> bool {
+pub fn start(session: u32, consent: u32, started: Instant, again: bool) -> bool {
     if registry::viewers().is_empty() {
         return false;
     }
     WANTED.store(true, Ordering::SeqCst);
-    inject::local::begin();
+    inject::local::begin(again);
     std::thread::spawn(move || {
         if let Err(problem) = run(session, consent, started) {
             log::once(&format!("ver na projeção: {problem}"));

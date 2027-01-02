@@ -69,6 +69,8 @@ unsafe extern "system" fn main(_: u32, _: *mut *mut u16) {
 
 fn watch() {
     let mut prompt: Option<(u32, Handle)> = None;
+    // O último pedido que teve ajudante: lançar outro para o mesmo não esquece que alguém lá mexeu.
+    let mut had = None;
     let mut window = Standing::new("windows", spawn::ORDINARY);
     let mut lock = Standing::new("lock", spawn::SECURE);
     while !STOP.load(Ordering::SeqCst) {
@@ -79,7 +81,8 @@ fn watch() {
             observe::consent(session).filter(|_| observe::unlocked(session) && !(registry::controllers().is_empty() && registry::viewers().is_empty()));
         if consent != prompt.as_ref().map(|(consent, _)| *consent) {
             stop(prompt.take());
-            prompt = consent.and_then(|consent| launch(session, consent).map(|process| (consent, process)));
+            prompt = consent.and_then(|consent| launch(session, consent, had == Some(consent)).map(|process| (consent, process)));
+            had = prompt.as_ref().map(|(consent, _)| *consent).or(had);
         }
         window.tend(session, !registry::windows().is_empty(), || observe::unlocked(session));
         // Só com chaves autorizadas e o Windows a dizer que está bloqueada.
@@ -91,8 +94,8 @@ fn watch() {
     lock.stop();
 }
 
-fn launch(session: u32, consent: u32) -> Option<Handle> {
-    spawn::helper(session, &format!("helper {consent}"), spawn::SECURE).inspect_err(|problem| log::line(problem)).ok()
+fn launch(session: u32, consent: u32, again: bool) -> Option<Handle> {
+    spawn::helper(session, &format!("helper {consent}{}", if again { " again" } else { "" }), spawn::SECURE).inspect_err(|problem| log::line(problem)).ok()
 }
 
 /// O código com que saiu; `None` se ainda corre.

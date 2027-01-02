@@ -29,8 +29,8 @@ fn settle(allowed: impl Fn() -> bool) {
     }
 }
 
-/// Um UAC, o do processo `consent`.
-pub fn prompt(consent: u32) -> Result {
+/// Um UAC, o do processo `consent`. `again`: este pedido já teve um ajudante, que um bloqueio fechou.
+pub fn prompt(consent: u32, again: bool) -> Result {
     let session = session();
     observe::true_pixels();
     let allowed = move || Mode::Prompt.may_inject(observe::desktop(session, Some(consent)));
@@ -39,7 +39,7 @@ pub fn prompt(consent: u32) -> Result {
     if authorized.is_empty() && registry::viewers().is_empty() || !allowed() {
         return Ok(());
     }
-    let seen = view::start(session, consent, started);
+    let seen = view::start(session, consent, started, again);
     let edge = serve(
         session,
         Mode::Prompt,
