@@ -6,6 +6,11 @@ class Bolting:
         self.latch = Latch()
         self.face = Face(self.bolt_pressed, self.bolt_keyed)
         self.dock.add_face(self.face)
+        # Carregar na imagem é voltar ao outro computador.
+        back = Gtk.GestureClick(button=0)
+        back.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        back.connect('pressed', lambda *_: self.latch.phase and self.bolt_says(self.latch.leave()))
+        self.picture.add_controller(back)
 
     def bolt_says(self, data):
         if data:
@@ -27,10 +32,10 @@ class Bolting:
 
     def bolt_pressed(self):
         if self.latch.phase == TYPING:
-            return self.bolt_says(self.latch.send())
+            return self.bolt_says(self.latch.send(clock()))
         # O que estivesse premido na projeção larga-se: daqui em diante as teclas são deste computador.
         self.input.release()
-        self.bolt_says(self.latch.open())
+        self.bolt_says(self.latch.open(clock()))
 
     def bolt_keyed(self, digit):
         self.latch.rub(clock()) if digit is None else self.latch.put(digit, clock())
@@ -45,8 +50,8 @@ class Bolting:
         return whose != THEIRS
 
     def bolt_ticks(self):
-        self.bolt_says(self.latch.idle(clock()))
-        if self.latch.phase != TYPING:
+        self.bolt_says(self.latch.waits(clock()))
+        if self.latch.phase in (SHUT, ENDED):
             self.unbolting = 0
         return bool(self.unbolting)
 
@@ -64,5 +69,5 @@ class Bolting:
                        safe=f'Confirmado · {latch.word} · vai cifrado e não se guarda' if typing else '',
                        spins=latch.phase in (CHECKING, SENDING), wrong=latch.how == WRONG)
         self.dock.tell('bolt', scene(title, still=True, face=True))
-        if typing and not self.unbolting:
+        if latch.phase in (CHECKING, TYPING, SENDING) and not self.unbolting:
             self.unbolting = GLib.timeout_add_seconds(1, self.bolt_ticks)

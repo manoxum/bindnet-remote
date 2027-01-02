@@ -5,7 +5,6 @@ from urllib.parse import quote
 BUTTONS = {1: 272, 2: 274, 3: 273, 8: 275, 9: 276}
 MOST, SIZE = 20, 128 << 20
 
-
 class Input:
     def __init__(self, link, window, picture, say, escape, claims):
         self.claims, self.strokes = claims, set()
@@ -13,8 +12,8 @@ class Input:
         self.held, self.key, self.files, self.sending = set(), '', [], False
         self.window, self.projecting, self.inhibited = window, MODE == 'project', False
         motion = Gtk.EventControllerMotion()
-        motion.connect('motion', lambda _c, x, y: self.point(x, y))
         picture.add_controller(motion)
+        motion.connect('motion', lambda _c, x, y: self.point(x, y))
         click = Gtk.GestureClick(button=0)
         click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         click.connect('pressed', self.pressed)
@@ -107,6 +106,7 @@ class Input:
 
     def focused(self, window, _spec):
         if window.is_active():
+            self.claims(None, DOWN, 0)
             self.shortcuts()
             self.link.send(CLIPBOARD)
         else:

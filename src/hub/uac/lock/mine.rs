@@ -46,7 +46,10 @@ impl Hub {
     pub(in crate::hub) fn unlock_said(&mut self, node: &str, data: Vec<u8>) {
         let Some(said) = Said::read(data) else { return };
         let dir = self.dir.clone();
-        let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.may_unlock()) else { return };
+        let Some(peer) = self.peers.get_mut(node) else { return };
+        if !peer.may_unlock() {
+            return peer.unlock_tells(&Told::Silent);
+        }
         match (std::mem::take(&mut peer.bolt.0), said) {
             // Com o PIN já fora daqui, só interessa saber como correu.
             (step @ Step::Sent(..), _) | (step @ (Step::Asking(..) | Step::Sending(..)), Said::Open) => peer.bolt.0 = step,
@@ -59,8 +62,10 @@ impl Hub {
                     peer.bolt.0 = Step::Sending(request, Instant::now(), pin);
                 }
                 // A janela só deixa enviar o que pode ser um PIN.
-                _ => peer.bolt.0 = Step::Typing,
+                _ => peer.unlock_tells(&Told::Silent),
             },
+            // A conversa já tinha acabado aqui: este PIN não sai.
+            (Step::Idle, Said::Typed(_)) => peer.unlock_tells(&Told::Silent),
             (step, Said::Typed(_)) => peer.bolt.0 = step,
         }
     }
@@ -69,7 +74,7 @@ impl Hub {
     pub(in crate::hub) fn unlock_told(&mut self, node: &str, data: &[u8]) {
         let dir = self.dir.clone();
         let Some(peer) = self.peers.get_mut(node).filter(|peer| peer.may_unlock()) else { return };
-        let Some(pinned) = keys::pinned(&dir, node) else { return peer.bolt = Bolt::default() };
+        let Some(pinned) = keys::pinned(&dir, node) else { return peer.bolt_gone() };
         let now = Instant::now();
         // Uma de um pedido anterior, que só agora chegou, não acaba este.
         if let Step::Asking(request, ..) | Step::Sending(request, ..) = &peer.bolt.0

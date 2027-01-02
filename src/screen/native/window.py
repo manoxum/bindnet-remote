@@ -45,7 +45,10 @@ class Viewer(Notes, Asking, Bolting, Shape, Pin):
         threading.Thread(target=self.receive, daemon=True).start()
 
     def claims(self, code, stroke, state):
-        """Uma tecla que não é para o outro computador; `None`: a janela perdeu o foco."""
+        """Uma tecla que não é para o outro computador; `None`: a janela perdeu o foco, ou voltou a tê-lo."""
+        if code is None and stroke == DOWN:
+            self.ask.back(clock())
+            return False
         if code is None:
             self.ask.let_go()
             self.latch.let_go()
