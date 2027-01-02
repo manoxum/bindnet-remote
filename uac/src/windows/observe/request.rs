@@ -1,6 +1,6 @@
 //! O pedido a que se responde: o `consent.exe`, seguro por um identificador aberto, e a janela dele em foco.
 use bindnet_uac::Desktop;
-use bindnet_uac::view::{Look, Picture, Prompt, Watch};
+use bindnet_uac::view::{Look, Picture, Prompt, Watch, covers};
 use windows_sys::Win32::Foundation::{FILETIME, HANDLE, HWND, POINT, RECT, WAIT_TIMEOUT};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
@@ -11,7 +11,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 mod grab;
 
-use super::consent::verified;
+use super::consent::{logon, verified};
 use super::{receiving, unlocked};
 use crate::windows::system::Handle;
 
@@ -66,12 +66,12 @@ impl Target {
     fn watch(&self) -> (Watch, Place) {
         // SAFETY: sem argumentos.
         let window = unsafe { GetForegroundWindow() };
-        let (place, covers) = place(window, self.pid).unwrap_or((Place::default(), true));
+        let (place, over) = place(window, self.pid).unwrap_or((Place::default(), true));
         let desktop =
             Desktop { secure: receiving().eq_ignore_ascii_case("Winlogon"), consent: self.alive(), unlocked: unlocked(self.session), ..Desktop::default() };
         let prompt = Prompt { process: self.pid, born: self.born, window: window as usize as u64 };
         let focus = (place != Place::default() && bare(prompt, place)).then_some(prompt);
-        (Watch { desktop, focus, covers }, place)
+        (Watch { desktop, focus, covers: over, menu: logon(self.session) }, place)
     }
 
     /// A imagem do pedido e onde estava, se antes e depois de captar era ele e não se mexeu.
@@ -106,7 +106,7 @@ pub fn owns(prompt: Prompt, x: i32, y: i32) -> bool {
     unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) as usize as u64 == prompt.window }
 }
 
-/// O retângulo visível (sem as margens invisíveis) e se cobre o ecrã todo.
+/// O retângulo visível (sem as margens invisíveis) e se é tão largo ou tão alto como o ecrã.
 fn place(window: HWND, owner: u32) -> Option<(Place, bool)> {
     let empty = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     let (mut whole, mut frame, mut pid) = (empty, empty, 0);
@@ -132,7 +132,7 @@ fn place(window: HWND, owner: u32) -> Option<(Place, bool)> {
         about.cbSize = size_of::<MONITORINFO>() as u32;
         let known = GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut about) != 0;
         let (screen, width, height) = (about.rcMonitor, whole.right - whole.left, whole.bottom - whole.top);
-        let covers = !known || width >= screen.right - screen.left && height >= screen.bottom - screen.top;
-        (width > 0 && height > 0).then_some((Place { left: whole.left, top: whole.top, width, height }, covers))
+        let over = !known || covers((width, height), (screen.right - screen.left, screen.bottom - screen.top));
+        (width > 0 && height > 0).then_some((Place { left: whole.left, top: whole.top, width, height }, over))
     }
 }

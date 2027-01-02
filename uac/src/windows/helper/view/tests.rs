@@ -29,7 +29,7 @@ impl Stage for Fake {
 fn look() -> Look {
     let bgra: Vec<u8> = (0..456 * 376u32).flat_map(|at| (at.wrapping_mul(2_654_435_761)).to_le_bytes()).collect();
     let desktop = Desktop { secure: true, consent: true, unlocked: true, ..Desktop::default() };
-    let watch = Watch { desktop, focus: Some(ONE), covers: false };
+    let watch = Watch { desktop, focus: Some(ONE), covers: false, menu: false };
     Look::taken(&watch, Picture::captured(456, 376, &bgra).unwrap(), &watch).unwrap()
 }
 

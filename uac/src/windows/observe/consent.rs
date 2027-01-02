@@ -28,12 +28,23 @@ pub fn verified(pid: u32, session: u32) -> bool {
     unsafe { ProcessIdToSessionId(pid, &mut its) != 0 && its == session && genuine(pid, &wanted).unwrap_or(false) }
 }
 
+/// Corre nesta sessão o ecrã do Ctrl+Alt+Del ou do bloqueio. Basta o nome: a mais, só se deixa de mostrar o pedido.
+pub fn logon(session: u32) -> bool {
+    !matches!(find(session, "LogonUI.exe", |_| Ok(true)), Ok(None))
+}
+
 fn path() -> String {
     system_folder().join("consent.exe").to_string_lossy().to_lowercase()
 }
 
 fn seen(session: u32) -> Result<Option<u32>, Unsure> {
     let wanted = path();
+    // SAFETY: só números; o que se abre fecha-se.
+    find(session, "consent.exe", |pid| unsafe { genuine(pid, &wanted) })
+}
+
+/// O primeiro processo com esse nome, desta sessão, que passe na conferência.
+fn find(session: u32, name: &str, check: impl Fn(u32) -> Result<bool, Unsure>) -> Result<Option<u32>, Unsure> {
     let mut unsure = false;
     // SAFETY: a estrutura leva o seu tamanho; o instantâneo fecha-se.
     unsafe {
@@ -49,11 +60,11 @@ fn seen(session: u32) -> Result<Option<u32>, Unsure> {
         }
         loop {
             let (pid, mut its) = (entry.th32ProcessID, 0);
-            if from_wide(&entry.szExeFile).eq_ignore_ascii_case("consent.exe") {
+            if from_wide(&entry.szExeFile).eq_ignore_ascii_case(name) {
                 if ProcessIdToSessionId(pid, &mut its) == 0 {
                     unsure = true;
                 } else if its == session {
-                    match genuine(pid, &wanted) {
+                    match check(pid) {
                         Ok(true) => return Ok(Some(pid)),
                         Ok(false) => {}
                         Err(Unsure) => unsure = true,
@@ -95,5 +106,23 @@ unsafe fn genuine(pid: u32, wanted: &str) -> Result<bool, Unsure> {
             return Err(Unsure);
         }
         Ok(IsWellKnownSid((*user.as_ptr().cast::<TOKEN_USER>()).User.Sid, WinLocalSystemSid) != 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Só lê. Com a sessão aberta e sem menu, não há nenhum; e o que se procura encontra-se.
+    #[test]
+    fn finds_a_process_of_this_session_by_name() {
+        let mut session = 0;
+        // SAFETY: este processo.
+        unsafe { ProcessIdToSessionId(std::process::id(), &mut session) };
+        let own = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+        let started = std::time::Instant::now();
+        assert!(matches!(find(session, &own, |_| Ok(true)), Ok(Some(_))));
+        assert!(matches!(find(u32::MAX, &own, |_| Ok(true)), Ok(None)));
+        println!("processos vistos duas vezes em {:?}; ecrã do Windows: {}", started.elapsed(), logon(session));
     }
 }

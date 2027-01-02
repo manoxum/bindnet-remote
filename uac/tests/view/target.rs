@@ -22,6 +22,7 @@ fn in_doubt_there_is_no_prompt() {
         ("não há consent.exe", without(|all| all.desktop.consent = false)),
         ("o Ctrl+Alt+Del em foco", without(|all| all.focus = None)),
         ("ainda do tamanho do ecrã", without(|all| all.covers = true)),
+        ("com o ecrã do Ctrl+Alt+Del", without(|all| all.menu = true)),
         ("nada se sabe", Watch::default()),
     ] {
         assert_eq!(watch.prompt(), None, "{what}");

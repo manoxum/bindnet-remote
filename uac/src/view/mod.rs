@@ -14,7 +14,7 @@ pub use answer::{Act, Desk, Reply};
 pub use channel::{Channel, MAX_PIECE, MAX_REPLY, VIEW_SILENCE};
 pub use enrol::{Asked, Enrol, Opened, REPLY_SIZE, REVEAL_SIZE};
 pub use offer::Offer;
-pub use picture::{Board, Look, MAX_SIDE, Picture, Prompt, Seen, Watch, over, refused, whole};
+pub use picture::{Board, Look, MAX_SIDE, Picture, Prompt, Seen, Watch, covers, over, refused, whole};
 pub use talk::{Count, Stage, Talk};
 pub use tries::{TRIES_SIZE, Tries};
 pub use viewer::view;
