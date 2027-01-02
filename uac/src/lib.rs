@@ -8,6 +8,7 @@ mod helper;
 mod identity;
 mod mode;
 mod policy;
+mod retire;
 pub mod view;
 
 pub use controller::Signer;
@@ -17,6 +18,7 @@ pub use helper::{Helper, MAX_CONTROLLERS, signed_by};
 pub use identity::{Identity, PublicKey, fingerprint, parse_key};
 pub use mode::Mode;
 pub use policy::{Asking, Desktop};
+pub use retire::{RETIRE_SIZE, retire, retired};
 
 /// Onde o ajudante atende o agente da pessoa.
 pub const PIPE: &str = r"\\.\pipe\bindnet-uac";
@@ -25,6 +27,8 @@ pub const WINDOW_PIPE: &str = r"\\.\pipe\bindnet-uac-window";
 pub const VIEW_PIPE: &str = r"\\.\pipe\bindnet-uac-view";
 /// Onde o processo elevado espera por quem quer ver.
 pub const ENROL_PIPE: &str = r"\\.\pipe\bindnet-uac-enrol";
+/// Onde o serviço aceita que se retire, e só isso, uma autorização de ver.
+pub const RETIRE_PIPE: &str = r"\\.\pipe\bindnet-uac-retire";
 pub const LOCK_PIPE: &str = r"\\.\pipe\bindnet-uac-lock";
 /// Os tamanhos fixos das duas mensagens.
 pub const CHALLENGE_SIZE: usize = 1 + 16;

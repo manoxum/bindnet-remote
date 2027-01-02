@@ -75,6 +75,7 @@ async fn a_projected_monitor_keeps_its_neighbours_of_the_grid() {
         sound: Default::default(),
         tunnels: vec![],
         max_guests: 0,
+        listed: false,
     };
     let _ = a.events.send(Event::Ask(Ask::Config(config)));
     link_as(&a, &far, "q").await;

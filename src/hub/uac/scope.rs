@@ -64,10 +64,14 @@ fn near(link: &Link) -> bool {
 /// O que se guarda: a escolha e o acordo em que se fez. A chave do canal é própria de cada acordo, por isso um acordo
 /// novo com o mesmo nó não herda a escolha, mesmo que o anterior tenha acabado com o agente parado.
 fn kept(scope: Scope, key: &str) -> String {
+    format!("{} {}", scope.word(), agreement(key))
+}
+
+/// A marca de um acordo, para guardar em ficheiro sem lá pôr a chave.
+pub(super) fn agreement(key: &str) -> String {
     let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key.as_bytes()).expect("HMAC aceita qualquer tamanho");
     mac.update(b"bindnet-uac-view-v1");
-    let agreement: String = mac.finalize().into_bytes()[..16].iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("{} {agreement}", scope.word())
+    mac.finalize().into_bytes()[..16].iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub fn scope(dir: &Path, node: &str, key: &str) -> Scope {

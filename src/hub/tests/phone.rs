@@ -88,6 +88,7 @@ async fn the_app_stops_recording_when_the_cable_shows_the_screen() {
         sound: Default::default(),
         tunnels: vec![],
         max_guests: 0,
+        listed: false,
     };
     let system = System {
         host: Arc::new(Host::new("/nonexistent".into())),

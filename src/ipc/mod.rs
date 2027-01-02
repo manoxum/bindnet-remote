@@ -117,6 +117,9 @@ pub struct Config {
     /// Quantas pessoas podem ver e controlar este computador ao mesmo tempo; 0 = sem limite.
     #[serde(default)]
     pub max_guests: usize,
+    /// Os nós são a lista que o servidor mandou: quem não está nela já não tem acordo.
+    #[serde(default)]
+    pub listed: bool,
 }
 
 /// Para onde vai o que se toca na placa «Bindnet»; sem nada escolhido, para todos os nós ligados.

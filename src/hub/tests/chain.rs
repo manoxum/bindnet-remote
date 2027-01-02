@@ -30,6 +30,7 @@ async fn the_mouse_walks_from_node_to_node() {
         sound: Default::default(),
         tunnels: vec![],
         max_guests: 0,
+        listed: false,
     };
     let _ = a.events.send(Event::Ask(crate::ipc::Ask::Config(config)));
     connect(&a, &near).await;

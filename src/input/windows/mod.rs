@@ -16,6 +16,7 @@ pub use elevated::level as elevation;
 pub use host::Host;
 pub use monitors::{list as monitor_list, monitors};
 pub use uac::enrol::carry as uac_enrol_carry;
+pub use uac::retire::{listed as uac_listed, retire as uac_retire};
 pub use uac::view::{close as uac_view_close, forward as uac_view_forward};
 pub use uac::{allows as uac_allows, close as uac_close, forward as uac_forward, knows as uac_knows, knows_view as uac_knows_view};
 

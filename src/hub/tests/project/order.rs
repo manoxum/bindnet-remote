@@ -31,6 +31,7 @@ pub(super) async fn row() -> (Computer, Computer, Computer) {
         sound: Default::default(),
         tunnels: vec![],
         max_guests: 0,
+        listed: false,
     };
     let _ = a.events.send(Event::Ask(Ask::Config(config)));
     link_as(&a, &neighbour, "q").await;

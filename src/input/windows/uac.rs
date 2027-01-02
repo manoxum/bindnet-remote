@@ -14,6 +14,7 @@ use crate::input::Input;
 pub mod enrol;
 mod pipe;
 mod registry;
+pub mod retire;
 pub mod view;
 
 use registry::authorized;

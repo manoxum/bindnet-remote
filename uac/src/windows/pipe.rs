@@ -44,6 +44,12 @@ pub fn enrol_line(largest: usize) -> Result<Line> {
     Line::new(open(bindnet_uac::ENROL_PIPE, rules, Line::FLAGS, 512)?, largest)
 }
 
+/// O canal do serviço por onde só se retira. Quem entra de outra sessão recusa-se ao entrar.
+pub fn retire_line() -> Result<Line> {
+    let rules = "O:SYD:P(A;;GA;;;SY)(A;;GRGW;;;IU)S:(ML;;NW;;;ME)";
+    Line::new(open(bindnet_uac::RETIRE_PIPE, rules, Line::FLAGS, 512)?, bindnet_uac::RETIRE_SIZE)
+}
+
 /// O dono diz-se: sem isto era o grupo dos administradores, e o agente não distinguia este canal de um
 /// criado por outro programa.
 fn rules(session: u32) -> Result<String> {

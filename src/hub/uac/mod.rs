@@ -15,6 +15,7 @@ mod gate;
 pub(super) mod keys;
 mod offer;
 mod refuse;
+mod retire;
 pub(super) mod scope;
 mod steering;
 mod view;
@@ -25,6 +26,8 @@ pub use enrol::{Admits, Watches};
 #[cfg(test)]
 pub use gate::{AUTHORIZED, FORWARDED};
 pub use offer::{Trust, met};
+#[cfg(test)]
+pub use retire::{RETIRED, record};
 pub use scope::Scope;
 pub use steering::Steering;
 pub use view::{Shelf, Viewing};
@@ -45,6 +48,7 @@ pub struct Uac {
     seen: view::Offered,
     /// A ligação inicial, em qualquer dos lados.
     enrol: enrol::Enrolling,
+    retire: retire::Retiring,
 }
 
 impl Hub {
