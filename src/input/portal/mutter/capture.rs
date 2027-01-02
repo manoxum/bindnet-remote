@@ -93,6 +93,7 @@ impl Live {
                     }
                     Some(Grab::Release(at)) => self.grabber.release(at).await?,
                     Some(Grab::Suspend(on)) => self.grabber.suspend(on, edges).await?,
+                    Some(Grab::Again) => {}
                 },
             }
             if self.grabber.owes() {

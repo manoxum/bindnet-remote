@@ -82,7 +82,7 @@ impl Desktop {
         // O diálogo deixa partilhar sem dar o rato e o teclado; isso não se guarda.
         ensure!(
             granted.devices().contains(DeviceType::Keyboard | DeviceType::Pointer),
-            "falta ativar «Permitir interação remota» no pedido do sistema. Desligue e volte a ligar o controle para ele aparecer outra vez."
+            "falta ativar «Permitir interação remota» no pedido do sistema. Carregue em «Retomar», no programa Bindnet, para ele aparecer outra vez."
         );
         if let Some(token) = granted.restore_token() {
             crate::files::write_private(&saved, token.as_bytes())?;

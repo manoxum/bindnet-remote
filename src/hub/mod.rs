@@ -20,6 +20,7 @@ mod phones;
 mod pilot;
 mod restore;
 pub mod resume;
+mod retry;
 mod screens;
 mod session;
 mod sound;

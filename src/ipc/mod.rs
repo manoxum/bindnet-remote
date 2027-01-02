@@ -64,6 +64,8 @@ pub enum Ask {
     EndAll,
     /// «Desfazer espelho de janelas»: ver `hub/unmirror.rs`.
     Unmirror,
+    /// «Retomar»: volta a abrir o que o sistema parou, retirou ou recusou. Ver `hub/retry.rs`.
+    Retry,
     /// Na bandeja de quem é mostrado: para só a projeção; o acordo continua.
     StopProjected {
         node: String,

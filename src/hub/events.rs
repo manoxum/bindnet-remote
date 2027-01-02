@@ -174,6 +174,7 @@ impl Hub {
             Event::Ask(Ask::WindowState { node, state }) => self.ask_window_state(&node, &state),
             Event::Ask(Ask::EndAll) => self.end_all_sessions(),
             Event::Ask(Ask::Unmirror) => self.unmirror(),
+            Event::Ask(Ask::Retry) => self.retry(),
             Event::Ask(Ask::StopProjected { node }) => self.stop_shown_projected(&node),
             Event::Connected(link) => self.connect(*link),
             Event::Closed(node) => self.closed(&node),

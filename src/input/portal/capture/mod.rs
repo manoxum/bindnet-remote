@@ -64,15 +64,16 @@ pub async fn capture(mut requests: UnboundedReceiver<Grab>, inputs: UnboundedSen
     }
 }
 
-/// Espera por um pedido novo: outras bordas a levar o rato. Soltar ou suspender não conta.
+/// Espera por um pedido novo: «Retomar», ou outras bordas a levar o rato. Soltar ou suspender não conta.
 async fn asked_again(requests: &mut UnboundedReceiver<Grab>, edges: &mut Borders) -> bool {
     while let Some(request) = requests.recv().await {
-        if let Grab::Edges(wanted) = request {
-            let new = wanted.sides != edges.sides;
-            *edges = wanted;
-            if new {
-                return true;
-            }
+        let new = match request {
+            Grab::Again => true,
+            Grab::Edges(wanted) => std::mem::replace(edges, wanted).sides != edges.sides,
+            Grab::Release(_) | Grab::Suspend(_) => false,
+        };
+        if new {
+            return true;
         }
     }
     false
@@ -96,7 +97,7 @@ pub fn refused(problem: &anyhow::Error) -> bool {
 
 pub fn explain(problem: &anyhow::Error) -> String {
     match problem.downcast_ref() {
-        Some(ashpd::Error::Response(_)) => "a permissão foi recusada. Desligue e volte a ligar o controle para o sistema perguntar outra vez.".into(),
+        Some(ashpd::Error::Response(_)) => "a permissão foi recusada. Carregue em «Retomar», no programa Bindnet, para o sistema perguntar outra vez.".into(),
         Some(ashpd::Error::PortalNotFound(_)) => "este ambiente de trabalho não tem o portal necessário (GNOME 45+ ou KDE Plasma 6.1+).".into(),
         _ => format!("{problem:#}"),
     }
@@ -116,6 +117,8 @@ mod tests {
         }
         send.send(Grab::Edges(Borders::default())).unwrap();
         assert!(asked_again(&mut requests, &mut edges).await && edges.is_empty());
+        send.send(Grab::Again).unwrap();
+        assert!(asked_again(&mut requests, &mut edges).await, "«Retomar» conta mesmo sem bordas");
         drop(send);
         assert!(!asked_again(&mut requests, &mut edges).await);
     }

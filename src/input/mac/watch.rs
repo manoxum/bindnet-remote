@@ -37,6 +37,7 @@ impl Watch {
         match request {
             Grab::Edges(edges) => self.edges = edges,
             Grab::Suspend(on) => self.suspended = on,
+            Grab::Again => {}
             Grab::Release(at) => {
                 self.away = None;
                 if let Some((x, y)) = at {

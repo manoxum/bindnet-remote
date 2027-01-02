@@ -61,6 +61,8 @@ pub struct Status {
     pub width: u32,
     pub height: u32,
     pub problem: String,
+    /// O sistema parou a partilha: o pedido `retry` volta a abri-la.
+    pub stopped: bool,
     pub adb_devices: Vec<Device>,
     /// Monitores deste computador.
     pub screens: Vec<Monitor>,
