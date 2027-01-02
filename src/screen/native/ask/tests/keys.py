@@ -30,9 +30,10 @@ class Keys(unittest.TestCase):
     def test_a_key_still_down_from_before_is_not_an_answer(self):
         ask = armed()
         ask.let_go()
-        ask.back(5)
+        ask.returned = 5
         self.assertIsNone(key(ask, ENTER, 5.03) or key(ask, ESCAPE, 5.1))
-        self.assertTrue(key(ask, ENTER, 5.8))
+        self.assertTrue(click(ask, 1, (5, 5), 5.2), 'o rato não fica premido de antes')
+        self.assertTrue(key(ask, ENTER, 5.95))
 
     def test_with_someone_there_only_escape_answers(self):
         ask = armed()

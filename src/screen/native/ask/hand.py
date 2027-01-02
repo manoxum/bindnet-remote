@@ -12,6 +12,9 @@ class Held:
 
 
 class Hand:
+    # Quando a janela voltou a ter o foco: uma tecla ainda premida de antes parece acabada de premir, e não é resposta.
+    returned = float('-inf')
+
     def ready(self, id, now):
         apart = self.acted is None or now - self.acted >= SETTLES
         return self.holds_keys() and apart and self.painted is not None and self.shot.id == id
@@ -51,10 +54,6 @@ class Hand:
         """A janela perdeu o foco: o largar já não chega cá."""
         self.keys = []
 
-    def back(self, now):
-        """A janela voltou a ter o foco: uma tecla ainda premida de antes parece acabada de premir, e não é resposta."""
-        self.acted = now
-
     def typed(self, key, stroke, plain, seen, now):
         """De quem é a tecla, e o que há a responder. `seen`: o pedido está à vista; `plain`: sem Ctrl, Shift, Alt ou Super."""
         if stroke == DOWN:
@@ -62,7 +61,7 @@ class Hand:
             if not (seen and self.holds_keys()):
                 return THEIRS, None
             # Recusar nunca faz mal: a Esc não espera que a imagem assente.
-            counts = plain and self.ready(self.shot.id, now) and (key == ESCAPE or not self.local and self.quiet(None, now))
+            counts = plain and now - self.returned >= SETTLES and self.ready(self.shot.id, now) and (key == ESCAPE or not self.local and self.quiet(None, now))
             self.keys.append(Held(key, self.shot.id, now, counts))
             return OURS, None
         held = self.owned(key)

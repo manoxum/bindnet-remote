@@ -56,9 +56,11 @@ class Latch:
         """Carregou no orbe, ou quer escrever outra vez."""
         if self.phase not in (SHUT, ENDED):
             return None
-        self.reset()
-        if not self.shows():
+        if not (self.may and self.locked):
+            # Quem quer escrever outra vez não está a devolver o teclado: diz-se que já não dá, e espera-se.
+            self.how = CLOSED
             return None
+        self.reset()
         self.phase, self.touched = CHECKING, now
         return bytes([OPENS])
 
@@ -74,6 +76,8 @@ class Latch:
         elif kind == CONFIRMED and self.phase == CHECKING and len(rest) > 1:
             self.phase, self.left, self.word, self.touched = TYPING, rest[0], rest[1:].decode(errors='replace'), now
         elif kind in (WRONG, UNTRIED) and self.phase == SENDING and len(rest) == 1:
+            if kind == WRONG and not rest[0]:
+                kind = SPENT
             # Zero: não se chegou a saber quantas restam.
             self.phase, self.how, self.left, self.touched = TYPING if rest[0] else ENDED, kind, rest[0], now
         elif kind in (OPENED, UNSURE, SPENT, UNLINKED, SILENT, FAR, CHANGED) and not rest and self.phase in (CHECKING, TYPING, SENDING):
