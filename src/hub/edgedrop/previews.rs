@@ -41,7 +41,17 @@ impl Hub {
 
     /// Só de quem pode mostrar cá uma referência; guarda-se uma, e o tamanho confere-se antes.
     pub(super) fn preview_arrived(&mut self, node: &str, batch: u32, data: &[u8]) {
-        let may = self.pilot.target().as_deref() == Some(node) || self.peers.get(node).is_some_and(|peer| peer.node.drives_me());
+        // Do computador projetado, para o que este rato já leva noutro: segue com a referência.
+        if let Some(offer) = self.carry.offer.as_mut().filter(|offer| offer.load.comes_from(node, Some(batch))) {
+            let preview = Preview::read(data);
+            offer.preview = preview.as_ref().map(Preview::write);
+            if let Some(preview) = preview.filter(|_| offer.home) {
+                crate::dropzone::preview(preview);
+            }
+            return self.send_preview();
+        }
+        let shown = self.carry.land.ghost.as_ref().is_some_and(|ghost| ghost.node == node && ghost.batch == batch);
+        let may = shown || self.pilot.target().as_deref() == Some(node) || self.peers.get(node).is_some_and(|peer| peer.node.drives_me());
         if let Some(preview) = Preview::read(data).filter(|_| may) {
             self.carry.land.preview = Some((node.into(), batch, preview));
             self.show_preview();

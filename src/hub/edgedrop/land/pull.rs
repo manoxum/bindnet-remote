@@ -14,6 +14,8 @@ const FRESH: Duration = Duration::from_secs(5);
 const DRAGGED: f64 = 0.01;
 /// Folga, em píxeis, para o arredondamento da posição do rato.
 const SLACK: f64 = 4.0;
+/// A janela pode dizer que o rato saiu antes de se saber que ele passou a borda.
+const LEFT: Duration = Duration::from_millis(500);
 /// O ecrã vem dito pelo outro lado: por pequeno que o diga, a porta não passa de um sexto dele.
 const SMALLEST: u32 = 720;
 
@@ -35,6 +37,8 @@ pub(super) struct Pull {
     at: Point,
     pressed: Option<Path>,
     dropped: Option<(Path, Point, Instant)>,
+    /// O rato saiu da janela ainda com o botão premido.
+    left: Option<(Path, Instant)>,
 }
 
 impl Pull {
@@ -51,7 +55,7 @@ impl Pull {
             }
             BUTTON => match read_code(data) {
                 Some((code, true)) if primary(code) => {
-                    (self.pressed, self.dropped) = (Some(Path { from: self.at, least: self.at, most: self.at }), None);
+                    (self.pressed, self.dropped, self.left) = (Some(Path { from: self.at, least: self.at, most: self.at }), None, None);
                 }
                 Some((code, false)) if primary(code) => {
                     let far = |path: &Path| (path.from.0 - self.at.0).abs().max((path.from.1 - self.at.1).abs()) > DRAGGED;
@@ -59,9 +63,9 @@ impl Pull {
                 }
                 _ => {}
             },
-            LEAVE => self.pressed = None,
+            LEAVE => self.left = self.pressed.take().map(|path| (path, Instant::now())).or(self.left),
             // Desistiu: o que soltar a seguir já não é um arrasto.
-            KEY if matches!(read_code(data), Some((keys::ESCAPE, true))) => self.pressed = None,
+            KEY if matches!(read_code(data), Some((keys::ESCAPE, true))) => (self.pressed, self.left) = (None, None),
             _ => {}
         }
     }
@@ -72,22 +76,60 @@ impl Pull {
     /// que começou tão perto dela tem de ter passado mais para dentro do que a porta. Um ícone da primeira coluna
     /// começa mais longe, e pode ir a direito.
     pub fn dropped_at(&mut self, side: Side, size: (u32, u32)) -> bool {
-        let Some((path, at, since)) = self.dropped.take() else { return false };
-        let (width, height) = (f64::from(size.0.max(SMALLEST)), f64::from(size.1.max(SMALLEST)));
-        let screen = Area { x: 0.0, y: 0.0, width, height };
-        let depth = |side: Side, (x, y): Point| match side {
-            Side::Left => x * width,
-            Side::Right => (1.0 - x) * width,
-            Side::Top => y * height,
-            Side::Bottom => (1.0 - y) * height,
-        };
-        let inside = |(x, y): Point| door::within_by(screen, side, (x * width, y * height), SLACK);
-        // Num canto, o outro lado não escolhe: só conta a borda mais próxima.
-        let nearest = [Side::Left, Side::Right, Side::Top, Side::Bottom].into_iter().min_by(|a, b| depth(*a, at).total_cmp(&depth(*b, at)));
-        let deepest = depth(side, path.least).max(depth(side, path.most));
-        let bar = depth(side, path.from) <= BAR && deepest <= door::LONG / 2.0 + SLACK;
-        nearest == Some(side) && inside(at) && !inside(path.from) && !bar && since.elapsed() < FRESH
+        let found = self.just_dropped(side, size);
+        self.dropped = None;
+        found
     }
+
+    /// Ainda com o botão premido, o arrasto está nessa porta?
+    pub fn at_door(&self, side: Side, size: (u32, u32)) -> bool {
+        let path = self.pressed.or(self.left.filter(|left| left.1.elapsed() < LEFT).map(|left| left.0));
+        path.is_some_and(|path| through(path, self.at, side, size))
+    }
+
+    /// O rato saiu da janela com o botão premido: o largar pode nunca cá chegar, e já não é com ela.
+    pub fn forget(&mut self) {
+        (self.pressed, self.left, self.dropped) = (None, None, None);
+    }
+
+    /// O ponteiro está agora nessa porta, venha donde vier.
+    pub fn over_door(&self, side: Side, size: (u32, u32)) -> bool {
+        in_door(self.at, side, size)
+    }
+
+    pub fn just_dropped(&self, side: Side, size: (u32, u32)) -> bool {
+        self.dropped.is_some_and(|(path, at, since)| since.elapsed() < FRESH && through(path, at, side, size))
+    }
+}
+
+/// A que distância de cada borda de um ecrã de `size` píxeis está o ponto.
+fn depth(side: Side, (x, y): Point, size: (u32, u32)) -> f64 {
+    let (width, height) = (f64::from(size.0.max(SMALLEST)), f64::from(size.1.max(SMALLEST)));
+    match side {
+        Side::Left => x * width,
+        Side::Right => (1.0 - x) * width,
+        Side::Top => y * height,
+        Side::Bottom => (1.0 - y) * height,
+    }
+}
+
+fn inside((x, y): Point, side: Side, size: (u32, u32)) -> bool {
+    let (width, height) = (f64::from(size.0.max(SMALLEST)), f64::from(size.1.max(SMALLEST)));
+    door::within_by(Area { x: 0.0, y: 0.0, width, height }, side, (x * width, y * height), SLACK)
+}
+
+/// Na porta desse lado. Num canto, o outro lado não escolhe: só conta a borda mais próxima.
+fn in_door(at: Point, side: Side, size: (u32, u32)) -> bool {
+    let all = [Side::Left, Side::Right, Side::Top, Side::Bottom];
+    let nearest = all.into_iter().min_by(|a, b| depth(*a, at, size).total_cmp(&depth(*b, at, size)));
+    nearest == Some(side) && inside(at, side, size)
+}
+
+/// Um arrasto com este caminho, agora em `at`, veio de fora da porta desse lado e está nela?
+fn through(path: Path, at: Point, side: Side, size: (u32, u32)) -> bool {
+    let deepest = depth(side, path.least, size).max(depth(side, path.most, size));
+    let bar = depth(side, path.from, size) <= BAR && deepest <= door::LONG / 2.0 + SLACK;
+    in_door(at, side, size) && !inside(path.from, side, size) && !bar
 }
 
 fn primary(code: u16) -> bool {

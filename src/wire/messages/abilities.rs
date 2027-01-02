@@ -43,6 +43,9 @@ pub struct Abilities {
     /// Mostrado num monitor de outro, mostra as portas que esse monitor tem na grelha dele (CARRY 9 e 10).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub shown_ways: bool,
+    /// Ao mostrar outro, leva com o rato o que lá se arrasta até uma porta (CARRY 4 de dentro da projeção).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub takes_out: bool,
     /// Mostra o esqueleto de uma janela que atravessa e põe o visor onde for largado (CARRY 5 e 6).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_ghost: bool,
@@ -116,6 +119,7 @@ impl Abilities {
         previews: cfg!(any(target_os = "linux", windows, test)),
         ways: cfg!(any(windows, test)),
         shown_ways: cfg!(any(windows, test)),
+        takes_out: cfg!(any(target_os = "linux", windows, test)),
         window_ghost: cfg!(any(target_os = "linux", windows, test)),
         drag_resumes: cfg!(any(target_os = "linux", windows)),
         window_resumes: cfg!(any(target_os = "linux", windows, test)),

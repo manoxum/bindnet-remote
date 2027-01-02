@@ -54,7 +54,10 @@ class Input:
 
     def pressed(self, gesture, _count, x, y):
         self.point(x, y)
-        self.press(BUTTON, BUTTONS.get(gesture.get_current_button()), True)
+        code = BUTTONS.get(gesture.get_current_button())
+        # Largado noutro computador, com o rato fora daqui, este largar nunca cá chegou.
+        self.press(BUTTON, code, False)
+        self.press(BUTTON, code, True)
 
     def press(self, kind, code, down):
         # Sem repetições, e só se larga o que foi premido aqui.

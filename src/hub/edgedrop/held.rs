@@ -51,6 +51,10 @@ impl Hub {
             self.offer_crossed();
             return dropzone::dismiss();
         }
+        // O arrasto está dentro da janela que mostra outro computador: aqui não há nenhum para apanhar.
+        if self.pull_waits(side) {
+            return dropzone::dismiss();
+        }
         // Um arrasto de ficheiros que o sistema confirma não é o «premido» falso que isto trava.
         if self.carry.unused.is_some_and(|at| at.elapsed() < dropzone::QUIET) && !doors::dragging() {
             note("botão premido na borda logo depois de uma faixa sem arrasto: o rato passa");
@@ -58,7 +62,9 @@ impl Hub {
         }
         let dragger = Dragger::of(false, &self.hands());
         let found = self.drop_sides().into_iter().find(|(at, node)| *at == side && dragger.allows(node));
-        let Some((_, node)) = found else {
+        // Arrastado por quem me mostra num monitor: vale qualquer das portas da grelha dele.
+        let viewer = self.view_taker(side, &dragger);
+        let Some((_, node)) = viewer.map(|node| (side, node)).or(found) else {
             note(match dragger {
                 Dragger::Unknown => "arrasto feito à distância sem se saber por quem: não passa",
                 _ => "nenhum nó dessa borda recebe este arrasto (ligação, versão, acordo ou de quem é o arrasto)",

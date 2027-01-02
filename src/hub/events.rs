@@ -267,7 +267,12 @@ impl Hub {
                 if before != now {
                     self.crossed(before, now);
                 }
-                if let Some(side) = pushed {
+                if let Some(side) = pushed
+                    && !self.pull_crosses(side)
+                {
+                    if self.pilot.target().is_some() {
+                        self.pull_gone();
+                    }
                     self.probe_edge(side);
                 }
                 self.carry_follows(gesture);
