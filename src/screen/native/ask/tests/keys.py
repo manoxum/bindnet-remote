@@ -27,6 +27,13 @@ class Keys(unittest.TestCase):
             self.assertEqual(ask.typed(ENTER, UP, True, True, 1.3), (OURS, None), 'nem responde ao seguinte')
             self.assertEqual(ask.typed(ENTER, DOWN, True, True, 2)[0], THEIRS)
 
+    def test_a_key_still_down_from_before_is_not_an_answer(self):
+        ask = armed()
+        ask.let_go()
+        ask.back(5)
+        self.assertIsNone(key(ask, ENTER, 5.03) or key(ask, ESCAPE, 5.1))
+        self.assertTrue(key(ask, ENTER, 5.8))
+
     def test_with_someone_there_only_escape_answers(self):
         ask = armed()
         ask.touch(1, (5, 5), 3)

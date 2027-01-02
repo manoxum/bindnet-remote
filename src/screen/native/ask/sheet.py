@@ -1,9 +1,10 @@
 # A imagem de um pedido na doca, com a prova ao pé. Diz quando ficou à vista, inteira, e onde se carregou nela.
+DRAG = 4  # px: largar mais longe do que isto é arrastar, e não responde
 FRAMES = 3  # desenhos seguidos com a doca toda em cima até se contar como vista
 
 
 class Sheet(Gtk.Box):
-    shot = armed = None
+    shot = armed = down = None
     frames = watching = 0
 
     def __init__(self, painted, touched, clicked):
@@ -14,8 +15,8 @@ class Sheet(Gtk.Box):
         self.append(self.picture)
         self.append(self.proof)
         click = Gtk.GestureClick(button=1)
-        click.connect('pressed', lambda _g, _n, x, y: self.at(touched, x, y))
-        click.connect('released', lambda _g, _n, x, y: self.at(clicked, x, y))
+        click.connect('pressed', lambda _g, _n, x, y: self.press(touched, x, y))
+        click.connect('released', lambda _g, _n, x, y: self.release(clicked, x, y))
         self.picture.add_controller(click)
 
     def show(self, shot, proof, by, armed):
@@ -53,6 +54,15 @@ class Sheet(Gtk.Box):
         self.watching = self.frames = 0
         self.painted(self.shot.id)
         return False
+
+    def press(self, touched, x, y):
+        self.down = x, y
+        self.at(touched, x, y)
+
+    def release(self, clicked, x, y):
+        down, self.down = self.down, None
+        if down and max(abs(x - down[0]), abs(y - down[1])) <= DRAG:
+            self.at(clicked, x, y)
 
     def at(self, act, x, y):
         wide, tall = self.picture.get_width(), self.picture.get_height()

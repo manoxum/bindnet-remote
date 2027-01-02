@@ -92,7 +92,8 @@ async fn a_pin_opens_it_and_a_wrong_one_says_how_many_are_left() {
     lock.opens().await;
     assert_eq!(lock.types(Outcome::Wrong).await, [Told::Wrong(2).write()]);
     assert_eq!(lock.types(Outcome::Opened).await, [Told::Opened.write()]);
-    assert!(lock.says(PIN).await.is_empty() && ASKED.take().is_empty(), "aberto, não sai mais nenhum PIN");
+    assert_eq!(lock.says(PIN).await, [Told::Silent.write()]);
+    assert!(ASKED.take().is_empty(), "aberto, não sai mais nenhum PIN");
 }
 
 #[tokio::test]

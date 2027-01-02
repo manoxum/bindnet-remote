@@ -76,6 +76,8 @@ impl Peer {
         match std::mem::take(&mut self.bolt.0) {
             Step::Idle => {}
             Step::Sent(..) => self.unlock_tells(&Told::Unknown),
+            // O PIN anterior saiu daqui; só não se soube quantas restam.
+            Step::Asking(.., true) => self.unlock_tells(&Told::Untried(0)),
             _ => self.unlock_tells(&Told::Silent),
         }
     }

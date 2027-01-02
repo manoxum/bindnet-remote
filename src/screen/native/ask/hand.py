@@ -51,6 +51,10 @@ class Hand:
         """A janela perdeu o foco: o largar já não chega cá."""
         self.keys = []
 
+    def back(self, now):
+        """A janela voltou a ter o foco: uma tecla ainda premida de antes parece acabada de premir, e não é resposta."""
+        self.acted = now
+
     def typed(self, key, stroke, plain, seen, now):
         """De quem é a tecla, e o que há a responder. `seen`: o pedido está à vista; `plain`: sem Ctrl, Shift, Alt ou Super."""
         if stroke == DOWN:

@@ -2,7 +2,8 @@
 use zeroize::Zeroizing;
 
 /// O que a janela mostra.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Não se imprime: leva a palavra combinada.
+#[derive(Clone, PartialEq, Eq)]
 pub enum Told {
     /// Se daqui se pode tentar desbloquear este Windows.
     May(bool),
@@ -11,7 +12,7 @@ pub enum Told {
     Opened,
     /// O PIN escreveu-se e não abriu.
     Wrong(u8),
-    /// Não se chegou a tentar: alguém mexeu lá, ou o campo não apareceu.
+    /// Não se chegou a tentar: alguém mexeu lá, ou o campo não apareceu. 0: não se soube quantas restam.
     Untried(u8),
     /// Ficou sem resposta depois de o PIN sair daqui.
     Unknown,

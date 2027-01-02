@@ -53,8 +53,10 @@ async fn it_stays_in_the_same_network() {
 #[tokio::test]
 async fn whoever_stopped_or_has_no_word_does_not_try() {
     let mut lock = Lock::new("parado").await;
+    // «Parar» com a janela aberta: diz-se, e nada sai.
     look(&lock.0.a, |hub| hub.peers.get_mut(ID).unwrap().stopped = true).await;
-    assert!(lock.says(OPEN).await.is_empty() && ASKED.take().is_empty());
+    assert_eq!(lock.says(OPEN).await, [Told::Silent.write()]);
+    assert!(ASKED.take().is_empty());
     look(&lock.0.a, |hub| hub.peers.get_mut(ID).unwrap().stopped = false).await;
     std::fs::remove_file(lock.0.dir.join("uac").join(format!("{ID}.word"))).unwrap();
     assert_eq!(lock.says(OPEN).await, [Told::Unlinked.write()]);
@@ -74,6 +76,12 @@ async fn silence_is_never_a_wrong_pin() {
     lock.says(OPEN).await;
     look(&lock.0.a, pass(9)).await;
     assert_eq!(lock.told(), [Told::Silent.write()]);
+    assert_eq!(lock.says(PIN).await, [Told::Silent.write()], "a janela nunca fica sem resposta");
+    ASKED.take();
+    lock.opens().await;
+    assert!(lock.types(Outcome::Untried).await.is_empty());
+    look(&lock.0.a, pass(9)).await;
+    assert_eq!(lock.told(), [Told::Untried(0).write()], "o PIN saiu daqui: não se diz o contrário");
     ASKED.take();
     lock.opens().await;
     lock.says(PIN).await;
