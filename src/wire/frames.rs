@@ -109,6 +109,9 @@ pub const UAC_SEEN: u8 = 133;
 pub const UAC_REPLY: u8 = 134;
 /// Só entre o agente e a janela nativa: 1 se daqui se pode pedir para ver os UAC desse Windows; da janela, vazio: pedir.
 pub const UAC_LINK: u8 = 135;
+/// Só entre o agente e a janela nativa, para desbloquear um Windows com o PIN (`wire/bolt.rs`): o que se mostra, e o que a pessoa fez.
+pub const UNLOCK_SEEN: u8 = 136;
+pub const UNLOCK_ASK: u8 = 137;
 
 /// Quem está sentado mexeu no seu rato: o ponteiro do outro volta para casa. Só a quem disse `yields`.
 pub const SENT_HOME: u8 = 127;

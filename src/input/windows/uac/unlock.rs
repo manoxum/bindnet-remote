@@ -3,7 +3,7 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use bindnet_uac::lock::{OFFER_SIZE, REPLY_SIZE};
+use bindnet_uac::lock::{Heard, OFFER_SIZE, REPLY_SIZE};
 use bindnet_uac::{PublicKey, UNLOCK_PIPE};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::windows::named_pipe::NamedPipeClient;
@@ -38,9 +38,10 @@ pub async fn answers(inputs: UnboundedSender<Input>) {
             continue;
         }
         if let Some(pipe) = pipe::open(UNLOCK_PIPE) {
+            let _ = inputs.send(Input::Unlock(Heard::Open));
             carry(pipe, &inputs).await;
             *helper() = None;
-            let _ = inputs.send(Input::Unlock(None));
+            let _ = inputs.send(Input::Unlock(Heard::Closed));
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
@@ -65,7 +66,7 @@ async fn carry(pipe: NamedPipeClient, inputs: &UnboundedSender<Input>) {
                 return;
             }
             let mut message = vec![0; size];
-            if from.read_exact(&mut message).await.is_err() || inputs.send(Input::Unlock(Some(message))).is_err() {
+            if from.read_exact(&mut message).await.is_err() || inputs.send(Input::Unlock(Heard::Answer(message))).is_err() {
                 return;
             }
         }

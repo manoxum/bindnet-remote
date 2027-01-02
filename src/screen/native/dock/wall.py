@@ -76,6 +76,7 @@ class Wall:
         self.hiding, self.walled = 0, False
         self.may_refuse(False)
         self.wall_says()
+        self.bolt_locked(False)
         self.ask.nothing_there()
         self.ask_shows()
         self.asked = 0.0  # dois UAC seguidos: o segundo também conta

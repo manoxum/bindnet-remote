@@ -1,10 +1,10 @@
 //! O PIN de quem projeta, do lado do Windows: a quem se deixa passar, e a quem volta cada resposta. O ajudante é a fingir.
-use bindnet_uac::lock::{ASK_SIZE, OFFER_SIZE, REPLY_SIZE, REQUEST_SIZE};
+use bindnet_uac::lock::{ASK_SIZE, Heard, OFFER_SIZE, REPLY_SIZE, REQUEST_SIZE};
 
 use super::unseen::watching;
 use super::*;
 use crate::hub::uac::{ASKED, AUTHORIZED, HELPER, NEAR, TOLD};
-use crate::wire::frames::UNLOCK_PIN;
+use crate::wire::frames::{UNLOCK_PIN, VIEW_INFO};
 
 async fn look<T: Send + 'static>(computer: &Computer, ask: impl FnOnce(&mut Hub) -> T + Send + 'static) -> T {
     let (send, receive) = tokio::sync::oneshot::channel();
@@ -36,15 +36,15 @@ async fn says(a: &Computer, size: usize) {
 async fn each_answer_goes_back_in_order() {
     let (a, b, _shown) = start().await;
     says(&a, REQUEST_SIZE).await;
-    b.input(Input::Unlock(Some(vec![0; OFFER_SIZE])));
+    b.input(Input::Unlock(Heard::Answer(vec![0; OFFER_SIZE])));
     settle().await;
     assert_eq!(seen(), (vec![REQUEST_SIZE], vec![OFFER_SIZE]));
     says(&a, ASK_SIZE).await;
-    b.input(Input::Unlock(Some(vec![0; REPLY_SIZE])));
+    b.input(Input::Unlock(Heard::Answer(vec![0; REPLY_SIZE])));
     settle().await;
     assert_eq!(seen(), (vec![ASK_SIZE], vec![REPLY_SIZE]));
     // Ninguém perguntou nada.
-    b.input(Input::Unlock(Some(vec![0; REPLY_SIZE])));
+    b.input(Input::Unlock(Heard::Answer(vec![0; REPLY_SIZE])));
     settle().await;
     assert_eq!(seen(), (vec![], vec![]));
 }
@@ -60,7 +60,7 @@ async fn one_who_may_not_or_asks_too_much_hears_no() {
         says(&a, REQUEST_SIZE).await;
     }
     assert_eq!(seen(), (vec![REQUEST_SIZE; 2], vec![0]));
-    b.input(Input::Unlock(None));
+    b.input(Input::Unlock(Heard::Closed));
     settle().await;
     assert_eq!(seen(), (vec![], vec![0; 2]), "o canal fechou");
     HELPER.set(false);
@@ -88,18 +88,41 @@ async fn one_who_may_not_or_asks_too_much_hears_no() {
     }
 }
 
+/// Só com o PIN autorizado, sem o acesso pela borda, quem projeta também sabe que está bloqueado.
+#[tokio::test]
+async fn the_open_channel_says_it_is_locked() {
+    let (_a, b, mut shown) = start().await;
+    let mut seen = |open: bool| {
+        b.input(Input::Unlock(if open { Heard::Open } else { Heard::Closed }));
+    };
+    let mut notes = async |open: bool| {
+        seen(open);
+        settle().await;
+        let mut found = vec![];
+        while let Ok(message) = shown.try_recv() {
+            let data = message.into_data();
+            if data[0] == VIEW_INFO {
+                found.push(serde_json::from_slice::<serde_json::Value>(&data[1..]).unwrap());
+            }
+        }
+        found.pop().map(|note| (note["unseen"].as_u64() > Some(0), note["locked"] == true))
+    };
+    assert_eq!(notes(true).await, Some((true, true)));
+    assert_eq!(notes(false).await, Some((false, false)));
+}
+
 /// Com o PIN já entregue, não se diz que não foi aceite: pode ter sido escrito.
 #[tokio::test]
 async fn a_pin_in_the_air_is_never_called_refused() {
     let (a, b, _shown) = start().await;
     says(&a, ASK_SIZE).await;
-    b.input(Input::Unlock(None));
+    b.input(Input::Unlock(Heard::Closed));
     settle().await;
     assert_eq!(seen(), (vec![ASK_SIZE], vec![]));
     // Saiu a meio: a resposta não vai para quem voltou a entrar.
     says(&a, ASK_SIZE).await;
     look(&b, |hub| hub.unlock_left(ID)).await;
-    b.input(Input::Unlock(Some(vec![0; REPLY_SIZE])));
+    b.input(Input::Unlock(Heard::Answer(vec![0; REPLY_SIZE])));
     settle().await;
     assert_eq!(seen(), (vec![ASK_SIZE], vec![]));
 }

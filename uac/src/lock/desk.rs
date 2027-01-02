@@ -13,6 +13,15 @@ pub trait Keeper {
     fn attempt(&mut self, who: &PublicKey, pin: Pin) -> Attempted;
 }
 
+/// O que o agente ouve do canal, que só existe com a sessão bloqueada e alguém autorizado a abri-la.
+#[derive(Debug)]
+pub enum Heard {
+    Open,
+    /// A cada mensagem, por ordem; vazia: não se aceitou.
+    Answer(Vec<u8>),
+    Closed,
+}
+
 pub struct Desk<K> {
     identity: Identity,
     ready: Option<Ready>,

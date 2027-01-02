@@ -95,6 +95,7 @@ impl Hub {
         }
         // Quem tinha um pedido à vista fica a saber que acabou, ou que não se sabe como.
         peer.view_gone(false);
+        peer.bolt_gone();
         (peer.uac, peer.walled) = (None, None);
         (peer.entered, peer.last_gesture, peer.showing, peer.sent_home) = (false, None, None, None);
         (peer.entered_by, peer.frameless, peer.windowed, peer.borrowed) = (None, false, false, false);

@@ -1,12 +1,12 @@
 # A doca: a base da janela é do Bindnet. O que há para dizer sobe daí e a imagem encolhe para lhe dar
 # lugar, sem nunca ficar tapada. Sem nada a dizer, a doca não ocupa espaço nenhum.
 THERE = ''.join(filter(str.isprintable, TITLE))[:40]  # sem a marca dos visores nem outros carateres que não se veem
-ORDER = 'lost', 'ask', 'wall', 'hold', 'back', 'note', 'busy', 'late', 'link', 'exit', 'menu'  # de cada vez vê-se a mais urgente
+ORDER = 'lost', 'ask', 'bolt', 'wall', 'hold', 'back', 'note', 'busy', 'late', 'link', 'exit', 'menu'  # de cada vez vê-se a mais urgente
 
 
-def scene(title, note='', icon='', tone='', part=None, clock='', acts=(), small=False, still=False, sheet=False):
-    """`acts`: (texto, estilo, o que faz, se já se pode carregar); `still`: a imagem que se vê já passou; `sheet`: leva um pedido ao lado."""
-    return dict(title=title, note=note, icon=icon, tone=tone, part=part, clock=clock, acts=acts, small=small, still=still, sheet=sheet)
+def scene(title, note='', icon='', tone='', part=None, clock='', acts=(), small=False, still=False, sheet=False, face=False):
+    """`acts`: (texto, estilo, o que faz, se já se pode carregar); `still`: a imagem que se vê já passou; `sheet`: leva um pedido ao lado; `face`: é o fecho."""
+    return dict(title=title, note=note, icon=icon, tone=tone, part=part, clock=clock, acts=acts, small=small, still=still, sheet=sheet, face=face)
 
 
 def bright():
@@ -38,11 +38,16 @@ class Dock(Gtk.Revealer):
             self.row.append(part)
         whole = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         whole.append(self.row)
+        self.whole, self.face = whole, None
         whole.add_css_class('bn-dock')
         if bright():
             whole.add_css_class('bn-light')
         self.set_child(whole)
         self.connect('notify::child-revealed', lambda *_: self.get_child_revealed() or self.get_reveal_child() or self.set_visible(False))
+
+    def add_face(self, face):
+        self.face = face
+        self.whole.append(face)
 
     def add_sheet(self, sheet):
         self.sheet = sheet
@@ -82,11 +87,17 @@ class Dock(Gtk.Revealer):
         self.timers.pop(key, None)
         return self.tell(key, None)
 
+    def top(self):
+        return next((key for key in ORDER if key in self.scenes), None)
+
     def draw(self):
-        top = next((self.scenes[key] for key in ORDER if key in self.scenes), None)
+        top = self.scenes.get(self.top())
         self.dim(bool(top and top['still']))
         if top is None:
             return self.set_reveal_child(False)
+        if self.face:
+            self.face.set_visible(top['face'])
+        self.row.set_visible(not top['face'])
         small = top['small']
         self.arrange(top['sheet'])
         self.row.remove_css_class('bn-sheet' if small else 'bn-line')

@@ -1,7 +1,7 @@
 # A janela: moldura do sistema, a imagem descodificada pela placa e o tamanho que acompanha a origem.
 
 
-class Viewer(Notes, Asking, Shape, Pin):
+class Viewer(Notes, Asking, Bolting, Shape, Pin):
     def __init__(self, app):
         self.link = Link()
         self.projecting = MODE == 'project'
@@ -20,6 +20,7 @@ class Viewer(Notes, Asking, Shape, Pin):
         self.window.set_child(whole)
         self.input = Input(self.link, self.window, self.picture, lambda text, gone=0: GLib.idle_add(self.say, text, gone), self.holding, self.claims)
         self.build_ask()
+        self.build_bolt()
         self.waiting, self.last, self.fps, self.asked = True, 0, 60, 0.0
         self.size, self.expected, self.settling = None, None, 0
         monitors = Gdk.Display.get_default().get_monitors()
@@ -47,8 +48,9 @@ class Viewer(Notes, Asking, Shape, Pin):
         """Uma tecla que não é para o outro computador; `None`: a janela perdeu o foco."""
         if code is None:
             self.ask.let_go()
+            self.latch.let_go()
             return False
-        return self.ask_typed(code, stroke, state)
+        return self.ask_typed(code, stroke, state) or self.bolt_typed(code, stroke, state)
 
     def receive(self):
         for kind, data in self.link.messages(lambda: GLib.idle_add(self.late), lambda: GLib.idle_add(self.seen)):
@@ -93,6 +95,7 @@ class Viewer(Notes, Asking, Shape, Pin):
                 self.window.close()
             elif info.get('unseen') is not None:
                 self.unseen(min(60, int(info['unseen'])))
+                self.bolt_locked(bool(info['unseen'] and info.get('locked')))
             elif info.get('hint'):
                 self.tell_exit(info['hint'])
             elif info.get('countdown'):
@@ -110,6 +113,8 @@ class Viewer(Notes, Asking, Shape, Pin):
             self.may_refuse(bool(data[0]))
         elif kind == UAC_SEEN:
             self.on_ask(data)
+        elif kind == UNLOCK_SEEN:
+            self.on_bolt(data)
         elif kind == UAC_LINK and data:
             self.may_link(bool(data[0]))
         elif kind == PATH:

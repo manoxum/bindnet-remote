@@ -76,6 +76,8 @@ pub struct Peer {
     pub view: Option<Box<super::uac::Viewing>>,
     pub shelf: super::uac::Shelf,
     pub trust: super::uac::Trust,
+    /// Desbloquear este Windows com o PIN, a partir da janela daqui.
+    pub bolt: super::uac::Bolt,
     /// Quando disse que tem o ecrã seguro à frente (ver `is_walled`).
     pub walled: Option<Instant>,
     /// Quando foi mandado para casa: o que ainda vier dele não conta até voltar a entrar.
@@ -167,6 +169,7 @@ impl Peer {
             uac: None,
             view: None,
             shelf: Default::default(),
+            bolt: Default::default(),
             trust: Default::default(),
             walled: None,
             sent_home: None,

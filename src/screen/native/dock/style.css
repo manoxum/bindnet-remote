@@ -8,6 +8,10 @@
 .bn-note { font-size: 16px; color: #a9b4c4; }
 .bn-line .bn-note { font-size: 14px; }
 .bn-proof { font-size: 14px; font-weight: 600; color: #1fc98b; }
+.bn-face { padding: 10px 32px; border-spacing: 34px; }
+.bn-tap { font-size: 16px; font-weight: 500; color: #1fc98b; }
+.bn-dock button.bn-hit, .bn-dock button.bn-hit:hover { padding: 0; border-radius: 99px; background: none; }
+.bn-dock button.bn-key { padding: 8px 0; font-size: 18px; }
 .bn-clock { font-size: 62px; font-weight: 500; color: #ffb454; font-feature-settings: "tnum"; }
 .bn-dock button { min-height: 0; padding: 11px 24px; border: none; border-radius: 12px; font-size: 15px; font-weight: 600; box-shadow: none;
   background: rgba(255, 255, 255, 0.09); color: #f2f5f9; }
@@ -22,7 +26,7 @@
 .bn-sign.bn-bad { background: #f0616a; }
 .bn-light { background: #ffffff; color: #141a24; border-top-color: rgba(20, 30, 50, 0.12); }
 .bn-light .bn-note { color: #56616f; }
-.bn-light .bn-proof { color: #0c7a53; }
+.bn-light .bn-proof, .bn-light .bn-tap { color: #0c7a53; }
 .bn-light .bn-clock { color: #a86400; }
 .bn-light button { background: rgba(20, 30, 50, 0.08); color: #141a24; }
 .bn-light button:hover { background: rgba(20, 30, 50, 0.14); }

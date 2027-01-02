@@ -13,7 +13,7 @@ mod request;
 pub use ask::{Waiting, ask};
 pub use attempt::{Attempted, Stage, attempt};
 pub use attempts::{ATTEMPTS_SIZE, Attempts, LIMIT, STREAK};
-pub use desk::{Desk, Keeper};
+pub use desk::{Desk, Heard, Keeper};
 pub use outcome::Outcome;
 pub use pin::Pin;
 pub use ready::{Answer, Ready};
