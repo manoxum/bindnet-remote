@@ -6,7 +6,7 @@ mod target;
 
 pub(super) use stream::pieces;
 pub use stream::{Board, Seen, over, refused, whole};
-pub use target::{Look, Prompt, Watch};
+pub use target::{Look, Prompt, Watch, covers};
 
 /// O lado de um quadrado, em píxeis.
 pub(crate) const TILE: usize = 64;

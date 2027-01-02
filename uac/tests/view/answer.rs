@@ -8,7 +8,7 @@ pub const ONE: Prompt = Prompt { process: 22336, born: 7, window: 50 };
 
 /// O ecrã seguro com este pedido à frente.
 pub fn watch(prompt: Prompt) -> Watch {
-    Watch { desktop: Desktop { secure: true, consent: true, unlocked: true, ..Desktop::default() }, focus: Some(prompt), covers: false }
+    Watch { desktop: Desktop { secure: true, consent: true, unlocked: true, ..Desktop::default() }, focus: Some(prompt), covers: false, menu: false }
 }
 
 pub fn look(picture: &Picture) -> Look {
