@@ -49,7 +49,7 @@ pub fn met(dir: &Path, peer: &mut Peer, greeting: &Greeting) {
     let asked = cfg!(any(windows, test)) && peer.node.drives_me();
     peer.trust.pinned = mine.is_some() && keys::pinned(dir, &peer.node.id).is_some() && keys::word(dir, &peer.node.id).is_some();
     if !peer.trust.unsaved {
-        peer.trust.scope = scope(dir, &peer.node.id);
+        peer.trust.scope = scope(dir, &peer.node.id, &peer.node.key);
     }
     peer.trust.theirs = asked.then(|| parse_key(&greeting.uac_key)).flatten();
 }

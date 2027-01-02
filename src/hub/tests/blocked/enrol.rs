@@ -178,16 +178,17 @@ async fn each_attempt_needs_both_people_again() {
 async fn the_way_in_is_chosen_here_and_starts_closed() {
     let case = Case::new("por-onde").await;
     let (now, dir) = (|hub: &mut Hub| hub.peers[ID].trust.scope, case.dir.join("windows"));
+    let key = look(&case.b, |hub| hub.peers[ID].node.key.clone()).await;
     assert_eq!(look(&case.b, now).await, Scope::No);
     case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Local }).await;
-    assert_eq!((look(&case.b, now).await, scope(&dir, ID)), (Scope::Local, Scope::Local));
+    assert_eq!((look(&case.b, now).await, scope(&dir, ID, &key)), (Scope::Local, Scope::Local));
     case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::No }).await;
-    assert_eq!(scope(&dir, ID), Scope::No);
+    assert_eq!(scope(&dir, ID, &key), Scope::No);
     // «Retirar o acesso» também apaga as de quem já não está na lista.
     case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Internet }).await;
     std::fs::write(dir.join("uac/antigo.view"), "internet").unwrap();
     case.ask(true, Ask::UacClear).await;
-    assert_eq!((look(&case.b, now).await, scope(&dir, ID), scope(&dir, "antigo")), (Scope::No, Scope::No, Scope::No));
+    assert_eq!((look(&case.b, now).await, scope(&dir, ID, &key), dir.join("uac/antigo.view").exists()), (Scope::No, Scope::No, false));
 }
 
 /// Um «Não» que não se guarda vale na mesma, diz-se, e voltar a apresentar-se não o desfaz.
@@ -197,8 +198,9 @@ async fn a_choice_that_is_not_saved_closes_and_is_told() {
     let folder = case.dir.join("windows/uac");
     case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Internet }).await;
     std::fs::create_dir_all(folder.join(format!("{ID}.view.novo"))).unwrap();
+    let before = std::fs::read(folder.join(format!("{ID}.view"))).unwrap();
     case.ask(true, Ask::UacScope { node: ID.into(), scope: Scope::Local }).await;
-    std::fs::write(folder.join(format!("{ID}.view")), "internet").unwrap();
+    std::fs::write(folder.join(format!("{ID}.view")), before).unwrap();
     let told = look(&case.b, |hub| {
         let (dir, peer) = (hub.dir.clone(), hub.peers.get_mut(ID).unwrap());
         let greeting = peer.greeting.take().unwrap();
@@ -231,6 +233,5 @@ async fn ending_the_agreement_forgets_the_choice() {
         hub.configure(serde_json::from_value(config).unwrap());
     })
     .await;
-    assert_eq!(scope(&case.dir.join("windows"), ID), Scope::No);
     assert!(!case.dir.join(format!("windows/uac/{ID}.view")).exists());
 }
