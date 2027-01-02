@@ -23,7 +23,11 @@ pub struct Ready {
 }
 
 /// Por onde se diz como correu. Uma só vez.
-pub struct Answer(LessSafeKey);
+pub struct Answer {
+    key: LessSafeKey,
+    /// Como ficaram as tentativas ao gastar esta. Larga-se ao devolvê-la.
+    spent: Option<Attempts>,
+}
 
 impl Ready {
     /// Só a pedido (`request`), e não de antemão. `authorized` são só os que podem **desbloquear**: nem os do UAC nem os da
@@ -61,12 +65,13 @@ impl Ready {
         let (who, public) = self.check(ask).inspect_err(|_| self.bad += 1)?;
         let ephemeral = self.ephemeral.take().ok_or(Refused::Closed)?;
         attempts.spend(self.left)?;
+        let spent = Some(*attempts);
         let keys = ephemeral.agree(&public, KEYS, [&self.message, &ask[..ASK_HEAD]])?;
         let mut body = Wiped::<{ pin::SIZE + TAG }>::new();
         body.0.copy_from_slice(&ask[ASK_HEAD..ASK_BODY]);
         let open = keys.to_helper.open_in_place(nonce(), Aad::empty(), body.0.as_mut_slice()).map_err(|_| Refused::Signature)?;
         let pin = Pin::read(open).ok_or(Refused::Malformed)?;
-        Ok((who, pin, Answer(keys.to_viewer)))
+        Ok((who, pin, Answer { key: keys.to_viewer, spent }))
     }
 
     fn check(&self, ask: &[u8]) -> Result<(PublicKey, [u8; 32]), Refused> {
@@ -83,9 +88,19 @@ impl Ready {
 }
 
 impl Answer {
+    /// Devolve a tentativa, uma só vez, e **só se o PIN nunca começou a ser escrito**: a meio, ou na dúvida, fica gasta. Quem chama
+    /// guarda `attempts` a seguir; sem conseguir, vale o que já estava guardado. Se entretanto mudaram, não se devolve nada.
+    pub fn give_back(&mut self, attempts: &mut Attempts) -> bool {
+        let same = self.spent.take() == Some(*attempts);
+        if same {
+            attempts.give_back();
+        }
+        same
+    }
+
     pub fn say(self, outcome: Outcome) -> Result<Vec<u8>, Refused> {
         let mut body = vec![outcome.mark()];
-        self.0.seal_in_place_append_tag(nonce(), Aad::empty(), &mut body).map_err(|_| Refused::Closed)?;
+        self.key.seal_in_place_append_tag(nonce(), Aad::empty(), &mut body).map_err(|_| Refused::Closed)?;
         Ok([&[REPLY, VERSION], &body[..]].concat())
     }
 }

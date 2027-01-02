@@ -4,7 +4,7 @@ pub enum Outcome {
     Opened,
     /// O PIN foi escrito e o Windows não abriu.
     Wrong,
-    /// Não se chegou a escrever: o campo não apareceu, ou alguém mexeu no computador. A tentativa fica gasta na mesma.
+    /// Não se chegou a escrever: o campo não apareceu, ou alguém mexeu no computador. Ver `Answer::give_back`.
     Untried,
 }
 

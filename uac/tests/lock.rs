@@ -8,7 +8,6 @@ struct Case {
     helper: Identity,
     controller: Identity,
     attempts: Attempts,
-    request: Request,
     now: Instant,
 }
 
@@ -21,16 +20,27 @@ fn pin(digits: &str) -> Pin {
 }
 
 fn case() -> Case {
-    Case { helper: key(), controller: key(), attempts: Attempts::default(), request: Request::new().unwrap(), now: Instant::now() }
+    Case { helper: key(), controller: key(), attempts: Attempts::default(), now: Instant::now() }
 }
 
 impl Case {
-    fn ready(&self) -> Ready {
-        Ready::new(&self.helper, vec![self.controller.public()], self.attempts, self.request.message(), self.now).unwrap()
+    fn request(&self) -> Request {
+        Request::new(self.now).unwrap()
     }
 
-    fn ask(&self, offer: &[u8], digits: &str) -> (Vec<u8>, Waiting) {
-        ask(&self.controller, &self.helper.public(), &self.request, offer, pin(digits), self.now).ok().unwrap()
+    fn ready(&self, request: &Request) -> Ready {
+        Ready::new(&self.helper, vec![self.controller.public()], self.attempts, request.message(), self.now).unwrap()
+    }
+
+    fn ask(&self, who: &Identity, request: Request, offer: &[u8], digits: &str) -> Result<(Vec<u8>, Waiting), Refused> {
+        ask(who, &self.helper.public(), request, offer, pin(digits), self.now)
+    }
+
+    fn start(&self, digits: &str) -> (Ready, Vec<u8>, Waiting) {
+        let request = self.request();
+        let ready = self.ready(&request);
+        let (message, waiting) = self.ask(&self.controller, request, ready.message(), digits).ok().unwrap();
+        (ready, message, waiting)
     }
 }
 
@@ -49,8 +59,7 @@ fn spoiled(message: &[u8]) -> Vec<Vec<u8>> {
 fn the_pin_arrives_and_the_result_comes_back() {
     for outcome in [Outcome::Opened, Outcome::Wrong, Outcome::Untried] {
         let mut case = case();
-        let mut ready = case.ready();
-        let (message, waiting) = case.ask(ready.message(), "2580");
+        let (mut ready, message, waiting) = case.start("2580");
         assert_eq!(waiting.left(), LIMIT - 1);
         let (who, pin, answer) = ready.accept(&message, &mut case.attempts, case.now).ok().unwrap();
         assert_eq!((who, pin.digits(), case.attempts.left()), (case.controller.public(), b"2580".as_slice(), LIMIT - 1));
@@ -62,8 +71,7 @@ fn the_pin_arrives_and_the_result_comes_back() {
 fn nothing_outside_tells_the_length_or_the_result() {
     let case = case();
     for (digits, outcome) in [("2580", Outcome::Opened), ("12345678", Outcome::Wrong), (&"7".repeat(32), Outcome::Untried)] {
-        let mut ready = case.ready();
-        let (message, _) = case.ask(ready.message(), digits);
+        let (mut ready, message, _) = case.start(digits);
         assert_eq!((ready.message().len(), message.len()), (OFFER_SIZE, ASK_SIZE));
         assert!(!message.windows(4).any(|part| part == &digits.as_bytes()[..4]));
         let (.., answer) = ready.accept(&message, &mut case.attempts.clone(), case.now).ok().unwrap();
@@ -81,12 +89,15 @@ fn only_digits_are_a_pin() {
 #[test]
 fn a_changed_offer_gets_no_pin() {
     let case = case();
-    let ready = case.ready();
-    for offer in spoiled(ready.message()) {
-        refusal(ask(&case.controller, &case.helper.public(), &case.request, &offer, pin("2580"), case.now));
+    for at in 0..spoiled(&[0; OFFER_SIZE]).len() {
+        let request = case.request();
+        let offer = &spoiled(case.ready(&request).message())[at];
+        refusal(case.ask(&case.controller, request, offer, "2580"));
     }
     // Um ajudante que não é o fixado ao ligar.
-    let other = ask(&case.controller, &key().public(), &case.request, ready.message(), pin("2580"), case.now);
+    let request = case.request();
+    let ready = case.ready(&request);
+    let other = ask(&case.controller, &key().public(), request, ready.message(), pin("2580"), case.now);
     assert_eq!(refusal(other), Refused::Identity);
 }
 
@@ -96,22 +107,20 @@ fn a_changed_ask_neither_passes_nor_counts() {
     let many = spoiled(&[0; ASK_SIZE]).len();
     for start in (0..many).step_by(15) {
         // Sempre contra a oferta para que se escreveu, abaixo do limite de maus: no fim, o pedido intacto ainda passa.
-        let mut ready = case.ready();
-        let (message, _) = case.ask(ready.message(), "2580");
+        let (mut ready, message, _) = case.start("2580");
         for changed in spoiled(&message).iter().skip(start).take(15) {
             refusal(ready.accept(changed, &mut case.attempts, case.now));
         }
         assert_eq!(case.attempts, Attempts::default());
         assert!(ready.accept(&message, &mut case.attempts, case.now).is_ok());
-        case.attempts.unlocked();
+        case.attempts.reset();
     }
 }
 
 #[test]
 fn bad_asks_end_the_offer() {
     let mut case = case();
-    let mut ready = case.ready();
-    let (message, _) = case.ask(ready.message(), "2580");
+    let (mut ready, message, _) = case.start("2580");
     (0..16).for_each(|_| assert_eq!(refusal(ready.accept(&[], &mut case.attempts, case.now)), Refused::Malformed));
     assert_eq!(refusal(ready.accept(&message, &mut case.attempts, case.now)), Refused::Closed);
 }
@@ -119,8 +128,9 @@ fn bad_asks_end_the_offer() {
 #[test]
 fn who_may_not_unlock_is_refused() {
     let mut case = case();
-    let mut ready = case.ready();
-    let (message, _) = ask(&key(), &case.helper.public(), &case.request, ready.message(), pin("2580"), case.now).ok().unwrap();
+    let request = case.request();
+    let mut ready = case.ready(&request);
+    let (message, _) = case.ask(&key(), request, ready.message(), "2580").ok().unwrap();
     assert_eq!(refusal(ready.accept(&message, &mut case.attempts, case.now)), Refused::Signature);
     assert_eq!(case.attempts, Attempts::default());
 }
@@ -128,22 +138,19 @@ fn who_may_not_unlock_is_refused() {
 #[test]
 fn a_kept_pin_does_not_unlock_later() {
     let mut case = case();
-    let mut ready = case.ready();
-    let (message, _) = case.ask(ready.message(), "2580");
+    let (mut ready, message, _) = case.start("2580");
     assert_eq!(refusal(ready.accept(&message, &mut case.attempts, case.now + OFFER_LIFE)), Refused::Expired);
     assert_eq!(refusal(ready.accept(&message, &mut case.attempts, case.now)), Refused::Closed);
     // Nem noutra oferta, nem duas vezes na mesma.
-    assert_eq!(refusal(case.ready().accept(&message, &mut case.attempts, case.now)), Refused::Signature);
-    let mut ready = case.ready();
-    let (message, _) = case.ask(ready.message(), "2580");
+    assert_eq!(refusal(case.start("2580").0.accept(&message, &mut case.attempts, case.now)), Refused::Signature);
+    let (mut ready, message, _) = case.start("2580");
     assert!(ready.accept(&message, &mut case.attempts, case.now + OFFER_LIFE - Duration::from_millis(1)).is_ok());
     assert_eq!(refusal(ready.accept(&message, &mut case.attempts, case.now)), Refused::Closed);
 }
 
 impl Case {
     fn miss(&mut self) {
-        let mut ready = self.ready();
-        let (message, waiting) = self.ask(ready.message(), "2580");
+        let (mut ready, message, waiting) = self.start("2580");
         let left = self.attempts.left();
         ready.accept(&message, &mut self.attempts, self.now).ok().unwrap();
         assert_eq!((waiting.left(), self.attempts.left()), (left - 1, left - 1));
@@ -153,38 +160,70 @@ impl Case {
 
     /// Diz-se, assinado, que não há mais; e um PIN nem se cifra nem se aceita.
     fn is_over(&mut self) {
-        let mut ready = self.ready();
+        let request = self.request();
+        let mut ready = self.ready(&request);
         assert_eq!((self.attempts.left(), ready.message().len()), (0, OFFER_SIZE));
-        assert_eq!(self.request.left(&self.helper.public(), ready.message()), Ok(0));
-        let asked = ask(&self.controller, &self.helper.public(), &self.request, ready.message(), pin("2580"), self.now);
-        assert_eq!(refusal(asked), Refused::Closed);
+        assert_eq!(request.left(&self.helper.public(), ready.message(), self.now), Ok(0));
+        assert_eq!(refusal(self.ask(&self.controller, request, ready.message(), "2580")), Refused::Closed);
         assert_eq!(refusal(ready.accept(&[0; ASK_SIZE], &mut self.attempts, self.now)), Refused::Closed);
     }
 }
 
 #[test]
-fn three_for_each_lock_and_six_in_a_row() {
+fn an_ordinary_unlock_gives_three_more_but_not_past_six_in_a_row() {
     let mut case = case();
     (0..LIMIT).for_each(|_| case.miss());
     case.is_over();
-    case.attempts.locked();
-    (0..STREAK - LIMIT).for_each(|_| case.miss());
-    case.is_over();
-    // Voltar a bloquear já não chega; abrir, sim.
-    case.attempts.locked();
-    case.is_over();
     case.attempts.unlocked();
-    assert_eq!(case.attempts.left(), LIMIT);
+    (0..STREAK - LIMIT).for_each(|_| case.miss());
+    // Desbloquear como sempre, as vezes que for, já não chega: só um PIN de longe que abra, ou «Voltar a permitir».
+    for _ in 0..3 {
+        case.is_over();
+        case.attempts.unlocked();
+    }
+    case.attempts.reset();
+    assert_eq!(case.attempts, Attempts::default());
 }
 
 #[test]
 fn the_row_ends_in_the_middle_of_a_lock() {
     let mut case = case();
-    for misses in [2, 2, 2] {
+    for misses in [2, 2, 1] {
         (0..misses).for_each(|_| case.miss());
-        case.attempts.locked();
+        case.attempts.unlocked();
     }
+    assert_eq!(case.attempts.left(), 1);
+    case.miss();
     case.is_over();
+}
+
+#[test]
+fn an_unused_attempt_is_given_back_once() {
+    let mut case = case();
+    case.miss();
+    let before = case.attempts;
+    let (mut ready, message, _) = case.start("2580");
+    let (.., mut answer) = ready.accept(&message, &mut case.attempts, case.now).ok().unwrap();
+    assert_ne!(case.attempts, before);
+    assert!(answer.give_back(&mut case.attempts));
+    assert_eq!(case.attempts, before);
+    assert!(!answer.give_back(&mut case.attempts));
+    assert_eq!(case.attempts, before);
+    // O mesmo PIN não passa outra vez por a tentativa ter voltado.
+    assert_eq!(refusal(ready.accept(&message, &mut case.attempts, case.now)), Refused::Closed);
+}
+
+#[test]
+fn nothing_is_given_back_if_the_attempts_changed_meanwhile() {
+    for change in [Attempts::unlocked, Attempts::reset, |all: &mut Attempts| *all = Attempts::read(&[])] {
+        let mut case = case();
+        let (mut ready, message, _) = case.start("2580");
+        let (.., mut answer) = ready.accept(&message, &mut case.attempts, case.now).ok().unwrap();
+        change(&mut case.attempts);
+        let now = case.attempts;
+        assert!(!answer.give_back(&mut case.attempts));
+        assert_eq!(case.attempts, now);
+    }
 }
 
 #[test]
@@ -198,9 +237,15 @@ fn unreadable_attempts_are_all_spent() {
 #[test]
 fn an_old_offer_is_not_an_answer_to_a_new_request() {
     let case = case();
-    let (ready, again) = (case.ready(), Request::new().unwrap());
-    assert_eq!(case.request.left(&case.helper.public(), ready.message()), Ok(LIMIT));
-    assert_eq!(again.left(&case.helper.public(), ready.message()), Err(Refused::Signature));
+    let (request, again) = (case.request(), case.request());
+    let (ready, pinned) = (case.ready(&request), case.helper.public());
+    let last = case.now + OFFER_LIFE - Duration::from_millis(1);
+    assert_eq!(request.left(&pinned, ready.message(), last), Ok(LIMIT));
+    assert_eq!(again.left(&pinned, ready.message(), case.now), Err(Refused::Signature));
+    // Guardada pelo agente e entregue tarde.
+    assert_eq!(request.left(&pinned, ready.message(), case.now + OFFER_LIFE), Err(Refused::Expired));
+    let late = ask(&case.controller, &pinned, request, ready.message(), pin("2580"), case.now + OFFER_LIFE);
+    assert_eq!(refusal(late), Refused::Expired);
     for bad in [&[][..], &[0; REQUEST_SIZE], &again.message()[1..]] {
         assert_eq!(refusal(Ready::new(&case.helper, vec![], case.attempts, bad, case.now)), Refused::Malformed);
     }
@@ -209,8 +254,7 @@ fn an_old_offer_is_not_an_answer_to_a_new_request() {
 #[test]
 fn two_open_offers_do_not_share_an_attempt() {
     let mut case = case();
-    let (mut one, mut two) = (case.ready(), case.ready());
-    let (first, second) = (case.ask(one.message(), "1111").0, case.ask(two.message(), "2222").0);
+    let ((mut one, first, _), (mut two, second, _)) = (case.start("1111"), case.start("2222"));
     assert!(one.accept(&first, &mut case.attempts, case.now).is_ok());
     assert_eq!(refusal(two.accept(&second, &mut case.attempts, case.now)), Refused::Repeated);
     assert_eq!(case.attempts.left(), LIMIT - 1);
@@ -220,8 +264,7 @@ fn two_open_offers_do_not_share_an_attempt() {
 fn a_changed_or_late_reply_says_nothing() {
     let run = || {
         let mut case = case();
-        let mut ready = case.ready();
-        let (message, waiting) = case.ask(ready.message(), "2580");
+        let (mut ready, message, waiting) = case.start("2580");
         let (.., answer) = ready.accept(&message, &mut case.attempts, case.now).ok().unwrap();
         (waiting, answer.say(Outcome::Opened).unwrap(), case.now)
     };

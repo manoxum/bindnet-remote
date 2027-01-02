@@ -16,9 +16,9 @@ pub struct Waiting {
 }
 
 /// O pedido a enviar. `pinned` é a identidade do ajudante guardada ao ligar, e `request` o que se mandou para ter
-/// esta oferta. Gasta o PIN: outra tentativa escreve-se de novo.
-pub fn ask(identity: &Identity, pinned: &PublicKey, request: &Request, offer: &[u8], pin: Pin, now: Instant) -> Result<(Vec<u8>, Waiting), Refused> {
-    let left = request.left(pinned, offer)?;
+/// esta oferta. Gasta os dois: outra tentativa escreve-se de novo.
+pub fn ask(identity: &Identity, pinned: &PublicKey, request: Request, offer: &[u8], pin: Pin, now: Instant) -> Result<(Vec<u8>, Waiting), Refused> {
+    let left = request.left(pinned, offer, now)?;
     if left == 0 {
         return Err(Refused::Closed);
     }
@@ -38,7 +38,7 @@ pub fn ask(identity: &Identity, pinned: &PublicKey, request: &Request, offer: &[
 }
 
 impl Waiting {
-    /// As tentativas que sobram se esta falhar.
+    /// As tentativas que sobram se esta falhar. Se não se chegou a tentar, é outra oferta que o diz.
     pub fn left(&self) -> u8 {
         self.left
     }

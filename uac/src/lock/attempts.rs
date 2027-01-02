@@ -4,7 +4,7 @@ use crate::Refused;
 
 /// Por bloqueio, entre todos os que podem desbloquear.
 pub const LIMIT: u8 = 3;
-/// Seguidas, por muitos bloqueios que haja pelo meio: voltar a bloquear não dá mais.
+/// Seguidas, por muitos bloqueios e desbloqueios que haja pelo meio.
 pub const STREAK: u8 = 6;
 pub const ATTEMPTS_SIZE: usize = 2;
 
@@ -29,13 +29,13 @@ impl Attempts {
         [self.lock, self.streak]
     }
 
-    /// Outro bloqueio, sem se saber ao certo se alguém desbloqueou pelo meio: as seguidas continuam. Sabendo-se, é `unlocked`.
-    pub fn locked(&mut self) {
+    /// A sessão desbloqueou-se, com certeza, sem ser com um PIN de longe. As seguidas continuam: senão recomeçavam todos os dias.
+    pub fn unlocked(&mut self) {
         self.lock = 0;
     }
 
-    /// Abriu, de longe ou à frente do computador: começa tudo de novo. Só com a sessão desbloqueada com certeza.
-    pub fn unlocked(&mut self) {
+    /// Começa tudo de novo: um PIN de longe abriu (`Opened`), ou alguém escolheu «Voltar a permitir» à frente do computador.
+    pub fn reset(&mut self) {
         *self = Self::default();
     }
 
@@ -53,5 +53,10 @@ impl Attempts {
         }
         (self.lock, self.streak) = (self.lock + 1, self.streak + 1);
         Ok(())
+    }
+
+    /// Devolve a última, que não se chegou a usar.
+    pub(super) fn give_back(&mut self) {
+        (self.lock, self.streak) = (self.lock.saturating_sub(1), self.streak.saturating_sub(1));
     }
 }
