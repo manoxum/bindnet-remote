@@ -7,6 +7,22 @@ use tokio::time::timeout;
 use crate::screen::viewer::{Event, Viewer};
 use crate::wire::frames::{VIEW, VIEW_INFO};
 
+/// As esperas e as teclas de um pedido de UAC, sem janelas: os mesmos casos da janela do Windows.
+#[test]
+fn a_prompt_counts_as_in_the_windows_window() {
+    const CASES: &str = concat!(
+        include_str!("ask/still.py"),
+        include_str!("ask/hand.py"),
+        include_str!("ask/ask.py"),
+        include_str!("ask/words.py"),
+        include_str!("ask/tests/base.py"),
+        include_str!("ask/tests/count.py"),
+        include_str!("ask/tests/keys.py")
+    );
+    let ran = std::process::Command::new(super::PYTHON).args(["-I", "-c", CASES]).output().unwrap();
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "abre uma janela: só num gnome-shell à parte"]
 async fn the_native_viewer_talks_to_the_local_server() {

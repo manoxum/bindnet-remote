@@ -1,12 +1,12 @@
 # A doca: a base da janela é do Bindnet. O que há para dizer sobe daí e a imagem encolhe para lhe dar
 # lugar, sem nunca ficar tapada. Sem nada a dizer, a doca não ocupa espaço nenhum.
 THERE = ''.join(filter(str.isprintable, TITLE))[:40]  # sem a marca dos visores nem outros carateres que não se veem
-ORDER = 'lost', 'wall', 'hold', 'back', 'note', 'busy', 'late', 'link', 'exit', 'menu'  # de cada vez vê-se a mais urgente
+ORDER = 'lost', 'ask', 'wall', 'hold', 'back', 'note', 'busy', 'late', 'link', 'exit', 'menu'  # de cada vez vê-se a mais urgente
 
 
-def scene(title, note='', icon='', tone='', part=None, clock='', acts=(), small=False, still=False):
-    """`acts`: (texto, estilo, o que faz, se já se pode carregar); `still`: a imagem que se vê já passou."""
-    return dict(title=title, note=note, icon=icon, tone=tone, part=part, clock=clock, acts=acts, small=small, still=still)
+def scene(title, note='', icon='', tone='', part=None, clock='', acts=(), small=False, still=False, sheet=False):
+    """`acts`: (texto, estilo, o que faz, se já se pode carregar); `still`: a imagem que se vê já passou; `sheet`: leva um pedido ao lado."""
+    return dict(title=title, note=note, icon=icon, tone=tone, part=part, clock=clock, acts=acts, small=small, still=still, sheet=sheet)
 
 
 def bright():
@@ -29,12 +29,12 @@ class Dock(Gtk.Revealer):
         self.scenes, self.timers, self.acts = {}, {}, None
         self.orb, self.clock = Orb(), text('bn-clock')
         self.title, self.about = text('bn-title'), text('bn-note', max_width_chars=64)
-        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, valign=Gtk.Align.CENTER)
-        words.append(self.title)
-        words.append(self.about)
+        self.sheet, self.words = None, Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, valign=Gtk.Align.CENTER)
+        self.words.append(self.title)
+        self.words.append(self.about)
         self.buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, valign=Gtk.Align.CENTER)
         self.row = Gtk.Box(spacing=26, halign=Gtk.Align.CENTER)
-        for part in (self.orb, self.clock, words, self.buttons):
+        for part in (self.orb, self.clock, self.words, self.buttons):
             self.row.append(part)
         whole = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         whole.append(self.row)
@@ -43,6 +43,27 @@ class Dock(Gtk.Revealer):
             whole.add_css_class('bn-light')
         self.set_child(whole)
         self.connect('notify::child-revealed', lambda *_: self.get_child_revealed() or self.get_reveal_child() or self.set_visible(False))
+
+    def add_sheet(self, sheet):
+        self.sheet = sheet
+        self.row.append(sheet)
+
+    def arrange(self, sheet):
+        """Com um pedido, os botões ficam por baixo do texto e a imagem à direita, sempre nos mesmos lugares."""
+        if self.sheet:
+            self.sheet.set_visible(sheet)
+        self.words.set_size_request(376 if sheet else -1, -1)
+        home = self.words if sheet else self.row
+        if self.buttons.get_parent() is not home:
+            self.buttons.unparent()
+            home.append(self.buttons)
+            if not sheet and self.sheet:
+                self.row.reorder_child_after(self.sheet, self.buttons)
+        self.about.set_size_request(-1, 66 if sheet else -1)
+        self.about.set_max_width_chars(36 if sheet else 64)
+        self.about.set_yalign(0 if sheet else .5)
+        self.buttons.set_halign(Gtk.Align.START if sheet else Gtk.Align.FILL)
+        self.buttons.set_margin_top(12 if sheet else 0)
 
     def tell(self, key, what, seconds=0):
         """Mostra, ou com `None` retira, uma cena; com `seconds`, sai sozinha."""
@@ -67,6 +88,7 @@ class Dock(Gtk.Revealer):
         if top is None:
             return self.set_reveal_child(False)
         small = top['small']
+        self.arrange(top['sheet'])
         self.row.remove_css_class('bn-sheet' if small else 'bn-line')
         self.row.add_css_class('bn-line' if small else 'bn-sheet')
         self.orb.show(top['part'], top['icon'], top['tone'], 60 if small else 112)
@@ -88,8 +110,8 @@ class Dock(Gtk.Revealer):
         self.buttons.set_visible(bool(acts))
         for words, style, act, ready in acts:
             # Sem foco: o teclado continua a ir para o outro computador, e um Enter não carrega aqui.
-            button = Gtk.Button(label=words, can_focus=False, sensitive=ready)
-            button.connect('clicked', lambda _, act=act: act())
+            button = Gtk.Button(label=words, can_focus=False, sensitive=ready, opacity=1 if words else 0)
+            button.connect('clicked', lambda _, act=act: act and act())
             if style:
                 button.add_css_class(f'bn-{style}')
             self.buttons.append(button)

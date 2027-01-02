@@ -99,10 +99,12 @@ class Notes(Wall):
         after = 'este monitor fica livre' if self.projecting else 'a janela fecha'
         self.dock.tell('lost', scene('A ligação caiu', f'Volta sozinha. Se não voltar, {after}.', tone='warn', part=seconds / GRACE, still=True,
                                      clock=f'{seconds // 60}:{seconds % 60:02d}', acts=(('Encerrar agora', '', self.window.close, True),)))
+        self.ask_covered()
 
     def stay(self):
         if 'lost' in self.dock.scenes:
             self.dock.tell('lost', None)
+            self.ask_shows()
             self.dock.tell('back', scene('Ligado outra vez', THERE, 'object-select-symbolic', 'good', small=True), 2.6)
         return False
 

@@ -7,7 +7,8 @@ MOST, SIZE = 20, 128 << 20
 
 
 class Input:
-    def __init__(self, link, window, picture, say, escape):
+    def __init__(self, link, window, picture, say, escape, claims):
+        self.claims, self.strokes = claims, set()
         self.link, self.picture, self.say, self.escape = link, picture, say, escape
         self.held, self.key, self.files, self.sending = set(), '', [], False
         self.window, self.projecting, self.inhibited = window, MODE == 'project', False
@@ -28,7 +29,7 @@ class Input:
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         # O código do sistema é o do evdev mais 8, em Wayland e em X11.
         keys.connect('key-pressed', self.key_pressed)
-        keys.connect('key-released', lambda _c, _v, code, _s: self.press(KEY, code - 8, False))
+        keys.connect('key-released', lambda _c, _v, code, state: self.key_released(code - 8, state))
         window.add_controller(keys)
         window.connect('notify::is-active', self.focused)
         drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
@@ -92,8 +93,17 @@ class Input:
         if self.projecting and value == Gdk.KEY_F4 and state & Gdk.ModifierType.ALT_MASK:
             self.window.close()
             return True
-        self.press(KEY, code - 8, True)
+        again = code - 8 in self.strokes
+        self.strokes.add(code - 8)
+        # A repetição não volta a premir o que «Responder» acabou de largar.
+        if not self.claims(code - 8, HELD if again else DOWN, state) and not again:
+            self.press(KEY, code - 8, True)
         return True
+
+    def key_released(self, code, state):
+        self.strokes.discard(code)
+        if not self.claims(code, UP, state):
+            self.press(KEY, code, False)
 
     def focused(self, window, _spec):
         if window.is_active():
@@ -101,6 +111,8 @@ class Input:
             self.link.send(CLIPBOARD)
         else:
             self.release()
+            self.strokes.clear()
+            self.claims(None, UP, 0)
             self.link.send(CLIPBOARD_REQUEST)
 
     def dropped(self, _target, value, _x, _y):

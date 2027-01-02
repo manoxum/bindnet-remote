@@ -18,8 +18,10 @@ except Exception:
 VIEW, INFO, VIDEO, POINTER, LEAVE, BUTTON, SCROLL, KEY = 40, 42, 43, 45, 11, 13, 14, 15
 CLIPBOARD, CLIPBOARD_REQUEST, RESIZE, LOCKED, DROP_KEY, DROP_SENT, UAC_REFUSE = 20, 21, 71, 125, 128, 129, 131
 CROWD, PATH = 120, 132
+UAC_SEEN, UAC_REPLY, UAC_LINK = 133, 134, 135
 
 ADDRESS = urlsplit(os.environ.pop('BINDNET_VIEWER'))
+WINDOW_KEY = os.environ.pop('BINDNET_WINDOW_KEY', '')
 # MODE 'project': «Projetar neste monitor» — ecrã inteiro, sem barra, fixo no MONITOR escolhido.
 SECRET, TITLE, MODE, MONITOR = (ADDRESS.fragment.split('/') + [''] * 4)[:4]
 TITLE, MONITOR = unquote(TITLE) or 'Bindnet', unquote(MONITOR)

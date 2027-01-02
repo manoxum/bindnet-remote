@@ -1,4 +1,4 @@
-# O outro computador tem um UAC ou o bloqueio à frente. Daqui só se recusa: aceitar é lá.
+# O outro computador tem um UAC ou o bloqueio à frente e daqui não se vê: só se recusa, ou pede-se para passar a ver.
 REFUSABLE = f'{THERE} pede autorização de administrador.'
 UNSEEN = f'{THERE} pede uma autorização ou está bloqueado.'
 # O ajudante não aceita nada nos primeiros instantes de um pedido.
@@ -7,12 +7,13 @@ READY, ANSWER = 1000, 3
 
 class Wall:
     hiding = trying = 0
-    refusable = walled = armed = False
+    refusable = walled = armed = linkable = False
 
     def wall_says(self, title='Responda no outro computador', note='', icon='system-lock-screen-symbolic', part=None, ready=None):
         if not self.walled:
             return self.dock.tell('wall', None)
-        acts = (('Recusar', 'danger', self.refuse, self.armed if ready is None else ready), self.quit) if self.refusable else (self.quit,)
+        acts = [('Recusar', 'danger', self.refuse, self.armed if ready is None else ready)] if self.refusable else []
+        acts += ([('Permitir daqui', '', self.link_up, True)] if self.linkable else []) + [self.quit]
         self.dock.tell('wall', scene(title, note or (REFUSABLE if self.refusable else UNSEEN), icon, part=part, acts=acts))
 
     def may_refuse(self, may):
@@ -24,6 +25,19 @@ class Wall:
         self.wall_says()
         if may:
             self.trying = GLib.timeout_add(READY, self.ready)
+
+    def may_link(self, may):
+        """Se daqui se pode pedir para ver e responder a estes pedidos."""
+        self.ask.linkable = may
+        if may != self.linkable:
+            self.linkable = may
+            self.wall_says()
+
+    def link_up(self):
+        """O resto faz-se no Bindnet dos dois computadores."""
+        self.link.send(UAC_LINK)
+        self.linkable = self.ask.linkable = False
+        self.wall_says('Continue no Bindnet', f'Responda no {THERE} a este pedido e permita lá este computador. O código aparece no Bindnet daqui.')
 
     def stop_trying(self):
         if self.trying:
@@ -62,6 +76,8 @@ class Wall:
         self.hiding, self.walled = 0, False
         self.may_refuse(False)
         self.wall_says()
+        self.ask.nothing_there()
+        self.ask_shows()
         self.asked = 0.0  # dois UAC seguidos: o segundo também conta
         self.again('fim do ecrã seguro')
         return False

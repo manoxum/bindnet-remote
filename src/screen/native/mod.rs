@@ -7,6 +7,8 @@ use std::time::Duration;
 use tokio::process::Command;
 use tokio::time::Instant;
 
+use crate::wire::pane::{WINDOW_KEY, window_key};
+
 #[cfg(test)]
 mod tests;
 
@@ -19,6 +21,12 @@ const SCRIPT: &str = concat!(
     "\"\"\"\n",
     include_str!("dock/orb.py"),
     include_str!("dock/dock.py"),
+    include_str!("ask/still.py"),
+    include_str!("ask/hand.py"),
+    include_str!("ask/ask.py"),
+    include_str!("ask/words.py"),
+    include_str!("ask/sheet.py"),
+    include_str!("ask/asking.py"),
     include_str!("dock/wall.py"),
     include_str!("dock/notes.py"),
     include_str!("shape.py"),
@@ -34,7 +42,7 @@ const SETTLED: Duration = Duration::from_secs(5);
 pub fn open(address: &str, instead: fn(&str)) -> bool {
     let mut program = Command::new(PYTHON);
     // O endereço leva o segredo da janela: no ambiente, e não nos argumentos que o `ps` mostra.
-    program.args(["-I", "-c", SCRIPT]).env("BINDNET_VIEWER", address).stdin(Stdio::null()).stdout(Stdio::null());
+    program.args(["-I", "-c", SCRIPT]).env("BINDNET_VIEWER", address).env(WINDOW_KEY, window_key()).stdin(Stdio::null()).stdout(Stdio::null());
     let Ok(mut child) = program.spawn() else { return false };
     let (address, started) = (address.to_string(), Instant::now());
     tokio::spawn(async move {
