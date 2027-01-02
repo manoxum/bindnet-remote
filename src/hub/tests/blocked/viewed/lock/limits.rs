@@ -77,12 +77,12 @@ async fn silence_is_never_a_wrong_pin() {
     look(&lock.0.a, pass(9)).await;
     assert_eq!(lock.told(), [Told::Silent.write()]);
     assert_eq!(lock.says(PIN).await, [Told::Silent.write()], "a janela nunca fica sem resposta");
-    ASKED.take();
+    lock.shuts().await;
     lock.opens().await;
     assert!(lock.types(Outcome::Untried).await.is_empty());
     look(&lock.0.a, pass(9)).await;
     assert_eq!(lock.told(), [Told::Untried(0).write()], "o PIN saiu daqui: não se diz o contrário");
-    ASKED.take();
+    lock.shuts().await;
     lock.opens().await;
     lock.says(PIN).await;
     let offer = lock.ready().await.message().to_vec();
