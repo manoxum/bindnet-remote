@@ -66,7 +66,8 @@ impl<K: Keeper> Desk<K> {
         // Se isto não se guardar, fica gasta.
         match done.outcome {
             Outcome::Untried => _ = self.keeper.change(|attempts| answer.give_back(attempts)),
-            Outcome::Opened if done.ours => _ = self.keeper.change(Attempts::reset),
+            // As seguidas ficam: a cara ou o dedo do dono podem ter aberto com um PIN errado a meio.
+            Outcome::Opened if done.ours => _ = self.keeper.change(Attempts::opened),
             Outcome::Opened => _ = self.keeper.change(Attempts::unlocked),
             Outcome::Wrong => {}
         }

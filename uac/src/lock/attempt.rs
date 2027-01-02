@@ -30,7 +30,7 @@ pub trait Stage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Attempted {
     pub outcome: Outcome,
-    /// Abriu sem ninguém mexer cá: foi este PIN. Só então se esquecem as falhas seguidas.
+    /// Abriu sem ninguém mexer cá: terá sido este PIN, ou a cara ou o dedo do dono. Só então não conta como falha.
     pub ours: bool,
 }
 

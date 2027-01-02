@@ -34,7 +34,13 @@ impl Attempts {
         self.lock = 0;
     }
 
-    /// Começa tudo de novo: um PIN de longe abriu (`Opened`), ou alguém escolheu «Voltar a permitir» à frente do computador.
+    /// Abriu-se logo a seguir a um PIN de longe: essa não foi uma falha. O serviço pode já ter visto o desbloqueio, por isso não
+    /// se confere como estavam. As falhas de antes ficam.
+    pub fn opened(&mut self) {
+        (self.lock, self.streak) = (0, self.streak.saturating_sub(1));
+    }
+
+    /// Começa tudo de novo: alguém escolheu «Voltar a permitir» à frente do computador.
     pub fn reset(&mut self) {
         *self = Self::default();
     }

@@ -20,6 +20,9 @@ pub(super) struct Local {
     touched: bool,
 }
 
+/// Quem mexeu há menos do que isto ainda pode estar ali, a pensar ou a meio de escrever.
+const RECENT: u32 = 10_000;
+
 /// O contador dá a volta ao fim de 49 dias.
 fn newer(one: u32, other: u32) -> bool {
     one.wrapping_sub(other) as i32 > 0
@@ -32,6 +35,13 @@ impl Local {
         // Não se sabendo, conta como local.
         self.touched |= self.since.is_some_and(|since| last.is_none_or(|last| newer(last, since)));
         self.touched && !before
+    }
+
+    /// Começa de novo, já a contar com quem mexeu há pouco. O que este ajudante injetou no PIN anterior não é ninguém.
+    fn restart(&mut self, now: u32) {
+        let recent = now.wrapping_sub(RECENT);
+        let ours = self.injected.map(|at| at.wrapping_add(SLACK)).filter(|at| newer(*at, recent));
+        *self = Self { since: Some(ours.unwrap_or(recent)), injected: self.injected, touched: false };
     }
 
     /// O que se acabou de injetar não é local.
@@ -77,10 +87,10 @@ pub fn begin(again: bool) {
     }
 }
 
-/// Começa a contar de agora, esquecendo o que houve: para cada PIN que chega.
+/// Para cada PIN que chega.
 pub fn restart() {
     // SAFETY: sem argumentos.
-    *state() = Local { since: Some(unsafe { GetTickCount() }), ..Local::default() };
+    state().restart(unsafe { GetTickCount() });
 }
 
 pub fn touched() -> bool {
@@ -102,46 +112,4 @@ pub(super) fn own<T>(inject: impl FnOnce() -> T) -> T {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_what_the_helper_did_not_inject_is_local() {
-        let mut local = Local::default();
-        local.see(Some(900));
-        local.see(None);
-        assert!(!local.touched, "ainda não se está a ver");
-        local.since = Some(1000);
-        local.see(Some(1000));
-        local.own(2000);
-        local.see(Some(2000 + SLACK));
-        assert!(!local.touched, "é o que se injetou");
-        assert!(local.see(Some(2001 + SLACK)), "diz-se quando fica preso");
-        assert!(!local.see(Some(5000)), "e só uma vez");
-        assert!(local.touched);
-        local.own(9000);
-        local.see(Some(9000));
-        assert!(local.touched, "até o pedido fechar");
-    }
-
-    #[test]
-    fn the_clock_wraps_and_doubt_is_local() {
-        let mut local = Local { since: Some(u32::MAX - 5), ..Local::default() };
-        local.see(Some(u32::MAX - 6));
-        assert!(!local.touched);
-        local.own(u32::MAX - 5);
-        local.see(Some(10));
-        assert!(!local.touched, "a folga passa a volta do relógio");
-        local.see(Some(60));
-        assert!(local.touched);
-        let mut local = Local { since: Some(5), ..Local::default() };
-        local.see(None);
-        assert!(local.touched);
-    }
-
-    /// Só lê; o estado do processo não se mexe.
-    #[test]
-    fn windows_says_when_the_last_input_was() {
-        assert!(last().is_some());
-    }
-}
+mod tests;

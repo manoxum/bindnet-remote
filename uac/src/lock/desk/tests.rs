@@ -59,8 +59,29 @@ fn what_happened_is_told_and_counted() {
         desk.keeper.done = Attempted { outcome, ours };
         assert_eq!(once(&me, &pinned, &mut desk), Some(outcome));
         assert_eq!(desk.keeper.kept.left(), left, "{outcome:?}");
-        // Só um PIN de longe que abriu esquece as seguidas.
-        assert_eq!(desk.keeper.kept == Attempts::default(), ours);
+        // Abrir nunca apaga a falha de antes, e só conta como outra se alguém mexeu cá.
+        let mut more = 0;
+        desk.keeper.done = Attempted { outcome: Outcome::Wrong, ours: false };
+        while desk.keeper.kept.left() > 0 {
+            once(&me, &pinned, &mut desk);
+            desk.keeper.kept.unlocked();
+            more += 1;
+        }
+        assert_eq!(more, STREAK - if ours || outcome == Outcome::Untried { 1 } else { 2 }, "{outcome:?}");
+    }
+}
+
+/// O serviço vê o desbloqueio ao mesmo tempo que o ajudante, e pode guardar primeiro.
+#[test]
+fn a_right_pin_never_counts_as_a_failure() {
+    let mut attempts = Attempts::default();
+    for first in [false, true].repeat(9) {
+        attempts.spend(attempts.left()).unwrap();
+        if first {
+            attempts.unlocked();
+        }
+        attempts.opened();
+        assert_eq!(attempts, Attempts::default());
     }
 }
 

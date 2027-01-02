@@ -43,7 +43,9 @@ impl Hub {
             return;
         }
         self.uac.unlock.open = matches!(said, Heard::Open);
-        for (node, pin) in std::mem::take(&mut self.uac.unlock.waiting) {
+        // Só ao fechar: o que se entregou a seguir a abrir já é deste canal.
+        let lost = if self.uac.unlock.open { VecDeque::new() } else { std::mem::take(&mut self.uac.unlock.waiting) };
+        for (node, pin) in lost {
             if let Some(node) = node.filter(|_| !pin) {
                 self.unlock_says(&node, vec![]);
             }
