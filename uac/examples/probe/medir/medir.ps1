@@ -3,6 +3,8 @@
 # estão premidas e conta os quadrados do ecrã que mudam.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File medir.ps1 -Programa <probe.exe> -Sha256 <o que se acabou de compilar>
 param([Parameter(Mandatory)][string]$Programa, [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$Sha256,
+  # Os sons já feitos, para um Windows sem voz em português.
+  [string]$Sons,
   # Só para testar este guião: a parte elevada corre sem elevação, e por isso falha ao criar a pasta.
   [switch]$SemElevar)
 $ErrorActionPreference = 'Stop'
@@ -75,7 +77,7 @@ $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($elevated
 if ((New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   'abra isto numa janela normal, e não como administrador'; exit 1
 }
-$voice = New-Voice
+$voice = New-Voice $Sons
 $machine = Show-Machine
 if (-not $SemElevar) { Show-Notice }
 if (-not (Test-Voice $voice)) { 'sem voz não se mede: nada foi aberto'; exit 1 }
