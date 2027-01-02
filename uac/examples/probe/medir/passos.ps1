@@ -29,9 +29,9 @@ function Show-Notice {
       '#1 - Use o ecrã, o rato e o teclado deste computador.',
       "#2 - $(if ($open) { 'O AnyDesk ainda está aberto. Feche-o, por favor.' } else { 'O AnyDesk está fechado. Muito bem.' })",
       '#3 - Desligue a projeção deste ecrã, se estiver ligada.', '',
-      'O teste vê que janelas abrem, se usou o rato ou o teclado, e se carregou em Ctrl e Alt.',
+      'Regista que programas e janelas abrem, quanto do ecrã muda, se usou o rato ou o teclado, se carregou em Ctrl e Alt, e a versão e definições deste Windows.',
       'Não grava imagens, nem o que escreve.',
-      'Se alguém estiver ligado de longe, feche esta janela.'
+      'Se alguém estiver ligado de longe, também pelo Bindnet, feche esta janela.'
     if (-not $open) { break }
     Write-Host '  Para fechar o AnyDesk: carregue na seta ^ junto ao relógio, depois com o botão direito no AnyDesk, e em Sair.' -ForegroundColor Yellow
     Write-Host '  Se ele não fechar e ninguém estiver ligado, escreva continuar.'
@@ -117,12 +117,12 @@ function Invoke-Session($voice) {
   $said = @{ Opened = 0; Tries = @() }
   Show-Step 'PASSO 3 de 4 - O TESTE' 'Uma voz vai dizer-lhe o que fazer. Só tem de a seguir.', '',
     '#1 - Carregue em Enter e tire as mãos do rato e do teclado.',
-    '#2 - O Windows vai pedir autorização. O rato mexe-se sozinho, é normal. Espere pela voz.',
-    '#3 - Quando a voz pedir, carregue uma vez na tecla Ctrl.',
-    '#4 - Depois, a voz pede três vezes Ctrl + Alt + Delete. Se abrir um menu, escolha Cancelar.',
+    '#2 - O Windows vai pedir autorização. Não toque em nada até ouvir a voz. O rato mexe-se sozinho, é normal.',
+    '#3 - Quando a voz pedir, segure só a tecla Ctrl durante um segundo, e largue.',
+    '#4 - Depois, a voz pede três vezes: segure Ctrl e Alt, conte até dois, e carregue em Delete. Se abrir um menu, escolha só Cancelar, nunca «Alterar palavra-passe».',
     '#5 - Quando a voz disser «Já está», carregue em Não.', '',
     'O pedido vai tapar esta janela. Tire-lhe uma foto agora, e filme se quiser.',
-    'Se passarem 30 segundos sem voz, faça os pontos #3 a #5 sozinho, com 12 segundos entre cada vez.'
+    'Se não ouvir a voz, conte 30 segundos desde que vê o pedido, nunca antes. Depois faça os pontos #3 a #5, com 12 segundos entre cada vez.'
   do {
     Read-Host '  Quando estiver pronto, carregue em Enter e tire as mãos' | Out-Null
     $said.Opened++
@@ -132,8 +132,8 @@ function Invoke-Session($voice) {
     if ($again) { Write-Host '  O pedido fechou-se cedo demais. Vamos repetir só mais uma vez.' -ForegroundColor Yellow }
   } while ($again)
   Show-Step 'PASSO 4 de 4 - CONTE-NOS COMO CORREU' 'São poucas perguntas. Responda s para sim e n para não.'
-  $said.Heard = Read-Answer '#1 - Conseguiu ouvir a voz?' 's', 'n'
-  $said.Menus = Read-Answer '#2 - Quantas vezes lhe apareceu o menu do Windows?' '0', '1', '2', '3'
+  $said.Heard = Read-Answer '#1 - Com o pedido à frente, ouviu a voz?' 's', 'n'
+  $said.Menus = Read-Answer '#2 - Com o pedido à frente, quantas vezes lhe apareceu o menu do Windows?' '0', '1', '2', '3'
   $said.Left = if ($said.Menus -ne '0') { Read-Answer '#2 - Depois de escolher Cancelar, o pedido continuava lá?' 's', 'n' } else { '-' }
   $said.Who = if ((Read-Answer '#3 - Foi você que carregou em Não?' 's', 'n') -eq 's') { 'nao' } else { 'sozinho' }
   $said.Asked = Read-Answer '#4 - O Windows pediu-lhe uma senha?' 's', 'n'
