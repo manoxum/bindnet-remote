@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use super::channel::Role;
 use super::keys::Ephemeral;
-use super::{ANSWER, Channel, Hello, OFFER};
+use super::{ANSWER, Channel, Hello, KEYS, OFFER};
 use crate::helper::{BAD_LIMIT, MAX_CONTROLLERS};
 use crate::identity::{Identity, PublicKey, verify};
 use crate::{CHALLENGE_SIZE, Mode, Refused};
@@ -64,7 +64,7 @@ impl Offer {
         // Uma resposta à sessão anterior pode só ter-se atrasado: não conta.
         self.bad += u32::from(matches!(hello, Err(Refused::Malformed | Refused::Signature)));
         let hello = hello?;
-        let keys = self.ephemeral.take().ok_or(Refused::Busy)?.agree(&hello.ephemeral, &self.message, answer)?;
+        let keys = self.ephemeral.take().ok_or(Refused::Busy)?.agree(&hello.ephemeral, KEYS, [&self.message, answer])?;
         Ok((hello.identity, Channel::new(Role::Helper, keys.to_viewer, keys.to_helper, self.started, now)))
     }
 

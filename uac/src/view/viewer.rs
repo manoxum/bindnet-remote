@@ -4,7 +4,7 @@ use std::time::Instant;
 use super::channel::Role;
 use super::keys::Ephemeral;
 use super::offer::{ANSWERED, OFFERED, session};
-use super::{ANSWER, Channel, Hello, OFFER};
+use super::{ANSWER, Channel, Hello, KEYS, OFFER};
 use crate::Refused;
 use crate::identity::{Identity, PublicKey, verify};
 
@@ -26,6 +26,6 @@ pub fn view(identity: &Identity, pinned: &PublicKey, challenge: &[u8], offer: &[
     let mut answer = Hello { session: hello.session, identity: identity.public(), ephemeral: ephemeral.public }.write(ANSWER);
     let signed = identity.sign(ANSWERED, &[offer, &answer]);
     answer.extend_from_slice(&signed);
-    let keys = ephemeral.agree(&hello.ephemeral, offer, &answer)?;
+    let keys = ephemeral.agree(&hello.ephemeral, KEYS, [offer, &answer])?;
     Ok((answer, Channel::new(Role::Viewer, keys.to_helper, keys.to_viewer, now, now)))
 }

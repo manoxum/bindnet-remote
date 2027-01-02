@@ -6,6 +6,7 @@ mod gesture;
 mod held;
 mod helper;
 mod identity;
+pub mod lock;
 mod mode;
 mod policy;
 mod retire;

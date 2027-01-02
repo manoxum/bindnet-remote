@@ -8,12 +8,12 @@ use ring::rand::SystemRandom;
 
 use crate::Refused;
 
-pub(super) struct Ephemeral {
+pub(crate) struct Ephemeral {
     secret: EphemeralPrivateKey,
     pub public: [u8; 32],
 }
 
-pub(super) struct Pair {
+pub(crate) struct Pair {
     pub to_viewer: LessSafeKey,
     pub to_helper: LessSafeKey,
 }
@@ -25,8 +25,8 @@ impl Ephemeral {
         Some(Self { secret, public })
     }
 
-    /// Gasta a chave. O `ring` recusa uma chave do outro lado que dê um segredo nulo.
-    pub fn agree(self, peer: &[u8; 32], offer: &[u8], answer: &[u8]) -> Result<Pair, Refused> {
+    /// Gasta a chave. `label` separa os usos: as de ver um UAC não servem no PIN. O `ring` recusa uma chave do outro lado que dê um segredo nulo.
+    pub fn agree(self, peer: &[u8; 32], label: &[u8], [offer, answer]: [&[u8]; 2]) -> Result<Pair, Refused> {
         // Os dois têm tamanho fixo: juntos não há duas leituras.
         let mut said = Context::new(&SHA256);
         said.update(offer);
@@ -35,7 +35,7 @@ impl Ephemeral {
         agree_ephemeral(self.secret, &UnparsedPublicKey::new(&X25519, peer), |shared| {
             let root = salt.extract(shared);
             let key = |way: &[u8]| {
-                let parts = [b"bindnet-uac view 1 ".as_slice(), way];
+                let parts = [label, way];
                 root.expand(&parts, &CHACHA20_POLY1305).map(|bytes| LessSafeKey::new(UnboundKey::from(bytes)))
             };
             Some(Pair { to_viewer: key(b"to viewer").ok()?, to_helper: key(b"to helper").ok()? })
