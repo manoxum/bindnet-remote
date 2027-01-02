@@ -1,5 +1,6 @@
 //! O que se diz quando um pedido não se mostra ou não se sabe como acabou, e até quando.
 use super::*;
+use crate::screen::win::show::notes::scene::Ring;
 
 fn after(pane: Pane, now: Instant) -> Ask {
     let mut ask = armed(now);
@@ -39,5 +40,24 @@ fn only_an_unknown_result_outlives_the_prompt() {
         assert!(ask.busy());
         ask.expire(at(now, 120_000));
         assert_eq!(ask.busy(), stays);
+    }
+}
+
+#[test]
+fn the_next_prompt_has_its_own_time() {
+    let now = Instant::now();
+    let ring = |ask: &Ask, now| ask.scene("X", now).unwrap().ring;
+    for pane in [Pane::Identity, Pane::Unknown] {
+        for read in [false, true] {
+            let mut ask = after(pane.clone(), now);
+            if read {
+                ask.understood();
+            }
+            ask.take(picture(8, (456, 376)), at(now, 110_000));
+            assert_eq!(ring(&ask, at(now, 110_000)), Some(Ring::Part(1.0)));
+            // Uma imagem nova do mesmo pedido não lhe dá mais tempo.
+            ask.take(picture(9, (456, 376)), at(now, 140_000));
+            assert_eq!(ring(&ask, at(now, 140_000)), Some(Ring::Part(0.75)));
+        }
     }
 }

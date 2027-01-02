@@ -49,7 +49,8 @@ impl Peer {
     /// O que a pessoa fez no pedido, com o número da imagem que tinha à frente.
     pub fn reply_view(&mut self, reply: Reply) {
         let Some(viewing) = self.view.as_mut() else { return };
-        viewing.answered |= matches!(reply, Reply::Click(..) | Reply::Press(..));
+        // Quem vai responder lá vê lá como acabou.
+        viewing.answered = reply != Reply::Leave && (viewing.answered || matches!(reply, Reply::Click(..) | Reply::Press(..)));
         let challenge = viewing.challenge.clone();
         self.say_view(&reply.write());
         if reply == Reply::Leave {

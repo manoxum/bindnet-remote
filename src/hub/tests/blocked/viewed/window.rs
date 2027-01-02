@@ -93,6 +93,8 @@ async fn a_prompt_left_for_there_does_not_come_back() {
     let mut case = Case::new("la").await;
     case.seen().await;
     panes(&mut case.shown);
+    // Mesmo tendo carregado antes: quem vai responder lá não fica na dúvida.
+    case.window_says(Reply::Press(1, Key::Enter).write()).await;
     case.window_says(Reply::Leave.write()).await;
     assert_eq!(panes(&mut case.shown), [Pane::Gone]);
     case.b.input(Input::UacView(vec![]));

@@ -75,13 +75,16 @@ impl Ask {
                 if self.phase != Phase::Seen && self.size() != Some(size) {
                     (self.phase, self.restart, self.due) = (Phase::Arming, true, false);
                 }
+                // Um pedido novo tem o tempo todo, mesmo depois de outro ter corrido mal.
+                if self.shot.is_none() {
+                    self.since = Some(now);
+                }
                 self.made += 1;
                 let pixels = pixels.as_chunks::<3>().0.iter().flat_map(|[blue, green, red]| [*blue, *green, *red, 0]).collect();
                 let shot = Shot { id: self.made, number, size, word, pixels };
                 self.still.arrived(self.shot.as_deref(), &shot);
                 self.shot = Some(Rc::new(shot));
                 (self.painted, self.told, self.touched, self.trouble) = (None, false, None, None);
-                self.since.get_or_insert(now);
             }
             Pane::Again if self.open() => {
                 (self.again, self.slack) = (true, (self.slack + SLOWER).min(SLOWEST));
