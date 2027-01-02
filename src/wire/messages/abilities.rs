@@ -141,10 +141,9 @@ impl Abilities {
         signs_windows: cfg!(any(target_os = "linux", windows)),
         signs_lock: cfg!(any(target_os = "linux", windows)),
         uac_refusals: cfg!(any(windows, test)),
-        // Ainda não há janela que o mostre.
-        shows_uac: cfg!(test),
-        // Desligado até ao ensaio.
-        unlocks: cfg!(test),
+        // Só no ramo do ensaio: no «main» continuam desligados até se provar com um Windows verdadeiro.
+        shows_uac: cfg!(any(target_os = "linux", windows, test)),
+        unlocks: cfg!(any(target_os = "linux", windows, test)),
     };
 
     /// Lidas de um HELLO.
