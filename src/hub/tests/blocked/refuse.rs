@@ -11,8 +11,13 @@ fn challenge(mark: u8) -> Vec<u8> {
     [mark].into_iter().chain([7; 16]).collect()
 }
 
+/// Uma por teste: dois ao mesmo tempo a criar a mesma chave liam-na a meio.
+fn folder() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("bindnet-recusa-janela-{}-{:?}", std::process::id(), std::thread::current().id()))
+}
+
 fn with_keys(computer: &Computer) {
-    let dir = std::env::temp_dir().join(format!("bindnet-recusa-janela-{}", std::process::id()));
+    let dir = folder();
     let _ = computer.events.send(Event::Look(Box::new(move |hub| hub.dir = dir)));
 }
 
@@ -20,7 +25,7 @@ fn with_keys(computer: &Computer) {
 async fn authorize(a: &Computer, b: &Computer) {
     with_keys(a);
     settle().await;
-    let dir = std::env::temp_dir().join(format!("bindnet-recusa-janela-{}", std::process::id()));
+    let dir = folder();
     let key = keys::identity(&dir, ID).unwrap().public();
     AUTHORIZED.with_borrow_mut(|keys| *keys = vec![key]);
     let _ = b.events.send(Event::Look(Box::new(move |hub| hub.peers.get_mut(ID).unwrap().trust.theirs = Some(key))));

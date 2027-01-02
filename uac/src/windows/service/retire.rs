@@ -51,14 +51,25 @@ fn serve(line: &mut Line, stop: HANDLE, ours: impl Fn(Option<u32>) -> bool, mut 
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
     use std::io::{Read, Write};
     use std::sync::Mutex;
 
     use bindnet_uac::{RETIRE_SIZE, retire};
 
     use super::*;
-    use crate::windows::pipe::tests::{agent, line};
+    use crate::windows::pipe::tests::line;
     use crate::windows::system::event;
+
+    /// Quem é de outra sessão pode ser largado logo ao entrar: aqui isso não é uma falha.
+    fn enter(name: &str) -> File {
+        loop {
+            if let Ok(file) = File::options().read(true).write(true).open(name) {
+                return file;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
 
     /// Com o serviço a correr noutro fio, faz os pedidos e diz o que ele respondeu e o que retirou.
     fn asked(name: &str, ours: bool, messages: &[Vec<u8>]) -> (Vec<Option<u8>>, Vec<PublicKey>) {
@@ -77,7 +88,7 @@ mod tests {
             });
             let pipe = ready.recv().unwrap();
             let ask = |message: &Vec<u8>| {
-                let (mut agent, mut answer) = (agent(&pipe), [7]);
+                let (mut agent, mut answer) = (enter(&pipe), [7]);
                 let _ = agent.write_all(message);
                 agent.read_exact(&mut answer).ok().map(|()| answer[0])
             };
