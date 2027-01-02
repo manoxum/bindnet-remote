@@ -9,9 +9,9 @@ use super::report::line;
 use super::{Result, consent, window};
 
 /// A pessoa lê e carrega ao seu ritmo.
-const WAIT: Duration = Duration::from_secs(120);
-const LONGEST: Duration = Duration::from_secs(280);
-/// Um pedido para o Ctrl+Alt+Del e outro para o bloqueio.
+const WAIT: Duration = Duration::from_secs(180);
+const LONGEST: Duration = Duration::from_secs(420);
+/// Pelo menos um pedido para o Ctrl+Alt+Del e outro para o bloqueio; quantos se abriram, di-lo o guião.
 const PROMPTS: usize = 2;
 /// Vistos os dois e o bloqueio, sem pedidos durante isto, acabou.
 const QUIET: Duration = Duration::from_secs(5);
@@ -57,12 +57,24 @@ pub fn run() -> Result {
     let (mut told, mut seen, mut last) = (Told::default(), Vec::<u32>::new(), Instant::now());
     // O que instalou a medição pode ainda estar a fechar-se: não conta.
     let (before, mut locked) = (consent::named(session), false);
+    let mut known: Vec<u32> = consent::all(session).into_iter().map(|(pid, _)| pid).collect();
     let started = Instant::now();
+    let (mut second, mut reads, mut gap, mut before_this) = (started, 0u32, Duration::ZERO, started);
     loop {
         let turn = Instant::now();
-        let (asking, flags) = (consent::named(session), lock(session));
+        reads += 1;
+        gap = gap.max(turn - before_this);
+        before_this = turn;
+        // Prova de que se esteve sempre a olhar, também quando nada muda.
+        if turn - second >= Duration::from_secs(1) {
+            line(&format!("leituras: {reads}, maior pausa {} ms", gap.as_millis()));
+            (second, reads, gap) = (turn, 0, Duration::ZERO);
+        }
+        let (running, flags, safe) = (consent::all(session), lock(session), secure());
+        let named = |name: &str| running.iter().filter(|(_, its)| its.eq_ignore_ascii_case(name)).map(|(pid, _)| *pid).collect::<Vec<_>>();
+        let asking = named("consent.exe");
         told.tell("pedidos", format!("{asking:?}"));
-        told.tell("secretária segura", secure().to_string());
+        told.tell("secretária segura", safe.to_string());
         told.tell(
             "bloqueio",
             match flags {
@@ -75,7 +87,15 @@ pub fn run() -> Result {
             "em foco",
             window::asking(session).map_or_else(|why| format!("não é o pedido ({why})"), |window| format!("é o pedido: {}", window::summary(&window))),
         );
-        told.tell("ecrã do Windows (LogonUI)", format!("{:?}", consent::running(session, "LogonUI.exe")));
+        told.tell("ecrã do Windows (LogonUI)", format!("{:?}", named("LogonUI.exe")));
+        // Se outro programa desenhar um ecrã por cima do pedido, é aqui que se vê qual. Só nomes de ficheiro e classes.
+        if safe {
+            for (pid, name) in running.iter().filter(|(pid, _)| !known.contains(pid)) {
+                line(&format!("processo novo com a secretária segura: {name} {pid}"));
+            }
+            told.tell("janelas", window::shown().iter().map(window::summary).collect::<Vec<_>>().join(" | "));
+        }
+        known = running.iter().map(|(pid, _)| *pid).collect();
         locked |= flags == Some(0);
         if !asking.is_empty() || flags != Some(1) {
             last = turn;

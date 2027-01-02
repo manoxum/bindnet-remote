@@ -16,7 +16,7 @@ use super::{Result, report, spawn};
 
 pub const NAME: &str = "BindnetUacProbe";
 /// Acima disto o ensaio é morto.
-pub const LONGEST: Duration = Duration::from_secs(300);
+pub const LONGEST: Duration = Duration::from_secs(440);
 /// Qual dos ensaios se lança.
 static WHAT: OnceLock<&str> = OnceLock::new();
 static STOP: AtomicBool = AtomicBool::new(false);

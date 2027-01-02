@@ -87,10 +87,15 @@ unsafe extern "system" fn collect(handle: HWND, into: LPARAM) -> i32 {
 
 /// As janelas de topo visíveis destes processos, nesta secretária.
 pub fn listed(processes: &[u32]) -> Vec<String> {
+    shown().into_iter().filter(|one| processes.contains(&one.pid)).map(|one| summary(&one)).collect()
+}
+
+/// Todas as janelas de topo visíveis, nesta secretária, da de cima para a de baixo.
+pub fn shown() -> Vec<Window> {
     let mut all: Vec<HWND> = Vec::new();
     // SAFETY: o vetor vive durante a chamada.
     unsafe { EnumWindows(Some(collect), (&raw mut all) as LPARAM) };
     // SAFETY: só se pergunta por um identificador.
     let visible = all.into_iter().filter(|one| unsafe { IsWindowVisible(*one) } != 0);
-    visible.filter_map(describe).filter(|one| processes.contains(&one.pid)).map(|one| summary(&one)).collect()
+    visible.filter_map(describe).collect()
 }

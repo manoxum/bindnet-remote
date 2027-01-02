@@ -11,7 +11,7 @@ use windows_sys::Win32::UI::Shell::IsUserAnAdmin;
 use super::system::{failed, program_files, wide};
 use super::{Result, folder, report, service};
 
-const LIMIT: Duration = Duration::from_secs(315);
+const LIMIT: Duration = Duration::from_secs(455);
 
 /// Ao sair, também em erro: parar, apagar e fechar.
 struct Service(SC_HANDLE);

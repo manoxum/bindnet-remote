@@ -66,6 +66,7 @@ Show-Machine
 if (-not $SemElevar) {
   ''
   'São três pedidos de administrador. Ao primeiro responda «Sim»: é o que instala a medição, que se apaga no fim.'
+  while ((Get-Process AnyDesk -ErrorAction SilentlyContinue) -and (Read-Answer 'O AnyDesk está a correr. Feche-o e carregue em Enter, ou escreva continuar' '', 'continuar') -ne 'continuar') { }
   Read-Host 'Carregue em Enter para começar' | Out-Null
 }
 $pipe = New-Object IO.Pipes.NamedPipeServerStream($name, [IO.Pipes.PipeDirection]::In, 1, [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous)

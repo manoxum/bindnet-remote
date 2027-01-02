@@ -16,6 +16,11 @@ pub fn named(session: u32) -> Vec<u32> {
 
 /// Todos os processos com esse nome na sessão.
 pub fn running(session: u32, name: &str) -> Vec<u32> {
+    all(session).into_iter().filter(|(_, its)| its.eq_ignore_ascii_case(name)).map(|(pid, _)| pid).collect()
+}
+
+/// Todos os processos da sessão, com o nome do ficheiro.
+pub fn all(session: u32) -> Vec<(u32, String)> {
     let mut found = Vec::new();
     // SAFETY: a estrutura leva o seu tamanho; o instantâneo fecha-se.
     unsafe {
@@ -29,8 +34,8 @@ pub fn running(session: u32, name: &str) -> Vec<u32> {
         let mut more = Process32FirstW(snapshot.0, &mut entry) != 0;
         while more {
             let (pid, mut its) = (entry.th32ProcessID, 0);
-            if from_wide(&entry.szExeFile).eq_ignore_ascii_case(name) && ProcessIdToSessionId(pid, &mut its) != 0 && its == session {
-                found.push(pid);
+            if ProcessIdToSessionId(pid, &mut its) != 0 && its == session {
+                found.push((pid, from_wide(&entry.szExeFile)));
             }
             more = Process32NextW(snapshot.0, &mut entry) != 0;
         }
