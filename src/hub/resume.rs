@@ -43,8 +43,10 @@ pub(super) fn absent(peer: &Peer) -> &'static str {
 
 impl Hub {
     /// Caiu o último canal. Perder o acordo não passa por aqui: chama `lose` e não espera nada.
-    pub(super) fn drop_out(&mut self, node: &str) {
+    pub(in crate::hub) fn drop_out(&mut self, node: &str) {
         let Some(peer) = self.peers.get_mut(node) else { return };
+        // Antes de guardar a janela: ela fica aberta, e o pedido que mostrava já não vale.
+        peer.view_gone(false);
         let since = peer.dropped;
         let waits = !peer.frameless && !peer.node.mobile && peer.by_adb().is_none();
         let kept = peer.window.take_if(|_| waits);

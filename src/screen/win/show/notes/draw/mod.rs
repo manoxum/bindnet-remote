@@ -7,7 +7,7 @@ use super::layout::{CLOCK, LINE, NAME, PUSH, Place, Plan, SMALL, TEXT, TITLE};
 use super::scene::{Button, Look, Scene, Size, clock};
 pub use letters::measure;
 use letters::{fill, font, write};
-use orb::{BADGE, CARD, DIM, INK, Mood, PRIMARY, Rgb, WARN, rgb};
+use orb::{BADGE, CARD, DANGER, DIM, INK, Mood, PRIMARY, Rgb, WARN, rgb};
 
 mod letters;
 mod logo;
@@ -18,7 +18,6 @@ mod shots;
 const MUTED: Rgb = rgb(0x1d2534);
 const EDGE: Rgb = rgb(0x2a3448);
 const SHELL: Rgb = rgb(0x07090f);
-const DANGER: Rgb = rgb(0xf07076);
 
 /// O que se desenha de uma vez.
 pub struct View<'a> {

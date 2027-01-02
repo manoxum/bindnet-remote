@@ -37,7 +37,7 @@ impl Notes {
                 link.view(Some("pedido na doca"));
             }
             // Os de um pedido de UAC tratam-se em `ask/heard.rs`.
-            Some(Press::Answer | Press::There) | None => return,
+            Some(Press::Answer | Press::There | Press::Understood) | None => return,
         }
         self.show();
     }

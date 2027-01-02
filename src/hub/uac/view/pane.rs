@@ -78,7 +78,7 @@ impl Peer {
     }
 
     /// A conversa acabou; `known`: sabe-se como.
-    pub(super) fn view_gone(&mut self, known: bool) {
+    pub(in crate::hub) fn view_gone(&mut self, known: bool) {
         if let Some(viewing) = self.view.take() {
             self.pane(if viewing.answered && !known { &Pane::Unknown } else { &Pane::Gone });
         }

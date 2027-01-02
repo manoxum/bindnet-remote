@@ -3,10 +3,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::super::scene::{Button, Look, Press, Ring, Scene, Size, Tone};
-use super::{Ask, Phase};
-
-/// O que o Windows espera por uma resposta.
-const LASTS: f64 = 120.0;
+use super::{Ask, LASTS, Phase};
 
 /// Uma imagem do pedido, pronta a pintar.
 pub struct Shot {
@@ -48,7 +45,7 @@ impl Sheet {
 
 impl Ask {
     pub fn scene(&self, there: &str, now: Instant) -> Option<Scene> {
-        let shot = self.shot.clone()?;
+        let Some(shot) = self.shot.clone() else { return self.troubled(there) };
         let (armed, arming) = (self.phase == Phase::Armed, self.arming());
         let gone = self.since.map_or(0.0, |since| (now - since).as_secs_f64().floor());
         let note = match () {

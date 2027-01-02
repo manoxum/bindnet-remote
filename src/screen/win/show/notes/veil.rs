@@ -8,6 +8,8 @@ use windows_sys::w;
 use super::dock::Area;
 use super::scene::{Ring, Scene};
 
+/// O sinal de que há um pedido ou o bloqueio à frente.
+pub const SHIELD: &str = "\u{ea18}";
 /// De 255: a imagem fica com 60 % da luz.
 const DARK: u8 = 102;
 
@@ -46,9 +48,9 @@ impl Veil {
     }
 }
 
-/// Com a ligação caída, ou à espera de que a imagem volte, o que se vê já passou; com um pedido de UAC, o que conta está na doca.
+/// Com a ligação caída, ou à espera de que a imagem volte, o que se vê já passou; com um pedido de UAC, ou o bloqueio, o que conta está na doca.
 pub fn darkens(scene: &Scene) -> bool {
-    scene.still || scene.ask.is_some() || scene.ring == Some(Ring::Spin)
+    scene.still || scene.ask.is_some() || scene.badge == Some(SHIELD) || scene.ring == Some(Ring::Spin)
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ use super::draw::orb;
 use super::layout::{Plan, plan};
 use super::scene::{self, Press, Scene};
 use super::wall::{Say, Wall};
+use crate::wire::pane::Pane;
 
 pub fn all() -> Vec<(&'static str, Scene)> {
     let name = "Portátil da Oficina";
@@ -22,7 +23,14 @@ pub fn all() -> Vec<(&'static str, Scene)> {
     seen.arm();
     let mut large = Ask::default();
     large.take(picture(1, (912, 1400)), now);
+    let failed = |pane| {
+        let mut ask = Ask::default();
+        ask.take(pane, now);
+        ask.scene(name, now).unwrap()
+    };
     vec![
+        ("nao-confirmado", failed(Pane::Identity)),
+        ("sem-resposta", failed(Pane::Unknown)),
         ("pedido", shown.unwrap()),
         ("pedido-espera", seen.scene(name, now).unwrap()),
         ("pedido-pronto", ready.unwrap()),

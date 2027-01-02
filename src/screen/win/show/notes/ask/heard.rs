@@ -46,6 +46,10 @@ impl Notes {
                     self.asked(Pane::Gone);
                     self.show();
                 }
+                Some(Press::There | Press::Understood) => {
+                    self.ask.understood();
+                    self.show();
+                }
                 _ => self.pressed(first, link),
             },
             LEFT => self.left(),
@@ -77,9 +81,9 @@ impl Notes {
 
     /// Do agente: o pedido, ou o fim dele.
     pub(in crate::screen::win::show::notes) fn asked(&mut self, pane: Pane) {
-        let before = self.ask.open();
+        let before = self.ask.busy();
         self.ask.take(pane, Instant::now());
-        match (before, self.ask.open()) {
+        match (before, self.ask.busy()) {
             (false, true) => self.start(ASK_TIMER, 1000),
             (true, false) => [ASK_TIMER, ARM_TIMER].into_iter().for_each(|timer| self.stop(timer)),
             _ => {}
@@ -90,8 +94,11 @@ impl Notes {
     pub(in crate::screen::win::show::notes) fn ask_timer(&mut self, timer: usize) {
         if timer == ARM_TIMER {
             self.ask.armed();
-        } else if self.ask.open() {
-            self.start(ASK_TIMER, 1000);
+        } else {
+            self.ask.expire(Instant::now());
+            if self.ask.busy() {
+                self.start(ASK_TIMER, 1000);
+            }
         }
     }
 }

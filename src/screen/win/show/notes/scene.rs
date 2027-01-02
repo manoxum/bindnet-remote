@@ -1,7 +1,6 @@
 //! O que a doca diz em cada caso: puro, sem janelas. O desenho é o da proposta C, a Doca.
-use super::ask::Sheet;
 pub use super::dock::Press;
-use super::wall::Wall;
+use super::{ask::Sheet, veil::SHIELD, wall::Wall};
 
 /// O tempo de uma ligação caída até a projeção acabar (ver `hub/resume.rs`): o anel cheio.
 const WHOLE: u32 = 300;
@@ -27,6 +26,7 @@ pub enum Tone {
     Plain,
     Good,
     Warn,
+    Bad,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -113,7 +113,7 @@ pub fn wall(wall: &Wall) -> Scene {
         buttons.push(Button { ready: wall.ready, ..button("Abortar pedido", Press::Refuse, Look::Danger) });
     }
     buttons.push(button("Encerrar projeção", Press::End, Look::Plain));
-    Scene { badge: Some("\u{ea18}"), buttons, ..scene(Size::Sheet, &title, &note) }
+    Scene { badge: Some(SHIELD), buttons, ..scene(Size::Sheet, &title, &note) }
 }
 
 pub fn late() -> Scene {

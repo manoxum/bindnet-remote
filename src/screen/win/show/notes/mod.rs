@@ -96,7 +96,7 @@ impl Notes {
     fn now(&self) -> Option<Scene> {
         let found = match () {
             () if self.countdown > 0 => scene::countdown(self.countdown),
-            () if self.ask.open() => return self.ask.scene(self.wall.there(), Instant::now()),
+            () if self.ask.busy() => return self.ask.scene(self.wall.there(), Instant::now()),
             () if self.wall.open => scene::wall(&self.wall),
             () if !self.text.is_empty() => scene::told(&self.text),
             () if !self.company.busy.is_empty() => self.company.scene(),

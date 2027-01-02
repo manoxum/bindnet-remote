@@ -3,6 +3,9 @@ use super::layout::inside;
 use super::*;
 use crate::screen::win::show::notes::dock::{hand::Hit, motion::Shown};
 use crate::screen::win::show::notes::layout::plan;
+use crate::screen::win::show::notes::scene::Press;
+
+mod trouble;
 
 /// Uma janela clara com dois botões, para se ver o sítio deles.
 pub fn picture(number: u32, (width, height): (u16, u16)) -> Pane {
@@ -92,8 +95,9 @@ fn the_end_takes_everything_and_the_next_starts_over() {
     for end in [Pane::Gone, Pane::Identity, Pane::Unknown] {
         let mut ask = armed(now);
         ask.take(end, now);
-        assert!(!ask.open() && ask.scene("X", now).is_none());
+        assert!(!ask.open() && !ask.holds_keys() && ask.click(1, (5, 5), at(now, 9000)).is_none());
         ask.take(picture(1, (456, 376)), now);
+        assert!(ask.scene("X", now).unwrap().ask.is_some(), "um pedido novo passa à frente do que correu mal");
         assert_eq!(ask.click(1, (5, 5), at(now, 9000)), None, "o clique no anterior não serve neste");
         assert!(ask.painted(2, now).is_some() && !ask.holds_keys());
     }

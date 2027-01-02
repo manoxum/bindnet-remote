@@ -14,6 +14,7 @@ pub const fn rgb(colour: u32) -> Rgb {
 pub const CARD: Rgb = rgb(0x151b28);
 pub const PRIMARY: Rgb = rgb(0x1fbf86);
 pub const WARN: Rgb = rgb(0xefac4d);
+pub const DANGER: Rgb = rgb(0xf07076);
 pub const INK: Rgb = rgb(0xf2f5f8);
 pub const DIM: Rgb = rgb(0x97a2b4);
 pub(super) const PAPER: Rgb = rgb(0xf4f8f5);
@@ -42,7 +43,11 @@ pub const BADGE: (f64, f64) = (0.745, 0.135);
 /// `side` × `side` píxeis, sobre a cor da doca, em `0x00RRGGBB`.
 pub fn draw(side: i32, mood: &Mood) -> Vec<u32> {
     let (size, logo) = (f64::from(side), printed(side));
-    let accent = if mood.tone == Tone::Warn { WARN } else { PRIMARY };
+    let accent = match mood.tone {
+        Tone::Warn => WARN,
+        Tone::Bad => DANGER,
+        _ => PRIMARY,
+    };
     let border = (size * 0.018).max(2.0);
     let waves = [0.0, 1.0, 2.0].map(|n| ((mood.seconds + n * WAVE / 3.0) / WAVE).fract());
     let pixel = |x: i32, y: i32| {
@@ -77,6 +82,7 @@ pub fn draw(side: i32, mood: &Mood) -> Vec<u32> {
                 Tone::Plain => INK,
                 Tone::Good => PRIMARY,
                 Tone::Warn => WARN,
+                Tone::Bad => DANGER,
             };
             colour = mix(colour, tone, radius - (at.0 - centre).hypot(at.1 - centre) + 0.5);
         }

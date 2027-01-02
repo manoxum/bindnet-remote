@@ -43,12 +43,14 @@ impl Wall {
         let there = &self.there;
         match self.say {
             Say::Unseen => [
-                format!("Autorização à espera em {there}"),
-                format!("O Windows pede uma autorização ou está bloqueado. Responda em {there}. Para abortar pedidos daqui, autorize lá este computador."),
+                "Responda no outro computador".into(),
+                format!("O {there} pede uma autorização ou está bloqueado. Para abortar pedidos daqui, autorize lá este computador."),
             ],
             Say::Asked => [
-                format!("Pedido de administrador em {there}"),
-                format!("Aqui só o pode abortar. Para aceitar, responda em {there} ou entre lá com o rato pela borda do ecrã."),
+                "Responda no outro computador".into(),
+                format!(
+                    "O {there} pede autorização de administrador. Daqui só o pode abortar; para aceitar, responda lá ou entre com o rato pela borda do ecrã."
+                ),
             ],
             Say::Refusing => ["A abortar o pedido…".into(), format!("À espera de que {there} o feche.")],
             Say::Kept => ["O pedido continua aberto".into(), format!("{there} não aceitou abortar. Responda lá, ou autorize lá este computador.")],
@@ -77,6 +79,7 @@ impl Notes {
             self.wall = Wall::new(&self.wall.there);
             // A imagem que ficou é a do ecrã seguro, preta, até algo mudar lá.
             link.view(Some("fim do ecrã seguro"));
+            self.ask.nothing_there();
         }
     }
 

@@ -42,19 +42,49 @@ async fn the_window_gets_the_picture_and_its_end() {
     assert_eq!(panes(&mut case.shown), [Pane::Gone]);
 }
 
-/// Só quem carregou fica na dúvida, e só se o ajudante não chegou a dizer que o pedido saiu.
-#[tokio::test]
-async fn a_signal_lost_after_answering_is_an_unknown_result() {
-    for (answered, expected) in [(false, Pane::Gone), (true, Pane::Unknown)] {
-        let mut case = Case::new(&format!("duvida-{answered}")).await;
-        case.seen().await;
-        panes(&mut case.shown);
-        if answered {
-            case.window_says(Reply::Press(1, Key::Enter).write()).await;
-        }
-        look(&case.a, |hub| hub.node_uac_view(ID, &[])).await;
-        assert_eq!(panes(&mut case.shown), [expected]);
+/// Só quem carregou fica na dúvida, e só se o ajudante não chegou a dizer que o pedido saiu. Um caso por teste: o
+/// anterior ainda a fechar mexia no que o seguinte lê.
+async fn ends(answered: bool, dropped: bool, expected: Pane) {
+    let mut case = Case::new(&format!("duvida-{answered}-{dropped}")).await;
+    case.seen().await;
+    panes(&mut case.shown);
+    if answered {
+        case.window_says(Reply::Press(1, Key::Enter).write()).await;
     }
+    // O outro fechou o canal, ou caiu a ligação toda.
+    look(&case.a, move |hub| if dropped { hub.drop_out(ID) } else { hub.node_uac_view(ID, &[]) }).await;
+    assert_eq!(panes(&mut case.shown), [expected]);
+    assert!(!case.sees().await);
+}
+
+#[tokio::test]
+async fn closed_without_an_answer_it_just_goes() {
+    ends(false, false, Pane::Gone).await;
+}
+
+#[tokio::test]
+async fn closed_after_an_answer_the_result_is_unknown() {
+    ends(true, false, Pane::Unknown).await;
+}
+
+#[tokio::test]
+async fn a_lost_link_takes_the_prompt_away() {
+    ends(false, true, Pane::Gone).await;
+}
+
+#[tokio::test]
+async fn a_lost_link_after_an_answer_leaves_the_result_unknown() {
+    ends(true, true, Pane::Unknown).await;
+}
+
+/// Acabar o acordo também o tira da janela.
+#[tokio::test]
+async fn losing_the_agreement_takes_the_prompt_away() {
+    let mut case = Case::new("acordo").await;
+    case.seen().await;
+    panes(&mut case.shown);
+    look(&case.a, |hub| hub.lose(ID)).await;
+    assert_eq!(panes(&mut case.shown), [Pane::Gone]);
 }
 
 /// «Respondo lá»: o mesmo pedido não volta a aparecer aqui.

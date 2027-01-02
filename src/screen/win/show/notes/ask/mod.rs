@@ -13,12 +13,16 @@ pub mod paint;
 mod sheet;
 #[cfg(test)]
 pub mod tests;
+mod trouble;
 
 pub use sheet::{Sheet, Shot};
+use trouble::Trouble;
 
 /// De «Responder» até contar, em milissegundos; e depois de a imagem mudar ou de um clique.
 pub const ARMS: u32 = 950;
 const SETTLES: Duration = Duration::from_millis(400);
+/// O que o Windows espera por uma resposta, em segundos.
+const LASTS: f64 = 120.0;
 /// A Esc premida mais do que isto é para sair da projeção, e não uma resposta.
 const TAP: Duration = Duration::from_secs(1);
 
@@ -43,6 +47,8 @@ pub struct Ask {
     key: Option<(Key, usize, Instant)>,
     /// O último gesto não contou.
     again: bool,
+    /// Sem imagem: o que correu mal.
+    trouble: Option<Trouble>,
 }
 
 impl Ask {
@@ -61,12 +67,15 @@ impl Ask {
                 self.made += 1;
                 let pixels = pixels.as_chunks::<3>().0.iter().flat_map(|[blue, green, red]| [*blue, *green, *red, 0]).collect();
                 self.shot = Some(Rc::new(Shot { id: self.made, number, size, word, pixels }));
-                self.painted = None;
+                (self.painted, self.trouble) = (None, None);
                 self.since.get_or_insert(now);
             }
             Pane::Again => (self.again, self.painted) = (self.open(), self.painted.map(|_| now)),
-            // Não confirmado e sem resposta ainda não têm cena própria: fica o aviso de sempre.
-            Pane::Gone | Pane::Identity | Pane::Unknown => *self = Ask { made: self.made, ..Ask::default() },
+            Pane::Identity => self.fail(Trouble::Unconfirmed, now),
+            Pane::Unknown => self.fail(Trouble::Unknown, now),
+            // O que correu mal antes não desaparece por o pedido ter acabado.
+            Pane::Gone if self.trouble.is_some() => {}
+            Pane::Gone => *self = Ask { made: self.made, ..Ask::default() },
         }
     }
 
