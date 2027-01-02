@@ -28,6 +28,7 @@ impl Notes {
             Some(Press::End) => unsafe {
                 PostMessageW(self.window, WM_CLOSE, 0, 0);
             },
+            Some(Press::Link) => self.link(link),
             Some(Press::Refuse) => return self.refuse(link),
             Some(Press::Sound) => drop(MUTED.fetch_not(Ordering::Relaxed)),
             Some(Press::How) => self.explain_exit(),

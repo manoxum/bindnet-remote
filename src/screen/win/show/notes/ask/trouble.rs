@@ -64,7 +64,7 @@ impl Ask {
 
     pub(super) fn troubled(&self, there: &str) -> Option<Scene> {
         let button = |label, press, look| vec![Button { label, press, look, ready: true }];
-        let (tone, title, note, buttons) = match self.trouble? {
+        let (tone, title, note, mut buttons) = match self.trouble? {
             Trouble::Unconfirmed => (
                 Tone::Bad,
                 "Não dá para confirmar",
@@ -78,6 +78,9 @@ impl Ask {
                 button("Percebi", Press::Understood, Look::Main),
             ),
         };
+        if self.linkable && self.trouble == Some(Trouble::Unconfirmed) {
+            buttons.push(Button { label: "Autorizar outra vez", press: Press::Link, look: Look::Plain, ready: true });
+        }
         Some(Scene {
             size: Size::Sheet,
             ring: None,

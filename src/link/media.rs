@@ -2,7 +2,7 @@
 //! aceitam.
 use crate::wire::frames::{
     BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, ENTER, HELD, KEY, LEAVE, MOTION, POINTER, SCROLL, SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UAC,
-    UAC_ANSWER, UAC_GESTURE, UAC_VIEW, VIEW,
+    UAC_ANSWER, UAC_ENROL, UAC_GESTURE, UAC_VIEW, VIEW,
 };
 use crate::wire::messages::ViewRequest;
 
@@ -70,7 +70,7 @@ impl Session {
     pub fn of(kind: u8, data: &[u8]) -> Option<Session> {
         match kind {
             KEY | BUTTON | MOTION | POINTER | SCROLL | ENTER | LEAVE | HELD | TEXT | CLIPBOARD | CLIPBOARD_REQUEST | UAC | UAC_GESTURE | UAC_VIEW
-            | UAC_ANSWER => Some(Session::Control),
+            | UAC_ANSWER | UAC_ENROL => Some(Session::Control),
             CROWD | CURSORS | SENT_HOME => Some(Session::Control),
             SHOW_MONITOR | SPEAKER => Some(Session::Display),
             VIEW => serde_json::from_slice(data).ok().map(|request| Session::of_view(&request)),

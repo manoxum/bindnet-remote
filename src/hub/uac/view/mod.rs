@@ -9,6 +9,7 @@ use tokio::time::Instant;
 
 use super::gate;
 use crate::hub::{Hub, Peer};
+use crate::link::Session;
 use crate::wire::frames::UAC_VIEW;
 
 mod pane;
@@ -133,14 +134,15 @@ impl Hub {
 
 impl Peer {
     /// Vê este ecrã, pode controlá-lo, tem onde mostrar o pedido, e a chave dele foi autorizada à frente deste
-    /// computador. Quem decide é o ajudante. Falta a escolha por acordo (não, rede local, internet), que tem de
-    /// existir antes de isto se poder ligar.
+    /// computador. Quem decide é o ajudante. À parte, a pessoa daqui escolheu por onde: a ligação que leva o
+    /// pedido é a do controle, e se passar a outra a meio a sessão acaba.
     fn may_view(&self) -> bool {
         self.showing.is_some()
             && !self.windowed
             && !self.monitor
             && self.node.drives_me()
             && self.greeting.as_ref().is_some_and(|greeting| greeting.can.shows_uac)
+            && self.trust.scope.reaches(self.links.of(Session::Control).as_deref())
             && self.trust.theirs.is_some_and(|key| gate::knows_view(&key))
     }
 }

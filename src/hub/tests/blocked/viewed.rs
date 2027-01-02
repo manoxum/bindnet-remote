@@ -72,7 +72,11 @@ impl Case {
             hub.uac_replied(ID, &ready(window_key()));
         })
         .await;
-        look(&b, move |hub| hub.peers.get_mut(ID).unwrap().trust.theirs = Some(viewer)).await;
+        look(&b, move |hub| {
+            let trust = &mut hub.peers.get_mut(ID).unwrap().trust;
+            (trust.theirs, trust.scope) = (Some(viewer), crate::hub::uac::Scope::Internet);
+        })
+        .await;
         let challenge = challenge().unwrap().to_vec();
         let offer = Offer::new(&helper, &challenge, vec![viewer], Instant::now()).unwrap();
         Self { a, b, shown, helper, offer, challenge, dir }

@@ -26,6 +26,8 @@ pub enum Event {
         data: Vec<u8>,
     },
     Input(Input),
+    /// Do processo elevado que liga quem vê os UAC, com o número da conversa; vazio: fechou.
+    UacEnrol(u64, Vec<u8>),
     /// Quem está sentado a este computador está a usá-lo.
     Person,
     /// Se este computador pode ser controlado agora, ou o que falta.
@@ -175,6 +177,12 @@ impl Hub {
             Event::Ask(Ask::EndAll) => self.end_all_sessions(),
             Event::Ask(Ask::Unmirror) => self.unmirror(),
             Event::Ask(Ask::StopProjected { node }) => self.stop_shown_projected(&node),
+            Event::Ask(Ask::UacWatch { node }) => self.uac_watch(&node),
+            Event::Ask(Ask::UacForget) => self.uac_forget(),
+            Event::Ask(Ask::UacPin { node, word }) => self.uac_pin(&node, word.trim()),
+            Event::Ask(Ask::UacAdmit { node }) => self.uac_admit(&node),
+            Event::Ask(Ask::UacScope { node, scope }) => self.uac_scope(&node, scope),
+            Event::UacEnrol(turn, message) => self.uac_enrol_here(turn, &message),
             Event::Connected(link) => self.connect(*link),
             Event::Closed(node) => self.closed(&node),
             Event::Host { ready, problem } => {

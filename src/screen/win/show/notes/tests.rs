@@ -28,7 +28,19 @@ pub fn all() -> Vec<(&'static str, Scene)> {
         ask.take(pane, now);
         ask.scene(name, now).unwrap()
     };
+    let mut linking = asked.clone();
+    (linking.say, linking.linkable) = (Say::Linking, false);
+    let mut linkable = asked.clone();
+    linkable.linkable = true;
     vec![
+        ("permitir-daqui", scene::wall(&linkable)),
+        ("permitir-pedido", scene::wall(&linking)),
+        ("autorizar-outra-vez", {
+            let mut ask = Ask::default();
+            ask.linkable = true;
+            ask.take(Pane::Identity, now);
+            ask.scene(name, now).unwrap()
+        }),
         ("nao-cabe", {
             let mut ask = armed(now);
             ask.fits(false);
@@ -75,6 +87,18 @@ fn nothing_leaves_the_dock_or_covers_something_else() {
             }
             assert_eq!(buttons.len(), scene.buttons.len());
         }
+    }
+}
+
+/// Só quando daqui se pode pedir: um botão que não fizesse nada não pode aparecer.
+#[test]
+fn linking_is_offered_only_when_it_can_be_asked() {
+    let offers = |scene: &Scene| scene.buttons.iter().any(|button| button.press == Press::Link);
+    for linkable in [false, true] {
+        let (mut wall, mut ask) = (Wall::new("X"), Ask::default());
+        (wall.linkable, ask.linkable) = (linkable, linkable);
+        ask.take(Pane::Identity, Instant::now());
+        assert_eq!([offers(&scene::wall(&wall)), offers(&ask.scene("X", Instant::now()).unwrap())], [linkable; 2]);
     }
 }
 

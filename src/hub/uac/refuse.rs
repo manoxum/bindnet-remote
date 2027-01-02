@@ -4,7 +4,7 @@ use bindnet_uac::{Gesture, Key, Mode, refuses};
 
 use super::gate::{allows, knows};
 use crate::hub::{Hub, Peer};
-use crate::wire::frames::{UAC_GESTURE, UAC_REFUSE};
+use crate::wire::frames::{UAC_GESTURE, UAC_LINK, UAC_REFUSE};
 
 impl Hub {
     /// No Windows: a quem vê este ecrã, o pode controlar e foi autorizado diz-se o desafio, mesmo sem o rato cá. Sem a
@@ -44,6 +44,9 @@ impl Peer {
     pub(in crate::hub) fn tell_refusal(&self) {
         if let Some((_, window)) = self.window.as_ref().filter(|_| !self.frameless) {
             window.send(UAC_REFUSE, &[self.refusable().into()]);
+            if self.shows_prompts() {
+                window.send(UAC_LINK, &[self.can_ask().into()]);
+            }
         }
     }
 

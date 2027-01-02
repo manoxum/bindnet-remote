@@ -37,7 +37,7 @@ impl Hub {
 
 impl Peer {
     /// Há uma janela aberta que sabe mostrar um pedido.
-    pub(super) fn shows_prompts(&self) -> bool {
+    pub(in crate::hub) fn shows_prompts(&self) -> bool {
         !self.frameless && self.window.as_ref().is_some_and(|(id, _)| self.shelf.ready == Some(*id))
     }
 

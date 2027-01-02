@@ -123,6 +123,11 @@ pub struct NodeStatus {
     pub uac_print: String,
     #[serde(rename = "uacOwnPrint", skip_serializing_if = "String::is_empty")]
     pub uac_own_print: String,
+    /// Ver e responder aos UAC na projeção: daqui para ele, e dele para aqui. Só quando os dois o sabem fazer.
+    #[serde(rename = "uacWatches", skip_serializing_if = "Option::is_none")]
+    pub uac_watches: Option<crate::hub::uac::Watches>,
+    #[serde(rename = "uacAdmits", skip_serializing_if = "Option::is_none")]
+    pub uac_admits: Option<crate::hub::uac::Admits>,
     /// Pode tocar o som deste computador, e se o está a tocar.
     pub speaker: bool,
     pub speaking: bool,

@@ -88,6 +88,7 @@ impl Hub {
         self.drop_carry_of(node);
         self.cancel_landing(node, true);
         self.forget_relay(node);
+        self.uac_enrol_lost(node);
         let Some(peer) = self.peers.get_mut(node) else { return };
         if peer.by_adb().is_none() {
             self.pilot.forget(node);

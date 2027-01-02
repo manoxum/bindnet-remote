@@ -37,6 +37,8 @@ enum Phase {
 
 #[derive(Default)]
 pub struct Ask {
+    /// Se daqui se pode pedir para ligar outra vez.
+    pub linkable: bool,
     shot: Option<Rc<Shot>>,
     phase: Phase,
     made: usize,
@@ -112,6 +114,6 @@ impl Ask {
 
     /// As teclas ainda premidas continuam a ser daqui: se não, a repetição delas chegava lá como nova.
     fn reset(&mut self) {
-        *self = Ask { made: self.made, slack: self.slack, keys: std::mem::take(&mut self.keys), ..Ask::default() };
+        *self = Ask { linkable: self.linkable, made: self.made, slack: self.slack, keys: std::mem::take(&mut self.keys), ..Ask::default() };
     }
 }

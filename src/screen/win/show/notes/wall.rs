@@ -2,7 +2,7 @@
 use super::Notes;
 use super::timing::{WALL_READY_TIMER, WALL_TIMER};
 use crate::screen::win::show::link::Link;
-use crate::wire::frames::UAC_REFUSE;
+use crate::wire::frames::{UAC_LINK, UAC_REFUSE};
 
 /// O que a faixa está a dizer.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -12,6 +12,8 @@ pub(super) enum Say {
     Asked,
     Refusing,
     Kept,
+    /// Pediu-se para passar a ver daqui.
+    Linking,
 }
 
 /// O ajudante não aceita nada nos primeiros instantes de um pedido; e quanto se espera pelo efeito.
@@ -27,6 +29,8 @@ pub struct Wall {
     /// Se há «Abortar pedido», e se já se pode carregar.
     pub refusable: bool,
     pub ready: bool,
+    /// Se daqui se pode pedir para ver e responder a estes pedidos.
+    pub linkable: bool,
 }
 
 impl Wall {
@@ -36,6 +40,10 @@ impl Wall {
 
     pub fn there(&self) -> &str {
         &self.there
+    }
+
+    pub fn linking(&self) -> bool {
+        self.say == Say::Linking
     }
 
     /// O título e a explicação.
@@ -53,6 +61,10 @@ impl Wall {
                 ),
             ],
             Say::Refusing => ["A abortar o pedido…".into(), format!("À espera de que {there} o feche.")],
+            Say::Linking => [
+                "Continue no Bindnet".into(),
+                format!("Responda no {there} a este pedido e permita lá este computador, em «Permissões». O código aparece no Bindnet daqui."),
+            ],
             Say::Kept => ["O pedido continua aberto".into(), format!("{there} não aceitou abortar. Responda lá, ou autorize lá este computador.")],
         }
     }
@@ -76,7 +88,7 @@ impl Notes {
             self.start(WALL_TIMER, u32::from(seconds.min(60)) * 1000);
         } else if self.wall.open {
             self.stop(WALL_READY_TIMER);
-            self.wall = Wall::new(&self.wall.there);
+            self.wall = Wall { linkable: self.wall.linkable, ..Wall::new(&self.wall.there) };
             // A imagem que ficou é a do ecrã seguro, preta, até algo mudar lá.
             link.view(Some("fim do ecrã seguro"));
             self.ask.nothing_there();
@@ -101,6 +113,13 @@ impl Notes {
             self.wall.say = Say::Kept;
         }
         self.wall.ready = true;
+    }
+
+    /// A pessoa quer passar a ver e responder daqui. O resto faz-se no Bindnet dos dois computadores.
+    pub(super) fn link(&mut self, link: &Link) {
+        link.send(UAC_LINK, &[]);
+        self.ask.understood();
+        (self.wall.say, self.wall.linkable) = (Say::Linking, false);
     }
 
     /// A pessoa carregou em «Abortar pedido».

@@ -11,6 +11,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::input::Input;
 
+pub mod enrol;
 mod pipe;
 mod registry;
 pub mod view;
@@ -25,8 +26,7 @@ struct Open {
     helper: UnboundedSender<Vec<u8>>,
 }
 
-/// O UAC, o bloqueio e a janela de administrador; o primeiro manda enquanto durar (o ajudante das
-/// janelas pode demorar a sair depois de bloquear).
+/// O UAC, o bloqueio e a janela de administrador; o primeiro manda enquanto durar (o das janelas pode demorar a sair).
 static OPEN: Mutex<[Option<Open>; 3]> = Mutex::new([None, None, None]);
 
 fn open() -> MutexGuard<'static, [Option<Open>; 3]> {

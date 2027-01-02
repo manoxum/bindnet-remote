@@ -1,5 +1,9 @@
 //! Ligar e desligar, à frente do computador e com UAC. Desligado por omissão: sem chave em HKLM
 //! e sem serviço, nada disto corre.
+mod talk;
+pub mod view;
+mod window;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -96,17 +100,23 @@ pub fn enable(key: &str, level: Level) -> Result {
         }
     }
     registry::keep(&controllers, &administrators, &locks)?;
+    serve(&exe)?;
+    log::line(&format!("ligado ({word}) para {}", fingerprint(&key)));
+    message(
+        "Ligado, para quem entra com o rato pela borda do ecrã. Quem vê e responde dentro da projeção não muda. Para retirar: bindnet-uac disable",
+        INFORMATION,
+    );
+    Ok(())
+}
+
+/// O serviço que lança o ajudante em cada pedido.
+fn serve(exe: &Path) -> Result {
     let command = format!("\"{}\" service", exe.display());
     if !sc(&["query", service::NAME]) && !sc(&["create", service::NAME, "binPath=", &command, "start=", "auto", "obj=", "LocalSystem"]) {
         return Err("não foi possível criar o serviço".into());
     }
     // Já a correr não é falha.
     sc(&["start", service::NAME]);
-    log::line(&format!("ligado ({word}) para {}", fingerprint(&key)));
-    message(
-        "Ligado, para quem entra com o rato pela borda do ecrã. Dentro da projeção, por agora, só se aborta um pedido. Para retirar: bindnet-uac disable",
-        INFORMATION,
-    );
     Ok(())
 }
 
@@ -130,7 +140,9 @@ pub fn status() -> Result {
         _ if windows.contains(key) => "UAC e janelas de administrador",
         _ => "só UAC",
     };
-    let list: Vec<String> = controllers.iter().map(|key| format!("{}\n({})", fingerprint(key), level(key))).collect();
+    let viewers = registry::viewers();
+    let mut list: Vec<String> = controllers.iter().map(|key| format!("{}\n({})", fingerprint(key), level(key))).collect();
+    list.extend(viewers.iter().map(|key| format!("{}\n(ver e responder na projeção)", fingerprint(key))));
     let text = if list.is_empty() { "Desligado.".into() } else { format!("Ligado para:\n\n{}", list.join("\n\n")) };
     message(&text, if list.is_empty() { ERROR } else { INFORMATION });
     Ok(())

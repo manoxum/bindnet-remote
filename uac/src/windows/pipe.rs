@@ -37,6 +37,13 @@ pub fn view_line(session: u32) -> Result<Line> {
     Line::new(open(bindnet_uac::VIEW_PIPE, &rules(session)?, Line::FLAGS, 64 * 1024)?, LARGEST)
 }
 
+/// O canal do processo elevado que liga quem vê. Qualquer programa da pessoa lhe pode falar: nada do que lá chega
+/// vale sem o código. O dono são os administradores, e o agente confere-o.
+pub fn enrol_line(largest: usize) -> Result<Line> {
+    let rules = "O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)S:(ML;;NW;;;ME)";
+    Line::new(open(bindnet_uac::ENROL_PIPE, rules, Line::FLAGS, 512)?, largest)
+}
+
 /// O dono diz-se: sem isto era o grupo dos administradores, e o agente não distinguia este canal de um
 /// criado por outro programa.
 fn rules(session: u32) -> Result<String> {

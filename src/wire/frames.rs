@@ -61,6 +61,8 @@ pub const UAC_GESTURE: u8 = 79;
 pub const UAC_VIEW: u8 = 80;
 /// A resposta à oferta, e depois o que a pessoa faz; vazio: não pode, ou já não vê.
 pub const UAC_ANSWER: u8 = 81;
+/// Ligar quem vê: o passo no primeiro byte (`hub/uac/enrol`), e o resto é do `bindnet-uac` e de quem vai ver.
+pub const UAC_ENROL: u8 = 82;
 /// Há (1) ou deixou de haver (0) em foco uma janela que recusa os gestos. Só a quem disse `hears_blocked`.
 pub const BLOCKED: u8 = 72;
 /// Um arrasto de ficheiros atravessou com o botão premido (`1`) ou foi cancelado (`0`), seguido do
@@ -99,6 +101,8 @@ pub const PATH: u8 = 132;
 pub const UAC_SEEN: u8 = 133;
 /// Da janela nativa ao agente: que sabe mostrar pedidos, ou o que a pessoa fez num.
 pub const UAC_REPLY: u8 = 134;
+/// Só entre o agente e a janela nativa: 1 se daqui se pode pedir para ver os UAC desse Windows; da janela, vazio: pedir.
+pub const UAC_LINK: u8 = 135;
 
 /// Quem está sentado mexeu no seu rato: o ponteiro do outro volta para casa. Só a quem disse `yields`.
 pub const SENT_HOME: u8 = 127;

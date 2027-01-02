@@ -10,7 +10,8 @@ use crate::appwindow::protocol;
 use crate::phone::adb;
 use crate::screen::{self, viewer::Event};
 use crate::wire::frames::{
-    BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, UAC_REFUSE, UAC_REPLY, UNLOCK, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_RESIZE,
+    BUTTON, CLIPBOARD, CLIPBOARD_REQUEST, KEY, LEAVE, POINTER, SCROLL, SHOW_MONITOR, UAC_LINK, UAC_REFUSE, UAC_REPLY, UNLOCK, VIEW, VIEW_INFO, VIEW_STOP,
+    WINDOW_RESIZE,
 };
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
@@ -143,6 +144,11 @@ impl Hub {
     fn window_frame(&mut self, node: &str, kind: u8, data: Vec<u8>) {
         if kind == UAC_REPLY {
             return self.uac_replied(node, &data);
+        }
+        if kind == UAC_LINK {
+            return if self.peers.get(node).is_some_and(super::Peer::shows_prompts) {
+                self.uac_watch(node)
+            };
         }
         let data = self.mark_projected(node, kind, data);
         self.watch_exit(node, kind, &data);

@@ -1,5 +1,5 @@
 //! As chaves públicas autorizadas, em HKLM, onde só um administrador escreve.
-mod view;
+pub mod view;
 
 pub use view::{identity, may_view, viewers};
 

@@ -10,6 +10,7 @@ use super::{Hub, Peer};
 use crate::input::Barrier;
 use crate::wire::frames::UAC;
 
+mod enrol;
 mod gate;
 pub(super) mod keys;
 mod offer;
@@ -18,7 +19,11 @@ mod steering;
 mod view;
 
 #[cfg(test)]
+pub use enrol::ELEVATED;
+pub use enrol::{Admits, Watches};
+#[cfg(test)]
 pub use gate::{AUTHORIZED, FORWARDED};
+pub use keys::Scope;
 pub use offer::{Trust, met};
 pub use steering::Steering;
 pub use view::{Shelf, Viewing};
@@ -37,6 +42,8 @@ pub struct Uac {
     told: BTreeSet<String>,
     /// A visão do UAC de agora, e a quem se ofereceu.
     seen: view::Offered,
+    /// A ligação inicial, em qualquer dos lados.
+    enrol: enrol::Enrolling,
 }
 
 impl Hub {

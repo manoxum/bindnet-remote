@@ -3,6 +3,7 @@ use super::*;
 use crate::hub::Event;
 use crate::input::Barrier;
 
+mod enrol;
 mod locked;
 mod refuse;
 mod signed;

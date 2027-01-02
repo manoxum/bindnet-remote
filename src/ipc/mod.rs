@@ -64,6 +64,26 @@ pub enum Ask {
     EndAll,
     /// «Desfazer espelho de janelas»: ver `hub/unmirror.rs`.
     Unmirror,
+    /// Passar a ver e responder, daqui, aos UAC desse Windows: começa a comparar o código.
+    UacWatch {
+        node: String,
+    },
+    /// Desistir disso.
+    UacForget,
+    /// O Windows disse «Ligado»: fixa-se a identidade dele, com a palavra escolhida aqui.
+    UacPin {
+        node: String,
+        word: String,
+    },
+    /// Neste Windows: deixar esse nó. O UAC abre-o o programa Bindnet.
+    UacAdmit {
+        node: String,
+    },
+    /// Neste Windows: por onde esse nó pode ver os pedidos.
+    UacScope {
+        node: String,
+        scope: crate::hub::uac::Scope,
+    },
     /// Na bandeja de quem é mostrado: para só a projeção; o acordo continua.
     StopProjected {
         node: String,

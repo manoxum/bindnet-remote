@@ -4,7 +4,7 @@ use std::path::Path;
 
 use bindnet_uac::{PublicKey, fingerprint, parse_key};
 
-use super::keys;
+use super::keys::{self, Scope};
 use crate::hub::Peer;
 use crate::wire::messages::Greeting;
 
@@ -14,6 +14,10 @@ pub struct Trust {
     pub mine: Option<PublicKey>,
     /// A dele, para este computador.
     pub theirs: Option<PublicKey>,
+    /// Já se fixou aqui a identidade do ajudante dele.
+    pub pinned: bool,
+    /// Por onde ele pode ver os pedidos deste computador.
+    pub scope: Scope,
 }
 
 impl Trust {
@@ -37,8 +41,10 @@ fn hex(key: &PublicKey) -> String {
 /// controla guarda-se a que ele disse (só 64 algarismos hexadecimais).
 pub fn met(dir: &Path, peer: &mut Peer, greeting: &Greeting) {
     let mine = (greeting.os == "windows" && peer.node.is_mine_to_control()).then(|| keys::identity(dir, &peer.node.id)).flatten();
-    peer.trust.mine = mine.map(|identity| identity.public());
+    peer.trust.mine = mine.as_ref().map(|identity| identity.public());
     // Só um Windows tem o que autorizar (os testes correm noutros sistemas).
     let asked = cfg!(any(windows, test)) && peer.node.drives_me();
+    peer.trust.pinned = mine.is_some() && keys::pinned(dir, &peer.node.id).is_some() && keys::word(dir, &peer.node.id).is_some();
+    peer.trust.scope = keys::scope(dir, &peer.node.id);
     peer.trust.theirs = asked.then(|| parse_key(&greeting.uac_key)).flatten();
 }

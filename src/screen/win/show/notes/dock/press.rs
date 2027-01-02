@@ -10,11 +10,13 @@ pub enum Press {
     Answer,
     There,
     Understood,
+    /// Passar a ver e responder daqui aos pedidos desse Windows.
+    Link,
 }
 
 impl Press {
     pub fn of(code: usize) -> Option<Press> {
-        let all = [Press::End, Press::Refuse, Press::Sound, Press::How, Press::Again, Press::Answer, Press::There, Press::Understood];
+        let all = [Press::End, Press::Refuse, Press::Sound, Press::How, Press::Again, Press::Answer, Press::There, Press::Understood, Press::Link];
         all.into_iter().find(|press| *press as usize == code)
     }
 }

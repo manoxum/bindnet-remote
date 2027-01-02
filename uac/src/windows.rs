@@ -22,9 +22,10 @@ pub fn run(arguments: &[String]) -> i32 {
         ["enable", key] => setup::enable(key, Level::Prompt),
         ["enable-windows", key] => setup::enable(key, Level::Window),
         ["enable-full", key] => setup::enable(key, Level::Full),
+        ["enable-view"] => setup::view::enable(),
         ["disable"] => setup::disable(),
         ["status"] => setup::status(),
-        _ => Err("uso: bindnet-uac enable CHAVE | enable-windows CHAVE | enable-full CHAVE | disable | status".into()),
+        _ => Err("uso: bindnet-uac enable CHAVE | enable-windows CHAVE | enable-full CHAVE | enable-view | disable | status".into()),
     };
     match done {
         Ok(()) => 0,

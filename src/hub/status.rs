@@ -40,7 +40,8 @@ impl Hub {
         let services: BTreeMap<_, _> = self.lanes.values().map(Lane::describe).collect();
         let node = |(id, peer): (&String, &Peer)| {
             let served = services.get(id).is_some_and(|links| !links.is_empty());
-            (id.clone(), status_of(peer, &self.room, target.as_ref() == Some(id), self.speaks_to(id), served, self.session.locks.locked(id)))
+            let status = status_of(peer, &self.room, target.as_ref() == Some(id), self.speaks_to(id), served, self.session.locks.locked(id));
+            (id.clone(), NodeStatus { uac_watches: self.uac_watches(id, peer), uac_admits: self.uac_admits(id, peer), ..status })
         };
         let status = Status {
             host: self.name.clone(),
@@ -158,6 +159,8 @@ fn status_of(peer: &Peer, room: &Room, driving: bool, speaking: bool, served: bo
         uac_key,
         uac_print,
         uac_own_print,
+        uac_watches: None,
+        uac_admits: None,
         speaker: peer.can_speak(),
         speaking,
         hearing: peer.usage.hearing(),

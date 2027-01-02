@@ -27,7 +27,7 @@ mod start;
 mod status;
 #[cfg(test)]
 mod tests;
-mod uac;
+pub mod uac;
 mod unlock;
 mod unmirror;
 mod usage;
@@ -262,6 +262,7 @@ impl Hub {
         self.keep_walls();
         self.watch_copies();
         self.carry_tick();
+        self.uac_enrol_tick();
         self.check_window();
         self.greet();
         self.wish_host();

@@ -7,9 +7,7 @@ const WHOLE: u32 = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Size {
-    /// Os comandos, por cima da imagem enquanto o rato lá estiver.
     Deck,
-    /// Uma linha.
     Note,
     /// Uma folha que pede atenção.
     Sheet,
@@ -113,6 +111,9 @@ pub fn wall(wall: &Wall) -> Scene {
         buttons.push(Button { ready: wall.ready, ..button("Abortar pedido", Press::Refuse, Look::Danger) });
     }
     buttons.push(button("Encerrar projeção", Press::End, Look::Plain));
+    if wall.linkable {
+        buttons.push(button("Permitir daqui", Press::Link, Look::Plain));
+    }
     Scene { badge: Some(SHIELD), buttons, ..scene(Size::Sheet, &title, &note) }
 }
 

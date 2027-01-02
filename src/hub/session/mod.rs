@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use super::Hub;
 use crate::ipc::{Config, Tell, tell};
+use crate::link::Link;
 use crate::wire::frames::{
     BUTTON, CARRY, CLIPBOARD, CLIPBOARD_REQUEST, ENTER, HELD, KEY, MOTION, POINTER, SCROLL, SHOW_MONITOR, SPEAKER, TEXT, UAC_ANSWER, UAC_GESTURE, UNLOCK,
     UNLOCKED, VIEW, WINDOW_OPEN, WINDOW_RESIZE,
@@ -43,7 +44,6 @@ struct Proof {
     proof: String,
 }
 
-/// O que um nó trancado não pode fazer neste computador.
 fn uses_mine(kind: u8) -> bool {
     let input = [ENTER, MOTION, POINTER, BUTTON, KEY, SCROLL, TEXT, HELD, UAC_GESTURE, UAC_ANSWER];
     let rest = [VIEW, SHOW_MONITOR, WINDOW_OPEN, WINDOW_RESIZE, SPEAKER, CLIPBOARD, CLIPBOARD_REQUEST, CARRY];
@@ -58,6 +58,10 @@ pub(super) fn local(remote: &str) -> bool {
         Ok(IpAddr::V6(ip)) => ip.is_unique_local() || ip.is_unicast_link_local(),
         Err(_) => false,
     }
+}
+
+pub(super) fn near(link: &Link) -> bool {
+    matches!(link.medium.kind, "usb" | "bluetooth") || link.medium.kind == "network" && local(&link.remote)
 }
 
 impl Hub {
@@ -121,8 +125,7 @@ impl Hub {
         }
         // O PIN só vale de perto: basta um canal de fora para contar como longe.
         let links = peer.links.links();
-        let near = !links.is_empty()
-            && links.iter().all(|link| matches!(link.medium.kind, "usb" | "bluetooth") || link.medium.kind == "network" && local(&link.remote));
+        let near = !links.is_empty() && links.iter().all(|link| near(link));
         let medium = if near { links[0].medium.kind } else { "far" };
         tell(&Tell::Unlock { node, entry: &typed.entry, proof: &typed.proof, medium });
     }

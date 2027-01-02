@@ -21,8 +21,8 @@ pub const YES: i32 = 6;
 /// Um identificador que se fecha sozinho.
 pub struct Handle(pub HANDLE);
 
-#[cfg(test)]
 impl Handle {
+    /// Dá sinal a um acontecimento.
     pub fn signal(&self) {
         // SAFETY: o identificador está aberto.
         unsafe { windows_sys::Win32::System::Threading::SetEvent(self.0) };
