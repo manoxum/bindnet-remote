@@ -1,5 +1,5 @@
 //! Quem pode ver e responder dentro da projeção. Só se escreve à frente do computador; sem nada escrito, está desligado.
-use bindnet_uac::{Identity, PublicKey};
+use bindnet_uac::{Identity, MAX_CONTROLLERS, PublicKey};
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, LocalFree};
 use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
 use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, SECURITY_ATTRIBUTES};
@@ -51,17 +51,27 @@ pub fn own() -> Result<PublicKey> {
     kept.map(|()| identity.public())
 }
 
-pub fn keep(viewers: &[PublicKey]) -> Result {
-    super::write(VIEWERS, viewers)
+/// Junta esta às que já lá estão.
+pub fn admit(key: PublicKey) -> Result {
+    let _turn = super::turn::take()?;
+    let mut viewers = viewers();
+    if !viewers.contains(&key) {
+        if viewers.len() >= MAX_CONTROLLERS {
+            return Err("já há o máximo de computadores autorizados; retire o acesso e volte a ligar os que usa".into());
+        }
+        viewers.push(key);
+    }
+    super::write(VIEWERS, &viewers)
 }
 
 /// Tira só esta. `false`: já não estava.
 pub fn withdraw(key: &PublicKey) -> Result<bool> {
+    let _turn = super::turn::take()?;
     let (viewers, before) = without(viewers(), key);
     if viewers.len() == before {
         return Ok(false);
     }
-    keep(&viewers).map(|()| true)
+    super::write(VIEWERS, &viewers).map(|()| true)
 }
 
 fn without(mut viewers: Vec<PublicKey>, key: &PublicKey) -> (Vec<PublicKey>, usize) {

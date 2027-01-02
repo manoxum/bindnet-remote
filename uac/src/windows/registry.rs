@@ -1,4 +1,5 @@
 //! As chaves públicas autorizadas, em HKLM, onde só um administrador escreve.
+mod turn;
 pub mod view;
 
 pub use view::{identity, may_view, viewers};
@@ -59,7 +60,9 @@ fn write(value: &str, keys: &[PublicKey]) -> Result {
     if wrote == 0 { Ok(()) } else { Err(format!("gravar no registo: erro {wrote} do Windows")) }
 }
 
+/// Retirar tudo não espera por ninguém: sem o trinco, retira na mesma.
 pub fn forget() {
+    let _turn = turn::take();
     let key = wide(KEY);
     // SAFETY: textos terminados em zero.
     unsafe {

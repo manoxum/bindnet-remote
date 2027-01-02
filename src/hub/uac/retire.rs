@@ -13,6 +13,12 @@ use super::scope::agreement;
 use crate::hub::Hub;
 use crate::ipc::Node;
 
+mod system;
+
+#[cfg(test)]
+pub use system::RETIRED;
+use system::{ask, listed};
+
 const SOON: Duration = Duration::from_secs(3);
 const LATER: Duration = Duration::from_secs(30);
 /// Com o serviço parado não se insiste tão depressa.
@@ -36,8 +42,8 @@ struct Due {
 }
 
 fn lines(dir: &Path, name: &str) -> std::io::Result<Vec<String>> {
-    match std::fs::read_to_string(dir.join("uac").join(format!("{name}.viewer"))) {
-        Ok(text) => Ok(text.lines().map(String::from).collect()),
+    match std::fs::read(dir.join("uac").join(format!("{name}.viewer"))) {
+        Ok(text) => Ok(String::from_utf8_lossy(&text).lines().map(String::from).collect()),
         Err(problem) if problem.kind() == NotFound => Ok(vec![]),
         Err(problem) => Err(problem),
     }
@@ -63,12 +69,15 @@ fn due(dir: &Path, agreements: &[(String, String)]) -> Vec<Due> {
     for file in std::fs::read_dir(dir.join("uac")).into_iter().flatten().flatten().map(|file| file.path()) {
         let Some(node) = file.file_stem().and_then(|name| name.to_str()).filter(|_| file.extension().is_some_and(|kind| kind == "viewer")) else { continue };
         let now = agreements.iter().find(|(name, _)| name == node).map(|(_, mark)| mark.as_str());
-        for line in lines(dir, node).unwrap_or_default() {
-            if let Some((mark, viewer)) = line.split_once(' ')
-                && Some(mark) != now
-                && let Some(viewer) = parse_key(viewer)
-            {
-                due.push(Due { node: node.into(), line: line.clone(), viewer });
+        let Ok(all) = lines(dir, node) else { continue };
+        let read = |line: &String| line.split_once(' ').and_then(|(mark, viewer)| Some((mark.to_string(), parse_key(viewer)?)));
+        // O que se estragou não diz o que retirar, e mantinha o agente aberto para sempre.
+        if all.is_empty() || all.iter().any(|line| read(line).is_none()) {
+            write(dir, node, all.iter().filter(|line| read(line).is_some()).cloned().collect());
+        }
+        for line in all {
+            if let Some((_, viewer)) = read(&line).filter(|(mark, _)| Some(mark.as_str()) != now) {
+                due.push(Due { node: node.into(), line, viewer });
             }
         }
     }
@@ -79,10 +88,14 @@ fn due(dir: &Path, agreements: &[(String, String)]) -> Vec<Due> {
 fn settle(dir: &Path, due: &Due) {
     let Ok(mut all) = lines(dir, &due.node) else { return };
     all.retain(|line| *line != due.line);
-    let _ = if all.is_empty() {
-        std::fs::remove_file(dir.join("uac").join(format!("{}.viewer", due.node)))
+    write(dir, &due.node, all);
+}
+
+fn write(dir: &Path, name: &str, lines: Vec<String>) {
+    let _ = if lines.is_empty() {
+        std::fs::remove_file(dir.join("uac").join(format!("{name}.viewer")))
     } else {
-        keep(dir, &due.node, "viewer", all.join("\n").as_bytes())
+        keep(dir, name, "viewer", lines.join("\n").as_bytes())
     };
 }
 
@@ -112,38 +125,6 @@ impl Hub {
             }
         }
     }
-}
-
-#[cfg(all(windows, not(test)))]
-fn listed(viewer: &PublicKey) -> Option<bool> {
-    crate::input::uac_listed(viewer)
-}
-
-#[cfg(all(windows, not(test)))]
-fn ask(viewer: PublicKey) {
-    tokio::spawn(crate::input::uac_retire(viewer));
-}
-
-#[cfg(all(not(windows), not(test)))]
-fn listed(_: &PublicKey) -> Option<bool> {
-    Some(false)
-}
-
-#[cfg(all(not(windows), not(test)))]
-fn ask(_: PublicKey) {}
-
-/// Nos testes: o que está autorizado (`None`: não se consegue ler) e o que se pediu para tirar.
-#[cfg(test)]
-thread_local! { pub static RETIRED: std::cell::RefCell<(Option<Vec<PublicKey>>, Vec<PublicKey>)> = const { std::cell::RefCell::new((Some(vec![]), vec![])) }; }
-
-#[cfg(test)]
-fn listed(viewer: &PublicKey) -> Option<bool> {
-    RETIRED.with_borrow(|(listed, _)| listed.as_ref().map(|all| all.contains(viewer)))
-}
-
-#[cfg(test)]
-fn ask(viewer: PublicKey) {
-    RETIRED.with_borrow_mut(|(_, asked)| asked.push(viewer));
 }
 
 #[cfg(test)]
