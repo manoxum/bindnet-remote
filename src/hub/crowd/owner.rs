@@ -6,7 +6,7 @@ use tokio::time::{Duration, Instant};
 
 use crate::hub::{Hub, Peer};
 use crate::input::Watching;
-use crate::wire::frames::{ENTER, HELD, SENT_HOME};
+use crate::wire::frames::{ENTER, HELD, POINTER, SENT_HOME};
 
 const AGAIN: Duration = Duration::from_millis(500);
 
@@ -19,6 +19,16 @@ pub(super) fn still_home(peer: &mut Peer, kind: u8, now: Instant) -> bool {
         peer.links.send(SENT_HOME, vec![]);
     }
     true
+}
+
+/// Se desenha ele próprio os cursores. Com o rato dele sobre a imagem, esta deixa de o levar.
+pub(super) fn draws(peer: &Peer, kind: u8) -> bool {
+    let draws = peer.draws_cursors();
+    if draws && kind == POINTER {
+        #[cfg(windows)]
+        crate::screen::win::steered_by_viewer();
+    }
+    draws
 }
 
 impl Hub {

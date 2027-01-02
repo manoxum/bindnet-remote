@@ -9,5 +9,7 @@ mod pointer;
 mod run;
 pub(super) mod show;
 pub mod veil;
+mod whose;
 
 pub use run::{share, share_source};
+pub use whose::steered_by_viewer;

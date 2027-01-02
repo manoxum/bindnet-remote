@@ -113,7 +113,7 @@ fn play(
         eprintln!("ecra: recuperado depois da perda da placa gráfica, {}x{} em {}x{}, codificado: {by}", size.0, size.1, from.0, from.1);
     }
     let (mut meter, mut veil) = (Meter::new(), Veil::new(what));
-    let mut pointer = request.pointer.then(|| Pointer::new(output));
+    let mut pointer = request.pointer.then(|| Pointer::new(output, what));
     let gap = Duration::from_secs(1) / fps;
     let mut last: Option<Instant> = None;
     let (mut held, mut again, mut shown) = (None, 0, !first);
@@ -121,7 +121,7 @@ fn play(
         loop {
             thread::sleep(last.map_or(Duration::ZERO, |at| gap.saturating_sub(at.elapsed())));
             if let Some(pointer) = &mut pointer {
-                pointer.tell(output);
+                pointer.tell(output, &capture);
             }
             let Some((frame, picture)) = capture.newest()? else {
                 if again > 0

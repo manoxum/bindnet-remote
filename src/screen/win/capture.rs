@@ -44,6 +44,11 @@ impl Capture {
         Ok(Capture { device, pool, session, size: (size.Width as u32, size.Height as u32) })
     }
 
+    /// Põe ou tira a seta das imagens seguintes, sem parar a captura.
+    pub fn show_pointer(&self, on: bool) {
+        let _ = self.session.SetIsCursorCaptureEnabled(on);
+    }
+
     pub fn size(&self) -> (u32, u32) {
         self.size
     }
