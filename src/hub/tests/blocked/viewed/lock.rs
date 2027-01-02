@@ -49,6 +49,12 @@ impl Lock {
         self.told()
     }
 
+    /// A resposta ao que se pediu chega quando já ninguém a espera.
+    async fn late(&mut self) {
+        assert_eq!(ASKED.take().len(), 1);
+        assert!(self.answers(vec![]).await.is_empty());
+    }
+
     /// Um agente do Windows que manda o que quer, sem o ajudante.
     async fn lies(&mut self, data: Vec<u8>) -> Vec<Vec<u8>> {
         look(&self.0.b, move |hub| hub.peers[ID].links.send(UNLOCK_TOLD, data)).await;

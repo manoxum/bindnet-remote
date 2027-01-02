@@ -56,13 +56,19 @@ async fn one_who_may_not_or_asks_too_much_hears_no() {
         says(&a, size).await;
         assert_eq!(seen(), (vec![], vec![0]), "{size}");
     }
-    for _ in 0..3 {
+    for _ in 0..9 {
         says(&a, REQUEST_SIZE).await;
     }
-    assert_eq!(seen(), (vec![REQUEST_SIZE; 2], vec![0]));
+    assert_eq!(seen(), (vec![REQUEST_SIZE; 8], vec![0]));
+    // Só a última conta: as respostas às outras não vão a lado nenhum.
+    for _ in 0..7 {
+        b.input(Input::Unlock(Heard::Answer(vec![0; OFFER_SIZE])));
+    }
+    settle().await;
+    assert_eq!(seen(), (vec![], vec![]));
     b.input(Input::Unlock(Heard::Closed));
     settle().await;
-    assert_eq!(seen(), (vec![], vec![0; 2]), "o canal fechou");
+    assert_eq!(seen(), (vec![], vec![0]), "o canal fechou");
     HELPER.set(false);
     says(&a, REQUEST_SIZE).await;
     assert_eq!(seen(), (vec![], vec![0]), "sem ajudante");
@@ -92,7 +98,7 @@ async fn one_who_may_not_or_asks_too_much_hears_no() {
 #[tokio::test]
 async fn the_open_channel_says_it_is_locked() {
     let (_a, b, mut shown) = start().await;
-    let mut seen = |open: bool| {
+    let seen = |open: bool| {
         b.input(Input::Unlock(if open { Heard::Open } else { Heard::Closed }));
     };
     let mut notes = async |open: bool| {

@@ -8,8 +8,8 @@ use crate::hub::{Hub, Peer};
 use crate::wire::frames::UNLOCK_TOLD;
 use crate::wire::messages::Abilities;
 
-/// Um pedido e o PIN que se lhe segue: quem controla não precisa de mais.
-const EACH: usize = 2;
+/// O ajudante responde depressa: com mais do que isto à espera, alguém está a mandar de mais.
+const MOST: usize = 8;
 
 /// De quem é cada mensagem entregue ao ajudante, que responde por ordem, e se levava um PIN. Sem nó: já saiu.
 #[derive(Default)]
@@ -23,10 +23,10 @@ impl Hub {
     /// De quem controla: o pedido de uma oferta, ou o PIN cifrado.
     pub(in crate::hub) fn unlock_asked(&mut self, node: &str, message: Vec<u8>) {
         let pin = message.len() == ASK_SIZE;
-        let waiting = &self.uac.unlock.waiting;
-        let free = waiting.iter().filter(|(of, _)| of.as_deref() == Some(node)).count() < EACH;
         let fits = pin || message.len() == REQUEST_SIZE;
-        if free && fits && self.may_open(node) && forward(message) {
+        if self.uac.unlock.waiting.len() < MOST && fits && self.may_open(node) && forward(message) {
+            // Uma conversa de cada vez: a resposta ao que pediu antes já não lhe interessa.
+            self.unlock_left(node);
             self.uac.unlock.waiting.push_back((Some(node.into()), pin));
         } else {
             self.unlock_says(node, vec![]);
