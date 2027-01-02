@@ -50,7 +50,7 @@ impl Drop for Typed {
 pub fn write(pin: &Pin) -> bool {
     let typed = Typed::of(pin);
     // SAFETY: o número e o tamanho declarados são os das estruturas.
-    local::own(|| unsafe { SendInput(typed.0.len() as u32, typed.0.as_ptr(), size_of::<INPUT>() as i32) }) > 0
+    local::own(false, || unsafe { SendInput(typed.0.len() as u32, typed.0.as_ptr(), size_of::<INPUT>() as i32) }) > 0
 }
 
 /// Acorda o ecrã sem deixar nada no campo.

@@ -1,14 +1,16 @@
 //! Alguém mexeu neste computador desde que o pedido apareceu? O Windows só diz quando foi a última entrada, sem dizer de
-//! quem: conta como local a que não for deste ajudante, também a de outro programa de acesso remoto.
-use std::sync::{Mutex, MutexGuard};
+//! quem: conta como local a que não for deste ajudante, também a de outro programa de acesso remoto. Para o PIN não conta o
+//! rato que outro ajudante moveu (`moves`).
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
+use super::moves::{self, Moves};
 use crate::windows::log;
 
 /// O relógio do Windows anda aos saltos de 16 ms, e a entrada injetada pode levar a hora do salto seguinte.
-const SLACK: u32 = 32;
+pub(super) const SLACK: u32 = 32;
 
 #[derive(Default)]
 pub(super) struct Local {
@@ -24,7 +26,7 @@ pub(super) struct Local {
 const RECENT: u32 = 10_000;
 
 /// O contador dá a volta ao fim de 49 dias.
-fn newer(one: u32, other: u32) -> bool {
+pub(super) fn newer(one: u32, other: u32) -> bool {
     one.wrapping_sub(other) as i32 > 0
 }
 
@@ -53,6 +55,17 @@ impl Local {
 
 static STATE: Mutex<Local> = Mutex::new(Local { since: None, injected: None, touched: false });
 
+/// O que os ajudantes desta sessão dizem uns aos outros, e se este é dos que movem ou dos que leem.
+static MOVES: OnceLock<(&Moves, bool)> = OnceLock::new();
+
+/// Com o ecrã bloqueado. `moves`: injeta pela borda. Sem isto, qualquer entrada conta como alguém.
+pub fn share(session: u32, moves: bool) {
+    match moves::shared(session) {
+        Ok(shared) => _ = MOVES.set((shared, moves)),
+        Err(problem) => log::line(&format!("rato pela borda: {problem}")),
+    }
+}
+
 fn state() -> MutexGuard<'static, Local> {
     STATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -65,7 +78,11 @@ fn last() -> Option<u32> {
 
 /// Vê, e regista uma só vez que ficou preso: só o tempo, para se saber se a folga chega.
 fn check(state: &mut Local) {
-    let last = last();
+    let last = match MOVES.get() {
+        // Lê-se primeiro a hora e só depois o que os outros disseram: ao contrário, um movimento a meio parecia alguém.
+        Some((shared, false)) => last().map(|last| shared.without(last)),
+        _ => last(),
+    };
     if state.see(last) {
         let after = match last.zip(state.injected) {
             Some((last, injected)) => format!("{} ms depois da última injeção", last.wrapping_sub(injected)),
@@ -99,15 +116,23 @@ pub fn touched() -> bool {
     state.touched
 }
 
-/// Injeta. Vê-se antes, para o que é daqui não esconder o que já era de outro, e ninguém vê a meio.
-pub(super) fn own<T>(inject: impl FnOnce() -> T) -> T {
+/// Injeta; `moving`: só o cursor. Vê-se antes, para o que é daqui não esconder o que já era de outro, e ninguém vê a meio.
+pub(super) fn own<T>(moving: bool, inject: impl FnOnce() -> T) -> T {
     let mut state = state();
     if state.since.is_some() {
         check(&mut state);
     }
-    let done = inject();
+    let tells = MOVES.get().filter(|(_, moves)| *moves).map(|(shared, _)| shared);
     // SAFETY: sem argumentos.
-    state.own(unsafe { GetTickCount() });
+    let now = || unsafe { GetTickCount() };
+    if let Some(shared) = tells {
+        shared.before(last(), now());
+    }
+    let done = inject();
+    if let Some(shared) = tells {
+        shared.after(moving, now());
+    }
+    state.own(now());
     done
 }
 

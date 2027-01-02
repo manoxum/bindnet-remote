@@ -78,6 +78,7 @@ pub fn lock() -> Result {
     if authorized.is_empty() || !allowed() {
         return Ok(());
     }
+    inject::local::share(session, true);
     let (given, mut checked, mut same) = (authorized.clone(), Instant::now(), true);
     let any = move |_: &Gesture| allowed();
     serve(session, Mode::Lock, authorized, any, move || {

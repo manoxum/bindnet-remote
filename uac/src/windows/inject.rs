@@ -1,5 +1,6 @@
 //! `SendInput` na secretária onde o ajudante corre. Guarda o que ficou premido, para o repetir e largar.
 pub mod local;
+mod moves;
 mod once;
 pub mod pin;
 
@@ -15,6 +16,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 pub use once::{click, press};
+
+const TRAVEL: u32 = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
 
 /// O que está premido, e se já se fechou: depois disso nada mais entra.
 static HELD: Mutex<(Option<Held>, bool)> = Mutex::new((None, false));
@@ -59,14 +62,19 @@ fn aim(x: i64, y: i64) -> INPUT {
     let [left, top, width, height] =
         unsafe { [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|what| i64::from(GetSystemMetrics(what))) };
     let scale = |at: i64, start: i64, size: i64| (((at - start).clamp(0, size.max(1) - 1) * 65536 + 32768) / size.max(1)) as i32;
-    let flags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-    mouse(scale(x, left, width), scale(y, top, height), 0, flags)
+    mouse(scale(x, left, width), scale(y, top, height), 0, TRAVEL)
+}
+
+/// Só leva o cursor, sem carregar em nada.
+fn moving(inputs: &[INPUT]) -> bool {
+    // SAFETY: lê-se como rato só o que o é.
+    inputs.iter().all(|one| one.r#type == INPUT_MOUSE && unsafe { one.Anonymous.mi.dwFlags } == TRAVEL)
 }
 
 /// `false`: o Windows recusou, por exemplo com um UAC à frente.
 fn send(inputs: &[INPUT]) -> bool {
     // SAFETY: o número e o tamanho declarados são os das estruturas.
-    local::own(|| unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) == inputs.len() as u32 })
+    local::own(moving(inputs), || unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) == inputs.len() as u32 })
 }
 
 fn perform(gesture: Gesture) -> bool {

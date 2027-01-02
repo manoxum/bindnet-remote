@@ -23,6 +23,7 @@ pub fn unlock() -> Result {
         return Ok(());
     }
     let identity = identity().ok_or("desbloquear: falta a identidade deste computador; volte a ligar")?;
+    inject::local::share(session, false);
     let mut line = unlock_line(session)?;
     let stop = event().ok_or("desbloquear: sem acontecimento")?;
     let end = stop.0 as usize;
