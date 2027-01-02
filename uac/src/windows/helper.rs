@@ -35,18 +35,14 @@ fn settle(allowed: impl Fn() -> bool) {
 pub fn prompt(consent: u32) -> Result {
     let session = session();
     observe::true_pixels();
-    let allowed = move || Mode::Prompt.may_inject(observe::desktop(session, Some(consent)));
+    let held = observe::Held::open(session, consent).ok_or("não se confirmou o pedido")?;
+    let allowed = move || held.allowed();
     let authorized = registry::controllers();
     settle(allowed);
     if authorized.is_empty() || !allowed() {
         return Ok(());
     }
-    // O alvo confere-se em último, colado ao gesto.
-    let aimed = move |gesture: &Gesture| allowed() && observe::aimed(consent, gesture);
-    serve(session, Mode::Prompt, authorized, aimed, move || {
-        std::thread::sleep(Duration::from_millis(100));
-        observe::consent(session) == Some(consent)
-    })
+    serve(session, Mode::Prompt, authorized, move |gesture: &Gesture| held.takes(gesture), move || held.alive(100))
 }
 
 /// O ecrã de bloqueio, até a sessão ser desbloqueada.

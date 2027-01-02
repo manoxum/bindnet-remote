@@ -21,8 +21,19 @@ pub fn asking(session: u32) -> bool {
     !matches!(seen(session), Ok(None))
 }
 
+/// Se este processo é um pedido verdadeiro desta sessão; na dúvida, não.
+pub fn verified(pid: u32, session: u32) -> bool {
+    let (wanted, mut its) = (path(), 0);
+    // SAFETY: só números; o que se abre fecha-se.
+    unsafe { ProcessIdToSessionId(pid, &mut its) != 0 && its == session && genuine(pid, &wanted).unwrap_or(false) }
+}
+
+fn path() -> String {
+    system_folder().join("consent.exe").to_string_lossy().to_lowercase()
+}
+
 fn seen(session: u32) -> Result<Option<u32>, Unsure> {
-    let wanted = system_folder().join("consent.exe").to_string_lossy().to_lowercase();
+    let wanted = path();
     let mut unsure = false;
     // SAFETY: a estrutura leva o seu tamanho; o instantâneo fecha-se.
     unsafe {
