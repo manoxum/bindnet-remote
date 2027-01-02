@@ -138,6 +138,9 @@ pub struct ViewInfo {
     /// outro; 0 = acabou. Repete-se enquanto durar, e um visor antigo ignora-o.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unseen: Option<u8>,
+    /// Com `unseen`: o que está à frente é o bloqueio, e não um UAC.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 fn is_no_countdown(seconds: &u32) -> bool {

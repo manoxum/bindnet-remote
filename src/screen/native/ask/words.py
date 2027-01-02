@@ -1,5 +1,5 @@
 # O que a doca diz de um pedido: as mesmas palavras da janela do Windows. Puro.
-ANSWER, THERE_NOW, UNDERSTOOD, LINKS = 'answer', 'there', 'understood', 'link'
+ANSWERS, THERE_NOW, UNDERSTOOD, LINKS = 'answer', 'there', 'understood', 'link'
 
 
 def told(ask, there, now):
@@ -27,7 +27,7 @@ def told(ask, there, now):
         note = ('Carregue em «Sim» ou «Não». ' if armed else '') + f'Pedido no {there}.'
     title = 'Responda no outro computador' if ask.local else 'Responda no pedido' if armed else 'Permitir este pedido?'
     # Sem texto: guarda o lugar, para «Respondo lá» não saltar para debaixo do rato.
-    first = ('', '', None, False) if armed else ('Um instante…' if arming else 'Responder', 'main', ANSWER, not arming and ask.painted is not None)
+    first = ('', '', None, False) if armed else ('Um instante…' if arming else 'Responder', 'main', ANSWERS, not arming and ask.painted is not None)
     part = 'spin' if arming else max(0, 1 - int(now - ask.since) / LASTS)
     return title, note, '', '', part, [first, away], f'Confirmado  ·  {ask.shot.word}'
 

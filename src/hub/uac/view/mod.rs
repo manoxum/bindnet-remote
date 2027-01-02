@@ -125,6 +125,7 @@ impl Hub {
     /// Várias vezes por segundo: dos dois lados, larga-se o que deixou de valer.
     pub(in crate::hub) fn uac_view_tick(&mut self) {
         self.peers.values_mut().for_each(Peer::view_alive);
+        self.peers.values_mut().for_each(Peer::bolt_tick);
         let Some((node, since, answered)) = self.uac.seen.to.clone() else { return self.offer_view() };
         if !self.may_view(&node) || !answered && since.elapsed() >= ANSWERS {
             self.uac_view_left(&node);

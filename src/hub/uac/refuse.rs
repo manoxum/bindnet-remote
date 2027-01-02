@@ -4,6 +4,7 @@ use bindnet_uac::{Gesture, Key, Mode, refuses};
 
 use super::gate::{allows, knows};
 use crate::hub::{Hub, Peer};
+use crate::wire::bolt::Told;
 use crate::wire::frames::{UAC_GESTURE, UAC_LINK, UAC_REFUSE};
 
 impl Hub {
@@ -46,6 +47,7 @@ impl Peer {
             window.send(UAC_REFUSE, &[self.refusable().into()]);
             if self.shows_prompts() {
                 window.send(UAC_LINK, &[self.can_ask().into()]);
+                self.unlock_tells(&Told::May(self.may_unlock()));
             }
         }
     }

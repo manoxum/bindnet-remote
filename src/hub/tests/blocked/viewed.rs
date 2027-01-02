@@ -11,6 +11,7 @@ use crate::hub::uac::{AUTHORIZED, FORWARDED, keys};
 use crate::wire::pane::{ready, window_key};
 
 mod ends;
+mod lock;
 mod time;
 mod window;
 

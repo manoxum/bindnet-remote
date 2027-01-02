@@ -52,7 +52,7 @@ class Asking:
         if not found:
             return self.dock.tell('ask', None)
         title, note, tone, icon, part, acts, proof = found
-        does = {ANSWER: self.ask_answer, THERE_NOW: self.ask_leave, UNDERSTOOD: self.ask_understood, LINKS: self.ask_link}
+        does = {ANSWERS: self.ask_answer, THERE_NOW: self.ask_leave, UNDERSTOOD: self.ask_understood, LINKS: self.ask_link}
         shown = self.ask.shot if proof else None
         self.sheet.show(shown, proof, by / scale, self.ask.phase == ARMED and not self.ask.local)
         self.dock.tell('ask', scene(title, note, icon, tone, part, acts=[(text, style, does.get(act), ready) for text, style, act, ready in acts],

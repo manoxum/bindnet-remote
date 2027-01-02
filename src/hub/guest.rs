@@ -6,8 +6,8 @@ use crate::screen;
 use crate::wire::crowd::{read_crowd, read_cursors};
 use crate::wire::frames::{
     AUDIO, AWAY, BLOCKED, BUTTON, CARRY, CLIPBOARD, CLIPBOARD_REQUEST, CROWD, CURSORS, DEBUG_ANSWER, ENTER, HELD, HELLO, KEY, LEAVE, MOTION, POINTER, SCROLL,
-    SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UAC, UAC_ANSWER, UAC_ENROL, UAC_GESTURE, UAC_VIEW, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP, WINDOW_MOVE,
-    WINDOW_OPEN, WINDOW_RESIZE,
+    SENT_HOME, SHOW_MONITOR, SPEAKER, TEXT, UAC, UAC_ANSWER, UAC_ENROL, UAC_GESTURE, UAC_VIEW, UNLOCK_TOLD, UNLOCKED, VIDEO, VIEW, VIEW_INFO, VIEW_STOP,
+    WINDOW_MOVE, WINDOW_OPEN, WINDOW_RESIZE,
 };
 use crate::wire::messages::{ViewInfo, ViewRequest, encode};
 
@@ -55,6 +55,9 @@ impl Hub {
             UAC => self.node_uac(node, &data),
             UAC_GESTURE if peer.node.controls_me() => self.uac_gesture(node, data),
             UAC_VIEW => self.node_uac_view(node, &data),
+            #[cfg(test)]
+            crate::wire::frames::UNLOCK_PIN => super::uac::ASKED.with_borrow_mut(|asked| asked.push(data)),
+            UNLOCK_TOLD => self.unlock_told(node, &data),
             UAC_ENROL => self.uac_enrol_frame(node, &data),
             UAC_ANSWER if peer.node.controls_me() => self.uac_view_answered(node, data),
             AWAY => {

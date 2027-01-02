@@ -13,6 +13,7 @@ use crate::wire::frames::UAC;
 mod enrol;
 mod gate;
 pub(super) mod keys;
+mod lock;
 mod offer;
 mod refuse;
 mod retire;
@@ -25,6 +26,9 @@ pub use enrol::ELEVATED;
 pub use enrol::{Admits, Watches};
 #[cfg(test)]
 pub use gate::{AUTHORIZED, FORWARDED};
+pub use lock::Bolt;
+#[cfg(test)]
+pub use lock::{ASKED, NEAR};
 pub use offer::{Trust, met};
 #[cfg(test)]
 pub use retire::{RETIRED, record};

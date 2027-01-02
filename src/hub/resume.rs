@@ -47,6 +47,7 @@ impl Hub {
         let Some(peer) = self.peers.get_mut(node) else { return };
         // Antes de guardar a janela: ela fica aberta, e o pedido que mostrava já não vale.
         peer.view_gone(false);
+        peer.bolt_gone();
         let since = peer.dropped;
         let waits = !peer.frameless && !peer.node.mobile && peer.by_adb().is_none();
         let kept = peer.window.take_if(|_| waits);

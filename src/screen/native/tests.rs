@@ -7,10 +7,15 @@ use tokio::time::timeout;
 use crate::screen::viewer::{Event, Viewer};
 use crate::wire::frames::{VIEW, VIEW_INFO};
 
+fn passes(cases: &str) {
+    let ran = std::process::Command::new(super::PYTHON).args(["-I", "-c", cases]).output().unwrap();
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+}
+
 /// As esperas e as teclas de um pedido de UAC, sem janelas: os mesmos casos da janela do Windows.
 #[test]
 fn a_prompt_counts_as_in_the_windows_window() {
-    const CASES: &str = concat!(
+    passes(concat!(
         include_str!("ask/still.py"),
         include_str!("ask/hand.py"),
         include_str!("ask/ask.py"),
@@ -18,9 +23,32 @@ fn a_prompt_counts_as_in_the_windows_window() {
         include_str!("ask/tests/base.py"),
         include_str!("ask/tests/count.py"),
         include_str!("ask/tests/keys.py")
-    );
-    let ran = std::process::Command::new(super::PYTHON).args(["-I", "-c", CASES]).output().unwrap();
-    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+    ));
+}
+
+/// O PIN escrito na janela: quando se pode, para onde vão as teclas e quando se apaga.
+#[test]
+fn the_pin_is_written_here_and_wiped() {
+    passes(concat!(
+        "DOWN, HELD, UP = range(3)\nTHEIRS, OURS, LEAVES = range(3)\n",
+        include_str!("bolt/latch.py"),
+        include_str!("bolt/words.py"),
+        include_str!("bolt/tests/pure.py")
+    ));
+}
+
+/// As partes correm todas juntas: um nome repetido noutra mudava-lhe o valor sem se dar por isso.
+#[test]
+fn no_part_takes_a_name_from_another() {
+    let mut names = std::collections::BTreeSet::new();
+    for line in super::SCRIPT.lines().filter(|line| line.starts_with(|first: char| first.is_ascii_uppercase())) {
+        let Some((found, _)) = line.split_once(" = ") else { continue };
+        for name in found.split(", ").filter(|name| name.chars().all(|one| one.is_ascii_uppercase() || one == '_')) {
+            // O endereço parte-se em duas linhas.
+            assert!(names.insert(name) || matches!(name, "TITLE" | "MONITOR"), "{name} repete-se");
+        }
+    }
+    assert!(names.len() > 50);
 }
 
 #[tokio::test(flavor = "multi_thread")]

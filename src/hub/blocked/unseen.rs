@@ -21,7 +21,8 @@ impl Hub {
         if !std::mem::replace(&mut self.blocked.unseen, hides) && !hides {
             return;
         }
-        let note = encode(&ViewInfo { unseen: Some(if hides { LASTS } else { 0 }), ..ViewInfo::default() });
+        let locked = self.uac_mode() == Some(Mode::Lock);
+        let note = encode(&ViewInfo { unseen: Some(if hides { LASTS } else { 0 }), locked, ..ViewInfo::default() });
         // A quem só tem uma janela emprestada não se diz que este computador está bloqueado.
         let reads = |peer: &&Peer| peer.showing.is_some() && !peer.windowed && peer.greeting.as_ref().is_some_and(|greeting| greeting.can.shows_unseen);
         for peer in self.peers.values().filter(reads) {
