@@ -1,4 +1,6 @@
 //! Entre quem vê e a janela dele: o que se lhe mostra do pedido e o que a pessoa lá fez.
+use std::time::Instant;
+
 use bindnet_uac::view::{Reply, Seen};
 
 use super::Viewing;
@@ -12,6 +14,8 @@ pub struct Shelf {
     ready: Option<u64>,
     /// O pedido que a pessoa deixou para responder lá: não volta a aparecer aqui.
     left: Vec<u8>,
+    /// O último pedido que se viu, e desde quando: voltar a ligar não lhe dá mais tempo.
+    began: Option<(Vec<u8>, Instant)>,
 }
 
 impl Hub {
@@ -40,6 +44,18 @@ impl Peer {
     #[cfg(test)]
     pub(in crate::hub) fn shelf_empty(&self) -> bool {
         self.shelf.ready.is_none()
+    }
+
+    /// Desde quando se vê este pedido.
+    pub(super) fn began(&mut self, challenge: &[u8]) -> Instant {
+        let began = self.shelf.began.take().filter(|(known, _)| known == challenge).unwrap_or_else(|| (challenge.into(), Instant::now()));
+        self.shelf.began.insert(began).1
+    }
+
+    #[cfg(test)]
+    pub(in crate::hub) fn aged(&mut self, seconds: u64) {
+        let began = &mut self.shelf.began.as_mut().unwrap().1;
+        *began = began.checked_sub(std::time::Duration::from_secs(seconds)).unwrap();
     }
 
     pub(super) fn left_there(&self, challenge: &[u8]) -> bool {
@@ -96,6 +112,7 @@ impl Viewing {
         let picture = self.board.picture()?;
         let (width, height) = picture.size();
         let (width, height) = (width.try_into().ok()?, height.try_into().ok()?);
-        Some(Pane::Picture { number, width, height, word: self.word.clone(), pixels: picture.pixels().concat() })
+        let age = self.began.elapsed().as_secs().try_into().unwrap_or(u8::MAX);
+        Some(Pane::Picture { number, age, width, height, word: self.word.clone(), pixels: picture.pixels().concat() })
     }
 }

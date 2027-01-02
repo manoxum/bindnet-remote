@@ -10,6 +10,7 @@ use crate::screen::win::show::notes::layout::plan;
 use crate::screen::win::show::notes::scene::Press;
 
 mod hand;
+mod keys;
 mod trouble;
 mod wait;
 
@@ -27,7 +28,7 @@ pub fn picture(number: u32, (width, height): (u16, u16)) -> Pane {
             [0xf3; 3]
         }
     };
-    Pane::Picture { number, width, height, word: "girassol".into(), pixels: (0..w * h).flat_map(colour).collect() }
+    Pane::Picture { number, age: 0, width, height, word: "girassol".into(), pixels: (0..w * h).flat_map(colour).collect() }
 }
 
 /// Carrega e larga no mesmo instante.

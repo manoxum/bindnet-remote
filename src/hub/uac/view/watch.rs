@@ -19,6 +19,7 @@ pub struct Viewing {
     channel: Channel,
     pub(super) board: Board,
     said: Instant,
+    pub(super) began: Instant,
     pub(super) challenge: Vec<u8>,
     pub(super) word: String,
     /// A pessoa respondeu e ainda não se sabe o que deu.
@@ -33,7 +34,7 @@ impl Viewing {
         let identity = keys::identity(dir, node).ok_or(Refused::Closed)?;
         let now = Instant::now();
         let (answer, channel) = view(&identity, &pinned, challenge, offer, now)?;
-        Ok((answer, Self { channel, board: Board::default(), said: now, challenge: challenge.into(), word, answered: false }))
+        Ok((answer, Self { channel, board: Board::default(), said: now, began: now, challenge: challenge.into(), word, answered: false }))
     }
 
     fn hear(&mut self, message: &[u8]) -> Result<Seen, Refused> {
@@ -60,7 +61,8 @@ impl Hub {
             let shows = Abilities::MINE.shows_uac && peer.shows_prompts() && !peer.stopped && !peer.gated() && !peer.left_there(&data[..CHALLENGE_SIZE]);
             let started = if shows { Viewing::start(&self.dir, node, data) } else { Err(Refused::Closed) };
             let answer = match started {
-                Ok((answer, viewing)) => {
+                Ok((answer, mut viewing)) => {
+                    viewing.began = peer.began(&viewing.challenge);
                     peer.view = Some(Box::new(viewing));
                     answer
                 }

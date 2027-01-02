@@ -6,6 +6,7 @@ use windows_sys::Win32::Foundation::{LPARAM, WPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RETURN, VK_RWIN, VK_SHIFT, VK_TAB};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+use super::hand::keys::{Stroke, Typed};
 use super::{ARMS, layout::legible};
 use crate::screen::win::show::input::Input;
 use crate::screen::win::show::link::Link;
@@ -73,9 +74,17 @@ impl Notes {
                     self.show();
                 }
             }
-            TOUCHED => self.ask.touch(first, point(second), now),
+            TOUCHED => {
+                let moving = self.ask.moving();
+                self.ask.touch(first, point(second), now);
+                if self.ask.moving() != moving {
+                    self.show();
+                }
+            }
             CLICKED => say(link, self.ask.click(first, point(second), now)),
-            WM_KEYDOWN | WM_KEYUP => return key(first).is_some_and(|key| self.typed(key, message == WM_KEYDOWN, second >> 30 & 1 == 1, link)),
+            WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP => {
+                return key(first).zip(Stroke::of(message, second)).is_some_and(|(key, stroke)| self.typed(key, stroke, link));
+            }
             WM_KILLFOCUS => {
                 self.ask.let_go();
                 return false;
@@ -85,25 +94,20 @@ impl Notes {
         true
     }
 
-    /// Enter, Esc ou Tab. As que já vinham premidas continuam a ser do outro computador, até se largarem.
-    fn typed(&mut self, key: Key, down: bool, repeated: bool, link: &Link) -> bool {
-        let now = Instant::now();
-        if down && !repeated {
-            let takes = self.countdown == 0 && self.ask.holds_keys();
-            if takes {
-                self.ask.key_down(key, plain(), now);
-            }
-            return takes;
+    /// Enter, Esc ou Tab; `true`: não segue para o outro computador.
+    fn typed(&mut self, key: Key, stroke: Stroke, link: &Link) -> bool {
+        let moving = self.ask.moving();
+        let typed = self.ask.typed(key, stroke, plain(), self.countdown == 0, Instant::now());
+        if self.ask.moving() != moving {
+            self.show();
         }
-        let ours = self.ask.owns(key);
-        if ours && !down {
-            say(link, self.ask.key_up(key, plain(), now));
-        } else if ours && self.ask.leaves(key, now) {
-            // A Esc mantida continua a ser a saída, mesmo com um pedido à frente.
+        match typed {
+            Typed::Theirs => return false,
+            Typed::Ours(reply) => say(link, reply),
             // SAFETY: só põe uma mensagem na fila desta janela.
-            unsafe { PostMessageW(self.window, WM_CLOSE, 0, 0) };
+            Typed::Leave => drop(unsafe { PostMessageW(self.window, WM_CLOSE, 0, 0) }),
         }
-        ours
+        true
     }
 
     /// O monitor ou a imagem mudaram: pode ter deixado de caber.

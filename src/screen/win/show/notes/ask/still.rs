@@ -1,5 +1,5 @@
 //! O que mudou há pouco na imagem de um pedido, quadrado a quadrado, como o ajudante o conta
-//! (`uac/src/view/answer/settle.rs`): o que mexe longe do botão não impede de carregar nele.
+//! (`uac/src/view/answer/settle.rs`): o que mexe por baixo ou ao lado, longe do botão, não impede de carregar nele.
 use std::time::{Duration, Instant};
 
 use super::Shot;
@@ -47,13 +47,14 @@ impl Still {
         }
     }
 
-    /// Está quieto há este tempo; `point`: só ali e à volta.
+    /// Está quieto há este tempo; `point`: só ali, à volta e tudo o que fica por cima, onde estão o nome e o editor. O
+    /// ajudante só confere à volta.
     pub fn since(&self, point: Option<(u16, u16)>, now: Instant, wait: Duration) -> bool {
         let quiet = |tile: usize| !self.waiting[tile] && self.tiles[tile].is_some_and(|at| now.saturating_duration_since(at) >= wait);
         let near = |tile: usize| {
             point.is_none_or(|(x, y)| {
                 let (column, row) = (usize::from(x) / TILE, usize::from(y) / TILE);
-                (tile % self.columns).abs_diff(column) <= 1 && (tile / self.columns).abs_diff(row) <= 1
+                tile / self.columns < row || (tile % self.columns).abs_diff(column) <= 1 && (tile / self.columns).abs_diff(row) <= 1
             })
         };
         (0..self.tiles.len()).all(|tile| !near(tile) || quiet(tile))

@@ -3,8 +3,9 @@ use super::super::layout::{Place, Plan};
 use super::super::scene::Scene;
 use super::Sheet;
 
-/// Mais pequena do que isto já não se lê. Um computador com as letras a 200 % manda o dobro dos pontos.
-const LEGIBLE: f64 = 0.6;
+/// Mais pequena do que isto pode já não se ler: a 60 %, com o outro a 100 %, as letras ficavam com uns 7 píxeis. Não se
+/// sabe a escala do outro, por isso recusa também os que, a 200 %, ainda se liam.
+const LEGIBLE: f64 = 0.8;
 /// Os botões têm sempre estes lugares e o apoio estas linhas: nada salta para debaixo do rato.
 const PLACES: i32 = 2;
 const LINES: i32 = 3;

@@ -44,6 +44,15 @@ fn only_an_unknown_result_outlives_the_prompt() {
 }
 
 #[test]
+fn a_prompt_seen_before_has_less_time() {
+    let now = Instant::now();
+    let Pane::Picture { number, width, height, word, pixels, .. } = picture(8, (456, 376)) else { unreachable!() };
+    let mut ask = Ask::default();
+    ask.take(Pane::Picture { number, age: 90, width, height, word, pixels }, now);
+    assert_eq!(ask.scene("X", now).unwrap().ring, Some(Ring::Part(0.25)));
+}
+
+#[test]
 fn the_next_prompt_has_its_own_time() {
     let now = Instant::now();
     let ring = |ask: &Ask, now| ask.scene("X", now).unwrap().ring;

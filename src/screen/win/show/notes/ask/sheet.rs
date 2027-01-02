@@ -52,6 +52,7 @@ impl Ask {
         let (armed, arming) = (self.phase == Phase::Armed, self.arming());
         let gone = self.since.map_or(0.0, |since| (now - since).as_secs_f64().floor());
         let note = match () {
+            () if self.moving => "O pedido ainda estava a mudar. Confira-o e tente outra vez com o rato; a Esc recusa.".into(),
             () if self.again => format!("Não contou. Veja o pedido no {there} outra vez e responda com calma."),
             () if armed => format!("Carregue em «Sim» ou «Não». Pedido no {there}."),
             () => format!("Pedido no {there}."),

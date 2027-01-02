@@ -3,7 +3,7 @@ use super::*;
 use crate::wire::frames::UAC_SEEN;
 use crate::wire::pane::Pane;
 
-fn panes(shown: &mut Shown) -> Vec<Pane> {
+pub(super) fn panes(shown: &mut Shown) -> Vec<Pane> {
     let mut found = vec![];
     while let Ok(message) = shown.try_recv() {
         let data = message.into_data();
@@ -21,7 +21,7 @@ impl Case {
         settle().await;
     }
 
-    async fn seen(&mut self) -> (Talk, Screen) {
+    pub(super) async fn seen(&mut self) -> (Talk, Screen) {
         panes(&mut self.shown);
         let (mut talk, mut screen) = (self.joined().await, Screen::default());
         self.turn(&mut talk, &mut screen).await;
@@ -34,7 +34,7 @@ async fn the_window_gets_the_picture_and_its_end() {
     let mut case = Case::new("janela-certa").await;
     let (talk, _) = case.seen().await;
     let got = panes(&mut case.shown);
-    let [Pane::Picture { number: 1, width: 456, height: 376, word, pixels }] = &got[..] else { panic!("{got:?}") };
+    let [Pane::Picture { number: 1, width: 456, height: 376, word, pixels, .. }] = &got[..] else { panic!("{got:?}") };
     assert_eq!((word.as_str(), pixels.len()), ("girassol", 456 * 376 * 3));
     assert_eq!(pixels[7 * 3..8 * 3], [1, 0, 0]);
     case.b.input(Input::UacView(talk.end(Instant::now()).unwrap()));

@@ -58,6 +58,8 @@ pub struct Ask {
     cramped: bool,
     /// O último gesto não contou.
     again: bool,
+    /// Nem chegou a sair daqui: a imagem ainda mudava.
+    moving: bool,
     /// Sem imagem: o que correu mal.
     trouble: Option<Trouble>,
 }
@@ -69,15 +71,15 @@ impl Ask {
 
     pub fn take(&mut self, pane: Pane, now: Instant) {
         match pane {
-            Pane::Picture { number, width, height, word, pixels } => {
+            Pane::Picture { number, age, width, height, word, pixels } => {
                 let size = (i32::from(width), i32::from(height));
                 // Os botões mudaram de sítio: a espera recomeça, como lá.
                 if self.phase != Phase::Seen && self.size() != Some(size) {
                     (self.phase, self.restart, self.due) = (Phase::Arming, true, false);
                 }
-                // Um pedido novo tem o tempo todo, mesmo depois de outro ter corrido mal.
+                // O tempo é o deste pedido: nem o de outro que correu mal, nem de novo se a ligação caiu e voltou.
                 if self.shot.is_none() {
-                    self.since = Some(now);
+                    self.since = now.checked_sub(Duration::from_secs(age.into())).or(Some(now));
                 }
                 self.made += 1;
                 let pixels = pixels.as_chunks::<3>().0.iter().flat_map(|[blue, green, red]| [*blue, *green, *red, 0]).collect();
@@ -87,7 +89,7 @@ impl Ask {
                 (self.painted, self.told, self.touched, self.trouble) = (None, false, None, None);
             }
             Pane::Again if self.open() => {
-                (self.again, self.slack) = (true, (self.slack + SLOWER).min(SLOWEST));
+                (self.again, self.moving, self.slack) = (true, false, (self.slack + SLOWER).min(SLOWEST));
                 self.still.forget();
                 if self.painted.is_some() {
                     self.still.seen(now);
@@ -98,7 +100,13 @@ impl Ask {
             Pane::Unknown => self.fail(Trouble::Unknown, now),
             // O que correu mal antes não desaparece por o pedido ter acabado.
             Pane::Gone if self.trouble.is_some() => {}
-            Pane::Gone => self.reset(),
+            Pane::Gone => {
+                // A última resposta contou: a ligação já não é tão lenta.
+                if self.acted.is_some() && !self.again {
+                    self.slack = self.slack.saturating_sub(SLOWER);
+                }
+                self.reset();
+            }
         }
     }
 

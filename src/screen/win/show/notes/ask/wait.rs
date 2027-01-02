@@ -29,7 +29,7 @@ impl Ask {
     /// Outra coisa tapou o pedido, ou ele deixou de caber: o que se veja depois volta a pedir «Responder».
     pub fn hidden(&mut self) {
         (self.phase, self.painted, self.touched) = (Phase::Seen, None, None);
-        (self.restart, self.due) = (false, false);
+        (self.restart, self.due, self.moving) = (false, false, false);
         self.still.forget();
         self.keys.iter_mut().for_each(|held| held.counts = false);
     }
@@ -49,7 +49,7 @@ impl Ask {
     /// «Responder».
     pub fn arm(&mut self) -> Option<Reply> {
         let shot = self.shot.as_ref().filter(|_| self.phase == Phase::Seen && self.painted.is_some())?;
-        (self.phase, self.again) = (Phase::Arming, false);
+        (self.phase, self.again, self.moving) = (Phase::Arming, false, false);
         Some(Reply::Arm(shot.number))
     }
 

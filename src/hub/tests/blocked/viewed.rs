@@ -11,6 +11,7 @@ use crate::hub::uac::{AUTHORIZED, FORWARDED, keys};
 use crate::wire::pane::{ready, window_key};
 
 mod ends;
+mod time;
 mod window;
 
 const ONE: Prompt = Prompt { process: 1, born: 2, window: 3 };

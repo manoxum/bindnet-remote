@@ -1,14 +1,16 @@
 //! O pedido de UAC entre o agente e a janela nativa da projeção, no mesmo computador. Nunca sai daqui para outro nó.
 
-/// O que a janela mostra do pedido.
 use std::sync::OnceLock;
 
+/// O que a janela mostra do pedido.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Pane {
     /// Acabou, ou já não se vê.
     Gone,
     Picture {
         number: u32,
+        /// Há quantos segundos se vê este pedido, mesmo que a ligação tenha caído a meio.
+        age: u8,
         width: u16,
         height: u16,
         /// A palavra combinada ao ligar: prova à pessoa que isto é do Bindnet.
@@ -65,8 +67,9 @@ impl Pane {
             Self::Identity => vec![IDENTITY],
             Self::Unknown => vec![UNKNOWN],
             Self::Again => vec![AGAIN],
-            Self::Picture { number, width, height, word, pixels } => {
-                [&[PICTURE][..], &number.to_be_bytes(), &width.to_be_bytes(), &height.to_be_bytes(), &[word.len() as u8], word.as_bytes(), pixels].concat()
+            Self::Picture { number, age, width, height, word, pixels } => {
+                [&[PICTURE][..], &number.to_be_bytes(), &[*age], &width.to_be_bytes(), &height.to_be_bytes(), &[word.len() as u8], word.as_bytes(), pixels]
+                    .concat()
             }
         }
     }
@@ -76,6 +79,7 @@ impl Pane {
         let (kind, rest) = data.split_first()?;
         if *kind == PICTURE {
             let (number, rest) = rest.split_first_chunk()?;
+            let (age, rest) = rest.split_first()?;
             let (width, rest) = rest.split_first_chunk()?;
             let (height, rest) = rest.split_first_chunk()?;
             let (length, rest) = rest.split_first()?;
@@ -83,7 +87,7 @@ impl Pane {
             let (number, width, height) = (u32::from_be_bytes(*number), u16::from_be_bytes(*width), u16::from_be_bytes(*height));
             let right = width > 0 && height > 0 && pixels.len() == usize::from(width) * usize::from(height) * 3;
             let word = std::str::from_utf8(word).ok()?.to_owned();
-            return right.then(|| Self::Picture { number, width, height, word, pixels: pixels.to_vec() });
+            return right.then(|| Self::Picture { number, age: *age, width, height, word, pixels: pixels.to_vec() });
         }
         rest.is_empty().then_some(())?;
         Some(match *kind {
@@ -115,7 +119,7 @@ mod tests {
 
     #[test]
     fn what_is_written_is_read_and_nothing_else_is() {
-        let picture = Pane::Picture { number: 7, width: 2, height: 1, word: "maçã".into(), pixels: vec![1, 2, 3, 4, 5, 6] };
+        let picture = Pane::Picture { number: 7, age: 9, width: 2, height: 1, word: "maçã".into(), pixels: vec![1, 2, 3, 4, 5, 6] };
         for pane in [Pane::Gone, Pane::Identity, Pane::Unknown, Pane::Again, picture.clone()] {
             assert_eq!(Pane::read(&pane.write()), Some(pane));
         }

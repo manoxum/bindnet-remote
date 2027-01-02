@@ -4,15 +4,20 @@ use crate::screen::win::show::notes::ask::layout::legible;
 
 const SIZE: (u16, u16) = (456, 376);
 
+/// A mesma imagem, mudada nestas linhas, à esquerda.
+fn changed(number: u32, rows: &[usize]) -> Pane {
+    let Pane::Picture { age, width, height, word, mut pixels, .. } = picture(number, SIZE) else { unreachable!() };
+    rows.iter().for_each(|row| pixels[row * 456 * 3..][..30].fill(9));
+    Pane::Picture { number, age, width, height, word, pixels }
+}
+
 /// A mesma imagem com um quadrado mudado no canto de cima, à esquerda.
 fn touched(number: u32) -> Pane {
-    let Pane::Picture { width, height, word, mut pixels, .. } = picture(number, SIZE) else { unreachable!() };
-    pixels[..30].fill(9);
-    Pane::Picture { number, width, height, word, pixels }
+    changed(number, &[0])
 }
 
 #[test]
-fn only_what_changed_near_the_click_has_to_settle() {
+fn what_is_near_the_click_or_above_it_has_to_settle() {
     let now = Instant::now();
     let mut ask = armed(now);
     ask.take(touched(8), at(now, 1000));
@@ -20,8 +25,16 @@ fn only_what_changed_near_the_click_has_to_settle() {
     assert_eq!(click(&mut ask, 2, (5, 5), at(now, 2000)), None, "ainda não se vê");
     assert!(ask.painted(2, at(now, 2000)));
     assert_eq!(click(&mut ask, 2, (70, 70), at(now, 2600)), None, "ao lado do que mudou");
-    assert_eq!(click(&mut ask, 2, (400, 300), at(now, 2600)), Some(Reply::Click(8, 400, 300)), "longe do que mudou");
-    assert_eq!(click(&mut ask, 2, (5, 5), at(now, 3400)), Some(Reply::Click(8, 5, 5)));
+    assert_eq!(click(&mut ask, 2, (400, 300), at(now, 2600)), None, "pode ter sido o nome que mudou");
+    assert!(ask.moving() && ask.scene("X", now).unwrap().note.contains("a mudar"));
+    assert_eq!(click(&mut ask, 2, (400, 300), at(now, 2700)), Some(Reply::Click(8, 400, 300)));
+    assert!(!ask.moving());
+    // Por baixo e longe, não impede o rato; uma tecla não diz onde cai, e essa espera.
+    ask.take(changed(9, &[0, 370]), at(now, 4000));
+    assert!(ask.painted(3, at(now, 4000)));
+    ask.key_down(Key::Enter, true, at(now, 4100));
+    assert!(ask.moving() && ask.key_up(Key::Enter, true, at(now, 4150)).is_none());
+    assert_eq!(click(&mut ask, 3, (400, 200), at(now, 4200)), Some(Reply::Click(9, 400, 200)));
 }
 
 #[test]
@@ -77,8 +90,8 @@ fn a_slow_link_waits_longer_each_time_up_to_a_limit() {
 
 #[test]
 fn what_cannot_be_read_cannot_be_answered() {
-    assert!(legible((456, 376), (1920, 1080), 96) && legible((912, 752), (1920, 1080), 96) && legible((456, 376), (1366, 768), 96));
-    assert!(!legible((912, 1400), (1920, 1080), 96) && !legible((912, 752), (1366, 768), 96));
+    assert!(legible((456, 376), (1920, 1080), 96) && legible((684, 564), (1920, 1080), 96) && legible((456, 376), (1366, 768), 96));
+    assert!(!legible((912, 1400), (1920, 1080), 96) && !legible((912, 752), (1920, 1080), 96));
     let now = Instant::now();
     let mut ask = armed(now);
     ask.fits(false);
@@ -98,4 +111,22 @@ fn nothing_jumps_when_it_arms() {
     let (before, after) = (places(&seen), places(&armed(now)));
     assert_eq!((before.buttons.len(), after.buttons.len()), (2, 1));
     assert_eq!((before.buttons[1], before.picture, before.height), (after.buttons[0], after.picture, after.height));
+}
+
+#[test]
+fn the_extra_wait_comes_down_when_an_answer_counts() {
+    let now = Instant::now();
+    for (answered, wait) in [(true, 700), (false, 1100)] {
+        let mut ask = armed(now);
+        ask.take(Pane::Again, at(now, 1000));
+        if answered {
+            assert!(click(&mut ask, 1, (5, 5), at(now, 3000)).is_some());
+        }
+        ask.take(Pane::Gone, at(now, 3100));
+        ask.take(picture(8, SIZE), at(now, 4000));
+        assert!(ask.painted(2, at(now, 4000)) && ask.arm().is_some());
+        ask.armed();
+        assert_eq!(click(&mut ask, 2, (5, 5), at(now, 4000 + wait - 1)), None);
+        assert!(click(&mut ask, 2, (5, 5), at(now, 4000 + wait)).is_some());
+    }
 }
