@@ -20,20 +20,25 @@ function Show-Step($title, $lines) {
   Write-Host ''
 }
 
+# Pontos numerados e curtos: é para ler de pé, com uma vista de olhos.
 function Show-Notice {
-  'Dura cerca de dois minutos. Não há senha nem PIN, e o Windows não se bloqueia.'
-  ''
-  'O que fica registado: nomes de programas que abram, classes e posições de janelas do Windows, e as horas.'
-  'Com o pedido à frente: se Ctrl e Alt estão premidas, quantas vezes houve tecla ou rato (sem dizer quais) e quantos quadrados do ecrã mudam. Nenhuma imagem se guarda.'
-  'O rato mexe-se sozinho, 1 ponto para cada lado, durante uns segundos. Uma voz deste computador diz o que fazer.'
-  'Ninguém pode estar ligado de longe a este computador, nem pelo Bindnet. Se alguém estiver, feche esta janela.'
-  'Se quiser, filme o ecrã com o telefone: se o registo falhar, o vídeo serve de prova. O vídeo é seu.'
-  ''
-  'O primeiro pedido de administrador instala a medição, que se apaga no fim: responda «Sim». Ao segundo, faça só o que a voz disser.'
   $own = (Get-Process -Id $PID).SessionId
-  while ((Get-Process AnyDesk -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $own }) -and
-    (Read-Answer 'O AnyDesk está aberto. Saia dele pelo ícone junto ao relógio e carregue em Enter; se não conseguir, confirme que ninguém está ligado e escreva continuar' '', 'continuar') -ne 'continuar') { }
-  Read-Host 'Carregue em Enter para começar' | Out-Null
+  while ($true) {
+    $open = [bool](Get-Process AnyDesk -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $own })
+    Show-Step 'ANTES DE COMEÇAR' 'Este teste demora 2 minutos. Precisa de estar sentado a este computador.', '',
+      '#1 - Use o ecrã, o rato e o teclado deste computador.',
+      "#2 - $(if ($open) { 'O AnyDesk ainda está aberto. Feche-o, por favor.' } else { 'O AnyDesk está fechado. Muito bem.' })",
+      '#3 - Desligue a projeção deste ecrã, se estiver ligada.', '',
+      'O teste vê que janelas abrem, se usou o rato ou o teclado, e se carregou em Ctrl e Alt.',
+      'Não grava imagens, nem o que escreve.',
+      'Se alguém estiver ligado de longe, feche esta janela.'
+    if (-not $open) { break }
+    Write-Host '  Para fechar o AnyDesk: carregue na seta ^ junto ao relógio, depois com o botão direito no AnyDesk, e em Sair.' -ForegroundColor Yellow
+    Write-Host '  Se ele não fechar e ninguém estiver ligado, escreva continuar.'
+    $said = (Read-Host '  Quando estiver fechado, carregue em Enter').Trim()
+    if ($said -eq 'continuar') { break }
+  }
+  Read-Host '  Quando estiver pronto, carregue em Enter' | Out-Null
 }
 
 # Corre à parte, porque a janela fica presa até o pedido ter resposta: mexe o rato, e depois fala.
@@ -110,26 +115,28 @@ function Invoke-Prompt($voice) {
 
 function Invoke-Session($voice) {
   $said = @{ Opened = 0; Tries = @() }
-  Show-Step 'O QUE VAI ACONTECER' 'Leia agora, ou fotografe com o telefone: o pedido vai tapar esta janela.', '',
-    '1. Carrega em Enter, TIRA AS MÃOS do rato e do teclado, e aparece um pedido. Não toque em nada até ouvir a voz.',
-    '2. A voz diz: «Carregue só na tecla Control, durante um segundo, e largue.»',
-    '3. A voz diz TRÊS vezes: «Segure Control e Alt, conte até dois, e carregue em Delete.»',
-    '   Se abrir um menu do Windows, escolha só CANCELAR. Nunca «Alterar palavra-passe».',
-    '4. A voz diz: «Já está. Carregue em Não.» Só então responda ao pedido.', '',
-    'Se não ouvir nada durante 30 segundos, desde que vê o pedido, nunca antes, faça os pontos 2, 3 e 4 por si, com 12 segundos entre cada vez.'
+  Show-Step 'PASSO 3 de 4 - O TESTE' 'Uma voz vai dizer-lhe o que fazer. Só tem de a seguir.', '',
+    '#1 - Carregue em Enter e tire as mãos do rato e do teclado.',
+    '#2 - O Windows vai pedir autorização. O rato mexe-se sozinho, é normal. Espere pela voz.',
+    '#3 - Quando a voz pedir, carregue uma vez na tecla Ctrl.',
+    '#4 - Depois, a voz pede três vezes Ctrl + Alt + Delete. Se abrir um menu, escolha Cancelar.',
+    '#5 - Quando a voz disser «Já está», carregue em Não.', '',
+    'O pedido vai tapar esta janela. Tire-lhe uma foto agora, e filme se quiser.',
+    'Se passarem 30 segundos sem voz, faça os pontos #3 a #5 sozinho, com 12 segundos entre cada vez.'
   do {
-    Read-Host 'Carregue em Enter e tire as mãos' | Out-Null
+    Read-Host '  Quando estiver pronto, carregue em Enter e tire as mãos' | Out-Null
     $said.Opened++
     $one = Invoke-Prompt $voice
     $said.Tries += $one
     $again = $one.Done -lt 3 -and $said.Opened -lt 2
-    if ($again) { Write-Host 'O pedido fechou-se antes do fim. Repete-se só mais esta vez.' -ForegroundColor Yellow }
+    if ($again) { Write-Host '  O pedido fechou-se cedo demais. Vamos repetir só mais uma vez.' -ForegroundColor Yellow }
   } while ($again)
-  $said.Heard = Read-Answer 'Ouviu a voz com o pedido à frente?' 's', 'n'
-  $said.Menus = Read-Answer 'Com o pedido à frente, quantas vezes abriu o menu do Windows?' '0', '1', '2', '3'
-  $said.Left = if ($said.Menus -ne '0') { Read-Answer 'Depois de Cancelar, o pedido ainda lá estava?' 's', 'n' } else { '-' }
-  $said.Who = (Read-Answer 'Quem fechou o pedido: carregou em Não, ou desapareceu sozinho?' 'nao', 'não', 'sozinho').Replace('ã', 'a')
-  $said.Asked = Read-Answer 'O pedido pedia uma senha?' 's', 'n'
-  $said.Film = Read-Answer 'Filmou?' 's', 'n'
+  Show-Step 'PASSO 4 de 4 - CONTE-NOS COMO CORREU' 'São poucas perguntas. Responda s para sim e n para não.'
+  $said.Heard = Read-Answer '#1 - Conseguiu ouvir a voz?' 's', 'n'
+  $said.Menus = Read-Answer '#2 - Quantas vezes lhe apareceu o menu do Windows?' '0', '1', '2', '3'
+  $said.Left = if ($said.Menus -ne '0') { Read-Answer '#2 - Depois de escolher Cancelar, o pedido continuava lá?' 's', 'n' } else { '-' }
+  $said.Who = if ((Read-Answer '#3 - Foi você que carregou em Não?' 's', 'n') -eq 's') { 'nao' } else { 'sozinho' }
+  $said.Asked = Read-Answer '#4 - O Windows pediu-lhe uma senha?' 's', 'n'
+  $said.Film = Read-Answer '#5 - Filmou com o telefone?' 's', 'n'
   $said
 }

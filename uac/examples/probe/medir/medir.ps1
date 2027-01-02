@@ -77,12 +77,9 @@ if ((New-Object Security.Principal.WindowsPrincipal ([Security.Principal.Windows
 }
 $voice = New-Voice
 $machine = Show-Machine
-$machine
-if (-not $SemElevar) {
-  ''
-  Show-Notice
-}
+if (-not $SemElevar) { Show-Notice }
 if (-not (Test-Voice $voice)) { 'sem voz não se mede: nada foi aberto'; exit 1 }
+Show-Step 'PASSO 2 de 4 - AUTORIZAR' '#1 - O Windows vai pedir autorização. Desta vez, carregue em Sim.', '', 'É para preparar o teste. No fim, apaga-se tudo sozinho.'
 # Largado, a primeira execução para. Se esta janela se fechar, o Windows larga-o.
 $guide = New-Object Threading.Mutex($true, "Local\$name")
 $pipe = New-Object IO.Pipes.NamedPipeServerStream($name, [IO.Pipes.PipeDirection]::In, 1, [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous)
@@ -102,7 +99,7 @@ try {
   if (Read-Until 'espera de um pedido') {
     $said = Invoke-Session $voice
     $guide.ReleaseMutex()
-    Write-Host 'Obrigado, já acabou. Espere só pelo resultado.'
+    Show-Step 'ACABOU - OBRIGADO' 'Estou a guardar o resultado. Espere só um momento.'
   }
   Read-Until '^nunca$' | Out-Null
   ''

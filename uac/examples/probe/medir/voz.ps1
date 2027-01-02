@@ -29,9 +29,10 @@ function New-Voice {
 function Invoke-Voice([byte[]]$sound) { (New-Object Media.SoundPlayer (New-Object IO.MemoryStream (, $sound))).PlaySync() }
 
 function Test-Voice($voice) {
+  Show-Step 'PASSO 1 de 4 - O SOM' 'Vai ouvir uma voz. Se não ouvir, aumente o som e escreva n.'
   do {
     Invoke-Voice $voice.teste
-    $heard = Read-Answer 'Ouviu a voz? Se não, aumente o som deste computador e responda n para repetir' 's', 'n', 'desistir'
+    $heard = Read-Answer '#1 - Ouviu a voz?' 's', 'n', 'desistir'
   } while ($heard -eq 'n')
   $heard -eq 's'
 }
