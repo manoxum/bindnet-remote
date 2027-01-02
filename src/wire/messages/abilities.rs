@@ -134,8 +134,8 @@ impl Abilities {
         signs_windows: cfg!(any(target_os = "linux", windows)),
         signs_lock: cfg!(any(target_os = "linux", windows)),
         uac_refusals: cfg!(any(windows, test)),
-        // Ainda não há janela que o mostre.
-        shows_uac: cfg!(test),
+        // No Linux ainda não há janela que o mostre.
+        shows_uac: cfg!(any(windows, test)),
     };
 
     /// Lidas de um HELLO.

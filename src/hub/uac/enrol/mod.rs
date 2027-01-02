@@ -62,7 +62,7 @@ pub(super) fn say(peer: &Peer, kind: u8, data: &[u8]) {
 }
 
 impl Peer {
-    /// Os dois têm com que mostrar um pedido. Até se poder ligar, nenhum o diz.
+    /// Os dois têm com que mostrar um pedido. Por agora, só um Windows o diz.
     fn can_enrol(&self) -> bool {
         Abilities::MINE.shows_uac && !self.node.mobile && self.connected() && self.greeting.as_ref().is_some_and(|greeting| greeting.can.shows_uac)
     }

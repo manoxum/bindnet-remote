@@ -1,5 +1,5 @@
 //! O lado de quem controla: confere a oferta com a identidade que fixou ao ligar, decifra a imagem e assina as respostas.
-//! Até se poder ligar, nenhum computador diz `shows_uac`, e a oferta recusa-se.
+//! Quem não tem onde o mostrar não diz `shows_uac`, e a oferta recusa-se.
 use std::path::Path;
 use std::time::{Duration, Instant};
 
